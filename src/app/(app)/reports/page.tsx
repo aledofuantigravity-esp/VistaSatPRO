@@ -348,6 +348,7 @@ function ReportsContent() {
         })),
         topParts: topConsumedParts,
         partsCatalog,
+        profiles,
         techStats: techStats.map((r) => ({
           name: r.tech.full_name,
           total: r.total,

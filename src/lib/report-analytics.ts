@@ -7,10 +7,12 @@ import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
   resolveTaskType,
+  ROLE_LABELS,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
   TASK_TYPE_META,
   type PartCatalogItem,
+  type Profile,
   type Task,
   type TaskPriority,
   type TaskStatus,
@@ -121,6 +123,16 @@ export interface ReportTechRow {
   avgHours: string;
 }
 
+export interface ReportCreatorStat {
+  id: string;
+  name: string;
+  roleLabel?: string;
+  total: number;
+  open: number;
+  completed: number;
+  pct: number;
+}
+
 export interface ReportAnalytics {
   kpis: {
     total: number;
@@ -154,6 +166,7 @@ export interface ReportAnalytics {
   consumedParts: ReportConsumedPart[];
   topCustomers: ReportCustomerRow[];
   techStats: ReportTechRow[];
+  byCreator: ReportCreatorStat[];
   insights: string[];
 }
 
@@ -334,6 +347,7 @@ function buildTimeline(
 export function computeReportAnalytics(input: {
   tasks: Task[];
   partsCatalog?: PartCatalogItem[];
+  profiles?: Profile[];
   techStats?: Array<{
     name: string;
     total: number;
@@ -345,7 +359,7 @@ export function computeReportAnalytics(input: {
   filters: ReportFiltersSummary;
   variant: ReportPdfVariant;
 }): ReportAnalytics {
-  const { tasks, partsCatalog = [], filters, variant } = input;
+  const { tasks, partsCatalog = [], profiles = [], filters, variant } = input;
   const total = tasks.length;
 
   let pending = 0;
@@ -648,6 +662,46 @@ export function computeReportAnalytics(input: {
     avgHours: r.avgHours,
   }));
 
+  // Partes creados por usuario
+  const profilesById = new Map<string, Profile>(profiles.map((p) => [p.id, p]));
+  const creatorMap = new Map<
+    string,
+    { id: string; name: string; roleLabel?: string; total: number; open: number; completed: number }
+  >();
+  for (const t of tasks) {
+    const id = t.created_by || 'unknown';
+    const profileMatch = t.creator || (t.created_by ? profilesById.get(t.created_by) : undefined);
+    const name = profileMatch?.full_name || 'Usuario del sistema';
+    const roleLabel = profileMatch?.role ? ROLE_LABELS[profileMatch.role] : undefined;
+    const entry = creatorMap.get(id) || {
+      id,
+      name,
+      roleLabel,
+      total: 0,
+      open: 0,
+      completed: 0,
+    };
+    entry.total += 1;
+    if (isOpenTask(t)) entry.open += 1;
+    if (normalizeTaskStatus(t.status) === 'completed') entry.completed += 1;
+    if (entry.name === 'Usuario del sistema' && profileMatch?.full_name) {
+      entry.name = profileMatch.full_name;
+    }
+    if (!entry.roleLabel && roleLabel) {
+      entry.roleLabel = roleLabel;
+    }
+    creatorMap.set(id, entry);
+  }
+  const byCreator: ReportCreatorStat[] = Array.from(creatorMap.values())
+    .map((item) => ({
+      ...item,
+      pct: total > 0 ? Math.round((item.total / total) * 100) : 0,
+    }))
+    .sort((a, b) => {
+      if (b.total !== a.total) return b.total - a.total;
+      return a.name.localeCompare(b.name, 'es');
+    });
+
   // Conclusiones automáticas (sin IA, 100% deterministas)
   const insights: string[] = [];
   if (total === 0) {
@@ -735,6 +789,7 @@ export function computeReportAnalytics(input: {
     consumedParts,
     topCustomers,
     techStats,
+    byCreator,
     insights: insights.slice(0, 5),
   };
 }

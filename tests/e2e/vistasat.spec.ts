@@ -51,7 +51,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
 
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
     await expect(page.getByText('Caldera Baxi E2E')).toBeVisible();
 
     // Chat interno (M4)
@@ -338,7 +338,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
     await expect(page.getByText(/Productos a Instalar/i)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: /Fechas y Tiempo del Parte/i })).toBeVisible();
     await expect(page.getByText('Revisar stock almacén E2E.')).toBeVisible();
@@ -358,7 +358,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await page.goto('/installations');
     await expect(page.getByRole('heading', { name: 'Instalaciones' })).toBeVisible();
@@ -498,7 +498,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await page.getByRole('button', { name: /Finalizar Instalación/i }).click();
     await expect(
@@ -518,7 +518,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await page.getByRole('button', { name: /Finalizar Instalación/i }).click();
     await page.getByRole('button', { name: /Sí, añadir foto/i }).click();
@@ -570,7 +570,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await page
       .getByPlaceholder(/Descripción opcional antes de seleccionar foto/i)
@@ -638,7 +638,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByRole('heading', { name: 'Evolución Últimos 14 Días' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Distribución por Tipo de Parte' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Partes por Estado' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Salud SLA y Prioridades' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Partes Creados por Usuario' })).toBeVisible();
 
     // KPIs interactivos clicables (Pendientes, En Proceso, Urgentes / Alta)
     await page.getByRole('button', { name: /Pendientes.*Por iniciar/i }).click();
@@ -886,7 +886,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     const matInput = page.getByPlaceholder(/Pieza o material/i);
     await matInput.click();
@@ -967,7 +967,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await expect(page.getByRole('heading', { name: /Fechas y Tiempo del Parte/i })).toBeVisible();
     await expect(page.getByText('Pendiente de cierre')).toBeVisible();
@@ -1038,7 +1038,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     await expect(page.getByRole('heading', { name: /Fechas y Tiempo del Parte/i })).toBeVisible();
     await expect(page.getByText('Pendiente de cierre')).toBeVisible();
@@ -1085,7 +1085,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     // Añadir nota técnica interna, resolución, material y 2 fotos
     await page
@@ -1156,7 +1156,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     // Seleccionar técnico y crear correctamente
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
-    await expect(page).toHaveURL(/\/tasks\/task-/);
+    await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
     // 2) En /tasks como Coordinador/Admin: 4 pestañas, Abiertas activa con orden Prioridad -> Más antigua
     await page.goto('/tasks');

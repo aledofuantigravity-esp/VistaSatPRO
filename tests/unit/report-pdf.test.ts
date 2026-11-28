@@ -50,6 +50,18 @@ const sampleTasks: Task[] = [
     created_by: 'u-coord',
     created_at: '2026-11-10T08:00:00.000Z',
     updated_at: '2026-11-10T09:00:00.000Z',
+    creator: {
+      id: 'u-coord',
+      email: 'coord@test.com',
+      full_name: 'Laura Navarro',
+      phone: null,
+      avatar_url: null,
+      role: 'coordinator',
+      notification_level: 'all',
+      is_active: true,
+      created_at: '2026-10-01T08:00:00.000Z',
+      updated_at: '2026-10-01T08:00:00.000Z',
+    },
     customer: {
       id: 'c-1',
       name: 'Hotel Mirador Norte',
@@ -111,9 +123,21 @@ const sampleTasks: Task[] = [
     completed_at: '2026-11-16T14:00:00.000Z',
     estimated_duration: 180,
     due_date: '2026-11-20T18:00:00.000Z',
-    created_by: 'u-coord',
+    created_by: 'u-admin',
     created_at: '2026-11-14T08:00:00.000Z',
     updated_at: '2026-11-16T14:00:00.000Z',
+    creator: {
+      id: 'u-admin',
+      email: 'admin@test.com',
+      full_name: 'Carlos Mendoza',
+      phone: null,
+      avatar_url: null,
+      role: 'admin',
+      notification_level: 'all',
+      is_active: true,
+      created_at: '2026-10-01T08:00:00.000Z',
+      updated_at: '2026-10-01T08:00:00.000Z',
+    },
     customer: {
       id: 'c-2',
       name: 'Clinica Dental Vistalegre',
@@ -208,6 +232,11 @@ describe('report-analytics y report-pdf-generator', () => {
     expect(analytics.installationsSummary.products).toHaveLength(2);
     expect(analytics.criticalTasks).toHaveLength(1);
     expect(analytics.criticalTasks[0].code).toBe('VS-2026-0010');
+    expect(analytics.byCreator).toHaveLength(2);
+    expect(analytics.byCreator.map((c) => c.name)).toContain('Laura Navarro');
+    expect(analytics.byCreator.map((c) => c.name)).toContain('Carlos Mendoza');
+    expect(analytics.byCreator[0].total).toBe(1);
+    expect(analytics.byCreator[0].pct).toBe(50);
     expect(analytics.insights.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -232,6 +261,9 @@ describe('report-analytics y report-pdf-generator', () => {
 
     expect(internalText).toContain('INFORME EJECUTIVO INTERNO');
     expect(internalText).toContain('TIEMPO MEDIO POR TIPO');
+    expect(internalText).toContain('Partes Creados por Usuario');
+    expect(internalText).toContain('Laura Navarro');
+    expect(internalText).toContain('Carlos Mendoza');
     expect(internalText).toContain('CXC:');
     expect(internalText).toContain('RMA:');
     expect(internalText).toContain('Inst.:');
@@ -244,6 +276,9 @@ describe('report-analytics y report-pdf-generator', () => {
 
     expect(clientText).toContain('INFORME PARA CLIENTE');
     expect(clientText).toContain('TIEMPO MEDIO POR TIPO');
+    expect(clientText).toContain('Partes Creados por Usuario');
+    expect(clientText).toContain('Laura Navarro');
+    expect(clientText).toContain('Carlos Mendoza');
     expect(clientText).toContain('CXC:');
     expect(clientText).toContain('RMA:');
     expect(clientText).toContain('Inst.:');

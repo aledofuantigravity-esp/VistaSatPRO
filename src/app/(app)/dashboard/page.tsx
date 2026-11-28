@@ -347,7 +347,7 @@ export default function DashboardPage() {
       )}
 
       {isCoord && !loading && (
-        <DashboardCharts tasks={scopedTasks} onSelectKpi={toggleKpi} />
+        <DashboardCharts tasks={scopedTasks} />
       )}
 
       {loading ? (

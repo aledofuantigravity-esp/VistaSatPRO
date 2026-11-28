@@ -15,31 +15,36 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Clock, Layers, ShieldCheck, Timer, TrendingUp } from 'lucide-react';
+import { Clock, Layers, Timer, TrendingUp, Users } from 'lucide-react';
 import {
   computeResolutionStatsByType,
   isOpenTask,
-  type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
-import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
   resolveTaskType,
-  TASK_PRIORITY_META,
+  ROLE_LABELS,
   TASK_STATUS_META,
   TASK_TYPE_META,
   type Task,
-  type TaskPriority,
   type TaskStatus,
   type TaskType,
 } from '@/types/database';
 
 interface DashboardChartsProps {
   tasks: Task[];
-  onSelectKpi?: (kpi: DashboardKpiFilter) => void;
 }
 
-type MobileChartTab = 'timeline' | 'types' | 'status' | 'sla';
+type MobileChartTab = 'timeline' | 'types' | 'status' | 'creators';
+
+const CREATOR_CHART_COLORS = [
+  '#002169',
+  '#CF095E',
+  '#004876',
+  '#5E3654',
+  '#1A7A4A',
+  '#EA7267',
+];
 
 const TYPE_CARD_LABEL: Record<TaskType, string> = {
   installation: 'Instalaciones',
@@ -55,11 +60,12 @@ const TYPE_CHART_COLORS: Record<TaskType, string> = {
   task: '#5E3654',
 };
 
-export function DashboardCharts({ tasks, onSelectKpi }: DashboardChartsProps) {
+export function DashboardCharts({ tasks }: DashboardChartsProps) {
   const [mounted, setMounted] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [mobileTab, setMobileTab] = useState<MobileChartTab>('timeline');
   const [typeScope, setTypeScope] = useState<'active' | 'all'>('active');
+  const [creatorScope, setCreatorScope] = useState<'all' | 'active'>('all');
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 1024px)');
@@ -156,45 +162,60 @@ export function DashboardCharts({ tasks, onSelectKpi }: DashboardChartsProps) {
     }));
   }, [tasks]);
 
-  // 4. Semáforo SLA y Prioridades sobre partes activos
-  const slaAndPriority = useMemo(() => {
-    const active = tasks.filter(isOpenTask);
-    let overdue = 0;
-    let dueToday = 0;
-    let onTrack = 0;
-    let withoutDue = 0;
+  // 4. Comparativa de Partes Creados por Usuario
+  const creatorBreakdown = useMemo(() => {
+    const source = creatorScope === 'active' ? tasks.filter(isOpenTask) : tasks;
+    const total = source.length;
+    const grouped = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        roleLabel?: string;
+        total: number;
+        open: number;
+        completed: number;
+      }
+    >();
 
-    for (const t of active) {
-      const sla = getSlaStatus(t);
-      if (!sla) withoutDue++;
-      else if (sla.state === 'overdue') overdue++;
-      else if (sla.state === 'due_today') dueToday++;
-      else onTrack++;
+    for (const t of source) {
+      const id = t.created_by || 'unknown';
+      const name = t.creator?.full_name || 'Usuario del sistema';
+      const roleLabel = t.creator?.role ? ROLE_LABELS[t.creator.role] : undefined;
+      const existing = grouped.get(id) || {
+        id,
+        name,
+        roleLabel,
+        total: 0,
+        open: 0,
+        completed: 0,
+      };
+      existing.total += 1;
+      if (isOpenTask(t)) existing.open += 1;
+      if (normalizeTaskStatus(t.status) === 'completed') existing.completed += 1;
+      if (existing.name === 'Usuario del sistema' && t.creator?.full_name) {
+        existing.name = t.creator.full_name;
+      }
+      if (!existing.roleLabel && roleLabel) {
+        existing.roleLabel = roleLabel;
+      }
+      grouped.set(id, existing);
     }
 
-    const totalActive = active.length;
-    const priorities: TaskPriority[] = ['urgent', 'high', 'medium', 'low'];
-    const byPriority = priorities.map((pr) => {
-      const count = active.filter((t) => t.priority === pr).length;
-      const pct = totalActive > 0 ? Math.round((count / totalActive) * 100) : 0;
-      return {
-        priority: pr,
-        label: TASK_PRIORITY_META[pr].label,
-        count,
-        pct,
-        color: TASK_PRIORITY_META[pr].dotColor,
-      };
+    const sorted = Array.from(grouped.values()).sort((a, b) => {
+      if (b.total !== a.total) return b.total - a.total;
+      return a.name.localeCompare(b.name, 'es');
     });
 
-    return {
-      totalActive,
-      overdue,
-      dueToday,
-      onTrack,
-      withoutDue,
-      byPriority,
-    };
-  }, [tasks]);
+    const items = sorted.map((item, idx) => ({
+      ...item,
+      shortName: item.name.length > 18 ? `${item.name.slice(0, 16)}…` : item.name,
+      pct: total > 0 ? Math.round((item.total / total) * 100) : 0,
+      color: CREATOR_CHART_COLORS[idx % CREATOR_CHART_COLORS.length],
+    }));
+
+    return { total, items };
+  }, [tasks, creatorScope]);
 
   const showCard = (id: MobileChartTab) => isDesktop || mobileTab === id;
 
@@ -285,7 +306,7 @@ export function DashboardCharts({ tasks, onSelectKpi }: DashboardChartsProps) {
               { id: 'timeline', label: 'Evolución 14d' },
               { id: 'types', label: 'Por Tipo' },
               { id: 'status', label: 'Por Estado' },
-              { id: 'sla', label: 'SLA y Prioridad' },
+              { id: 'creators', label: 'Por Usuario' },
             ] as Array<{ id: MobileChartTab; label: string }>
           ).map((tabItem) => (
             <button
@@ -512,144 +533,118 @@ export function DashboardCharts({ tasks, onSelectKpi }: DashboardChartsProps) {
           </div>
         )}
 
-        {/* 4. Salud SLA y Prioridades */}
-        {showCard('sla') && (
-          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-4 min-w-0">
+        {/* 4. Comparativa de Partes Creados por Usuario */}
+        {showCard('creators') && (
+          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3 min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
-                  <ShieldCheck size={17} className="text-success" />
-                  Salud SLA y Prioridades
+                  <Users size={17} className="text-navy" />
+                  Partes Creados por Usuario
                 </h2>
                 <p className="text-xs text-mid-grey mt-0.5">
-                  Control de vencimientos y urgencia sobre {slaAndPriority.totalActive} partes activos
+                  Comparativa sobre {creatorBreakdown.total} parte(s) ·{' '}
+                  {creatorBreakdown.items.length} usuario(s)
                 </p>
               </div>
-              {onSelectKpi && slaAndPriority.overdue + slaAndPriority.dueToday > 0 && (
+              <div className="inline-flex border border-border rounded-xs overflow-hidden text-[11px] font-bold">
                 <button
                   type="button"
-                  onClick={() => onSelectKpi('sla_risk')}
-                  className="text-[11px] font-bold text-danger hover:underline uppercase"
+                  onClick={() => setCreatorScope('all')}
+                  className={`px-2.5 py-1 ${
+                    creatorScope === 'all'
+                      ? 'bg-navy text-white'
+                      : 'bg-off-white text-mid-grey hover:text-charcoal'
+                  }`}
                 >
-                  Ver en riesgo →
+                  Todos
                 </button>
-              )}
-            </div>
-
-            {/* Barra segmentada SLA */}
-            <div className="space-y-2">
-              <div className="h-3 w-full bg-off-white rounded-full overflow-hidden flex border border-border/60">
-                {slaAndPriority.totalActive > 0 && (
-                  <>
-                    {slaAndPriority.overdue > 0 && (
-                      <div
-                        className="bg-danger h-full"
-                        style={{
-                          width: `${(slaAndPriority.overdue / slaAndPriority.totalActive) * 100}%`,
-                        }}
-                        title={`Vencidos: ${slaAndPriority.overdue}`}
-                      />
-                    )}
-                    {slaAndPriority.dueToday > 0 && (
-                      <div
-                        className="bg-amber-500 h-full"
-                        style={{
-                          width: `${(slaAndPriority.dueToday / slaAndPriority.totalActive) * 100}%`,
-                        }}
-                        title={`Vencen hoy: ${slaAndPriority.dueToday}`}
-                      />
-                    )}
-                    {slaAndPriority.onTrack > 0 && (
-                      <div
-                        className="bg-success h-full"
-                        style={{
-                          width: `${(slaAndPriority.onTrack / slaAndPriority.totalActive) * 100}%`,
-                        }}
-                        title={`En plazo: ${slaAndPriority.onTrack}`}
-                      />
-                    )}
-                    {slaAndPriority.withoutDue > 0 && (
-                      <div
-                        className="bg-mid-grey/40 h-full"
-                        style={{
-                          width: `${(slaAndPriority.withoutDue / slaAndPriority.totalActive) * 100}%`,
-                        }}
-                        title={`Sin fecha límite: ${slaAndPriority.withoutDue}`}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                <div className="p-2 bg-off-white rounded-xs border border-border/70">
-                  <span className="text-mid-grey block">Vencidos</span>
-                  <strong className="text-sm text-danger">
-                    {slaAndPriority.overdue}
-                  </strong>
-                </div>
-                <div className="p-2 bg-off-white rounded-xs border border-border/70">
-                  <span className="text-mid-grey block">Vencen hoy</span>
-                  <strong className="text-sm text-amber-700">
-                    {slaAndPriority.dueToday}
-                  </strong>
-                </div>
-                <div className="p-2 bg-off-white rounded-xs border border-border/70">
-                  <span className="text-mid-grey block">En plazo</span>
-                  <strong className="text-sm text-success">
-                    {slaAndPriority.onTrack}
-                  </strong>
-                </div>
-                <div className="p-2 bg-off-white rounded-xs border border-border/70">
-                  <span className="text-mid-grey block">Sin límite</span>
-                  <strong className="text-sm text-charcoal">
-                    {slaAndPriority.withoutDue}
-                  </strong>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setCreatorScope('active')}
+                  className={`px-2.5 py-1 ${
+                    creatorScope === 'active'
+                      ? 'bg-navy text-white'
+                      : 'bg-off-white text-mid-grey hover:text-charcoal'
+                  }`}
+                >
+                  Activos
+                </button>
               </div>
             </div>
 
-            {/* Desglose por prioridad en partes activos */}
-            <div className="space-y-2 pt-1 border-t border-border/70">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-charcoal">Carga por prioridad (activos)</span>
-                {onSelectKpi && (
-                  <button
-                    type="button"
-                    onClick={() => onSelectKpi('urgent_high')}
-                    className="text-[11px] font-bold text-magenta hover:underline"
-                  >
-                    Filtrar Urgentes / Alta →
-                  </button>
-                )}
+            {creatorBreakdown.total === 0 ? (
+              <div className="h-56 flex items-center justify-center text-sm text-mid-grey bg-off-white rounded-sm">
+                Sin partes en este filtro.
               </div>
+            ) : (
+              <div className="space-y-3 min-w-0">
+                <div className="h-44 w-full min-w-0">
+                  {mounted ? (
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+                      <BarChart
+                        data={creatorBreakdown.items.slice(0, 8)}
+                        layout="vertical"
+                        margin={{ top: 4, right: 16, left: 4, bottom: 4 }}
+                      >
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke={gridStroke}
+                          horizontal={false}
+                        />
+                        <XAxis
+                          type="number"
+                          allowDecimals={false}
+                          tick={{ fontSize: 11, fill: axisStroke }}
+                        />
+                        <YAxis
+                          type="category"
+                          dataKey="shortName"
+                          width={110}
+                          tick={{ fontSize: 11, fill: axisStroke }}
+                        />
+                        <Tooltip contentStyle={tooltipStyle} />
+                        <Bar dataKey="total" name="Partes creados" radius={[0, 4, 4, 0]}>
+                          {creatorBreakdown.items.slice(0, 8).map((entry) => (
+                            <Cell key={entry.id} fill={entry.color} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-full bg-off-white rounded-sm animate-pulse" />
+                  )}
+                </div>
 
-              <div className="space-y-1.5">
-                {slaAndPriority.byPriority.map((pr) => (
-                  <div key={pr.priority} className="flex items-center gap-2.5 text-xs">
-                    <span className="w-16 font-semibold text-dark-grey flex items-center gap-1.5 flex-shrink-0">
-                      <span
-                        className="w-2 h-2 rounded-full flex-shrink-0"
-                        style={{ backgroundColor: pr.color }}
-                      />
-                      {pr.label}
-                    </span>
-                    <div className="flex-1 h-2 bg-off-white rounded-full overflow-hidden border border-border/60">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${pr.pct}%`,
-                          backgroundColor: pr.color,
-                        }}
-                      />
+                <div className="space-y-1.5 pt-2 border-t border-border/70">
+                  {creatorBreakdown.items.slice(0, 6).map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 text-xs min-w-0"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <span className="font-semibold text-charcoal truncate">{item.name}</span>
+                        {item.roleLabel && (
+                          <span className="hidden sm:inline text-[10px] text-mid-grey flex-shrink-0">
+                            ({item.roleLabel})
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-bold text-charcoal flex-shrink-0 whitespace-nowrap">
+                        {item.total}{' '}
+                        <span className="text-[11px] font-normal text-mid-grey">
+                          ({item.pct}% · {item.open} ab. / {item.completed} cerr.)
+                        </span>
+                      </span>
                     </div>
-                    <span className="w-12 text-right font-bold text-charcoal flex-shrink-0">
-                      {pr.count}
-                    </span>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
       </div>

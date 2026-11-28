@@ -12,6 +12,7 @@ import {
   TASK_PRIORITY_META,
   TASK_TYPE_META,
   type PartCatalogItem,
+  type Profile,
   type Task,
   type TaskType,
 } from '@/types/database';
@@ -42,6 +43,7 @@ export interface ReportPdfInput {
     taskCount: number;
   }>;
   partsCatalog?: PartCatalogItem[];
+  profiles?: Profile[];
   techStats: Array<{
     name: string;
     total: number;
@@ -138,6 +140,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   const analytics = computeReportAnalytics({
     tasks: input.tasks,
     partsCatalog: input.partsCatalog,
+    profiles: input.profiles,
     techStats: input.techStats,
     topCustomers: input.topCustomers,
     filters: input.filters,
@@ -793,6 +796,103 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   ]);
 
   y += dualH + 6;
+
+  // 3.4 Comparativa de Partes Creados por Usuario
+  if (analytics.byCreator.length > 0) {
+    const rawCreators = analytics.byCreator;
+    const displayCreators =
+      rawCreators.length <= 8
+        ? rawCreators
+        : [
+            ...rawCreators.slice(0, 7),
+            rawCreators.slice(7).reduce(
+              (acc, cur) => ({
+                id: 'others',
+                name: 'Otros usuarios',
+                total: acc.total + cur.total,
+                open: acc.open + cur.open,
+                completed: acc.completed + cur.completed,
+                pct: acc.pct + cur.pct,
+              }),
+              { id: 'others', name: 'Otros usuarios', total: 0, open: 0, completed: 0, pct: 0 }
+            ),
+          ];
+
+    const creatorCardH = 12 + displayCreators.length * 6.8 + 2.5;
+    ensureSpace(creatorCardH + 5);
+
+    setColorFill(COLOR.WHITE);
+    setColorDraw(COLOR.BORDER);
+    doc.setLineWidth(0.28);
+    doc.roundedRect(M, y, CW, creatorCardH, 1.4, 1.4, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    setColorText(COLOR.NAVY);
+    doc.text('Partes Creados por Usuario', M + 4, y + 5.8);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    setColorText(COLOR.MID_GREY);
+    doc.text(
+      sanitizePdfText(
+        `${kpis.total} parte(s) · ${analytics.byCreator.length} usuario(s)`
+      ),
+      M + CW - 4,
+      y + 5.8,
+      { align: 'right' }
+    );
+
+    const creatorPalette: RgbTuple[] = [
+      COLOR.NAVY,
+      COLOR.MAGENTA,
+      COLOR.PETROL,
+      COLOR.PLUM,
+      COLOR.SUCCESS,
+      COLOR.INFO,
+      COLOR.WARNING,
+    ];
+    const maxCreatorTotal = Math.max(1, ...displayCreators.map((c) => c.total));
+    const nameColW = 46;
+    const metricColW = 42;
+    const barX = M + 4 + nameColW + 2;
+    const barMaxW = CW - 8 - nameColW - metricColW - 4;
+
+    displayCreators.forEach((creator, idx) => {
+      const ry = y + 12.2 + idx * 6.8;
+      const barColor = creatorPalette[idx % creatorPalette.length];
+
+      setColorFill(barColor);
+      doc.circle(M + 5.2, ry - 1, 1, 'F');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.3);
+      setColorText(COLOR.CHARCOAL);
+      doc.text(sanitizePdfText(creator.name).slice(0, 26), M + 7.8, ry);
+
+      setColorFill(COLOR.OFF_WHITE);
+      doc.roundedRect(barX, ry - 2.6, barMaxW, 3.2, 0.8, 0.8, 'F');
+      if (creator.total > 0) {
+        const fillW = Math.max(2, (creator.total / maxCreatorTotal) * barMaxW);
+        setColorFill(barColor);
+        doc.roundedRect(barX, ry - 2.6, fillW, 3.2, 0.8, 0.8, 'F');
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7);
+      setColorText(COLOR.DARK_GREY);
+      doc.text(
+        sanitizePdfText(
+          `${creator.total} (${creator.pct}%) · ${creator.open} ab. / ${creator.completed} cerr.`
+        ),
+        M + CW - 4,
+        ry,
+        { align: 'right' }
+      );
+    });
+
+    y += creatorCardH + 5;
+  }
 
   // ─── 4. CONCLUSIONES AUTOMÁTICAS Y FOCOS CRÍTICOS ─────────────────────────
   addSectionTitle('Conclusiones Clave del Período');
