@@ -1,12 +1,14 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  ArrowUpDown,
   BookmarkPlus,
+  Calendar,
+  CheckCircle2,
   CheckSquare,
-  Clock,
   Download,
   Filter,
   LayoutGrid,
@@ -16,15 +18,34 @@ import {
   Table as TableIcon,
   Trash2,
   X,
+  XCircle,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { TaskCard } from '@/components/ui/TaskCard';
 import { useAuth } from '@/hooks/useAuth';
 import { downloadCsv } from '@/lib/csv';
-import { isOpenTask, type DashboardKpiFilter } from '@/lib/dashboard-helpers';
+import {
+  formatRelativeAge,
+  isOpenTask,
+  type DashboardKpiFilter,
+} from '@/lib/dashboard-helpers';
 import { bulkUpdateTasks, listProfiles, listTasks, restoreTask } from '@/lib/data-service';
 import { getSlaStatus } from '@/lib/sla';
+import {
+  computeDateRangeFromPreset,
+  DEFAULT_TAB_SORT_LABEL,
+  filterAndSortTasks,
+  getTaskTabReferenceDate,
+  mapLegacyTab,
+  partitionTasksByTab,
+  resolveInitialStateFromSearchParams,
+  TAB_DATE_LABEL,
+  type TaskDateRangePreset,
+  type TaskListTab,
+  type TaskSlaFilter,
+  type TaskSortOption,
+} from '@/lib/task-list-helpers';
 import { useAppCache } from '@/store/app-cache';
 import {
   normalizeTaskStatus,
@@ -35,26 +56,25 @@ import {
   type Profile,
   type Task,
   type TaskPriority,
-  type TaskStatus,
   type TaskType,
 } from '@/types/database';
-
-type TaskTab = 'mine' | 'unassigned' | 'overdue' | 'all' | 'trash';
 
 interface SavedFilterPreset {
   id: string;
   name: string;
-  tab: TaskTab;
+  tab: string;
   typeFilter?: TaskType | 'all';
-  statusFilter: TaskStatus | 'all';
+  statusFilter?: string;
   priorityFilter: TaskPriority | 'all';
+  slaFilter?: TaskSlaFilter;
+  customerFilter?: string;
   techFilter: string;
   dateFrom: string;
   dateTo: string;
   search: string;
+  sortOption?: TaskSortOption;
 }
 
-const ACTIVE_FILTERS_KEY = 'vistasat_tasks_filters_v1';
 const SAVED_PRESETS_KEY = 'vistasat_tasks_saved_filters_v1';
 const PAGE_SIZE = 30;
 
@@ -64,6 +84,22 @@ const KPI_PRESET_LABELS: Record<DashboardKpiFilter, string> = {
   urgent_high: 'Urgentes y Prioridad Alta',
   sla_risk: 'SLA en Riesgo (Vencidos / Hoy)',
   completed: 'Completadas',
+};
+
+const SLA_FILTER_LABELS: Record<Exclude<TaskSlaFilter, 'all'>, string> = {
+  overdue: 'SLA Vencido',
+  due_today: 'Vence Hoy',
+  on_track: 'En plazo',
+  none: 'Sin fecha SLA',
+};
+
+const SORT_OPTION_LABELS: Record<Exclude<TaskSortOption, 'default'>, string> = {
+  priority_oldest: 'Prioridad → Más antigua',
+  oldest_created: 'Apertura: más antigua primero',
+  newest_created: 'Apertura: más reciente primero',
+  newest_closed: 'Cierre más reciente primero',
+  newest_updated: 'Actualización más reciente primero',
+  newest_deleted: 'Eliminación más reciente primero',
 };
 
 export default function TasksPage() {
@@ -82,15 +118,19 @@ function TasksContent() {
 
   const isCoord = profile?.role === 'admin' || profile?.role === 'coordinator';
 
-  const [tab, setTab] = useState<TaskTab>(() => (isCoord ? 'all' : 'mine'));
+  const [tab, setTab] = useState<TaskListTab>('open');
   const [typeFilter, setTypeFilter] = useState<TaskType | 'all'>('all');
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'in_progress'>('all');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
+  const [slaFilter, setSlaFilter] = useState<TaskSlaFilter>('all');
+  const [customerFilter, setCustomerFilter] = useState<string>('all');
   const [techFilter, setTechFilter] = useState<string>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [search, setSearch] = useState('');
+  const [sortOption, setSortOption] = useState<TaskSortOption>('default');
   const [kpiPreset, setKpiPreset] = useState<DashboardKpiFilter | null>(null);
+
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -105,12 +145,12 @@ function TasksContent() {
   const [bulkPriority, setBulkPriority] = useState<TaskPriority | ''>('');
   const [applyingBulk, setApplyingBulk] = useState(false);
 
-  // Filtros favoritos y carga diferida de Papelera
+  // Vistas guardadas y carga en segundo plano de Papelera para contador fiable
   const [presets, setPresets] = useState<SavedFilterPreset[]>([]);
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetName, setPresetName] = useState('');
-  const [filtersHydrated, setFiltersHydrated] = useState(false);
   const [trashLoaded, setTrashLoaded] = useState(false);
+  const trashPrefetchedRef = useRef(false);
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -125,96 +165,23 @@ function TasksContent() {
       }
 
       const params = new URLSearchParams(window.location.search);
-      const urlPreset = params.get('preset');
-      const urlScope = params.get('scope');
-      if (
-        urlPreset === 'pending' ||
-        urlPreset === 'in_progress' ||
-        urlPreset === 'urgent_high' ||
-        urlPreset === 'sla_risk' ||
-        urlPreset === 'completed'
-      ) {
-        setTab(urlScope === 'mine' || !isCoord ? 'mine' : 'all');
-        setTypeFilter('all');
-        setStatusFilter('all');
-        setPriorityFilter('all');
-        setTechFilter('all');
-        setDateFrom('');
-        setDateTo('');
-        setSearch('');
-        setKpiPreset(urlPreset);
-        setFiltersHydrated(true);
-        return;
-      }
-
-      const urlFilter = params.get('filter');
-      if (
-        urlFilter === 'mine' ||
-        urlFilter === 'unassigned' ||
-        urlFilter === 'overdue' ||
-        urlFilter === 'trash' ||
-        urlFilter === 'all'
-      ) {
-        setTab(urlFilter);
-        setFiltersHydrated(true);
-        return;
-      }
-
-      try {
-        const rawActive = localStorage.getItem(ACTIVE_FILTERS_KEY);
-        if (rawActive) {
-          const parsed = JSON.parse(rawActive) as Partial<SavedFilterPreset>;
-          if (parsed.tab) setTab(parsed.tab);
-          if (parsed.typeFilter) setTypeFilter(parsed.typeFilter);
-          if (parsed.statusFilter) setStatusFilter(parsed.statusFilter);
-          if (parsed.priorityFilter) setPriorityFilter(parsed.priorityFilter);
-          if (parsed.techFilter) setTechFilter(parsed.techFilter);
-          if (typeof parsed.dateFrom === 'string') setDateFrom(parsed.dateFrom);
-          if (typeof parsed.dateTo === 'string') setDateTo(parsed.dateTo);
-          if (typeof parsed.search === 'string') setSearch(parsed.search);
-        }
-      } catch {
-        // Silencioso
-      }
-      setFiltersHydrated(true);
+      const resolved = resolveInitialStateFromSearchParams(params);
+      setTab(resolved.tab);
+      setStatusFilter(resolved.statusFilter);
+      setSlaFilter(resolved.slaFilter);
+      setKpiPreset(resolved.kpiPreset);
+      setTypeFilter('all');
+      setPriorityFilter('all');
+      setCustomerFilter('all');
+      setTechFilter('all');
+      setDateFrom('');
+      setDateTo('');
+      setSearch('');
+      setSortOption('default');
     };
     const t = setTimeout(hydrate, 0);
     return () => clearTimeout(t);
-  }, [isCoord]);
-
-  useEffect(() => {
-    if (!filtersHydrated) return;
-    const t = setTimeout(() => {
-      try {
-        localStorage.setItem(
-          ACTIVE_FILTERS_KEY,
-          JSON.stringify({
-            tab,
-            typeFilter,
-            statusFilter,
-            priorityFilter,
-            techFilter,
-            dateFrom,
-            dateTo,
-            search,
-          })
-        );
-      } catch {
-        // Silencioso
-      }
-    }, 250);
-    return () => clearTimeout(t);
-  }, [
-    filtersHydrated,
-    tab,
-    typeFilter,
-    statusFilter,
-    priorityFilter,
-    techFilter,
-    dateFrom,
-    dateTo,
-    search,
-  ]);
+  }, []);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -258,87 +225,102 @@ function TasksContent() {
     };
   }, [load]);
 
-  const activeTasks = useMemo(() => tasks.filter((t) => !t.deleted_at), [tasks]);
-  const trashedTasks = useMemo(() => tasks.filter((t) => Boolean(t.deleted_at)), [tasks]);
-  const overdueTasks = useMemo(
-    () => activeTasks.filter((t) => getSlaStatus(t)?.state === 'overdue'),
-    [activeTasks]
+  // Precarga en segundo plano de la papelera para mostrar su contador sin retrasar el primer pintado
+  useEffect(() => {
+    if (!profileId || !profileRole || loading || trashLoaded || trashPrefetchedRef.current) {
+      return;
+    }
+    trashPrefetchedRef.current = true;
+    const timer = setTimeout(() => {
+      const viewer = { id: profileId, role: profileRole } as Profile;
+      void listTasks(viewer, { includeDeleted: true, force: false })
+        .then((allTasks) => {
+          setTasks(allTasks);
+          setTrashLoaded(true);
+        })
+        .catch(() => {
+          trashPrefetchedRef.current = false;
+        });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [profileId, profileRole, loading, trashLoaded]);
+
+  const partitioned = useMemo(
+    () => partitionTasksByTab(tasks, profile),
+    [tasks, profile]
   );
 
-  const filteredTasks = useMemo(() => {
-    const source = tab === 'trash' ? trashedTasks : activeTasks;
-    return source.filter((t) => {
-      if (tab === 'mine' && t.assigned_to !== profile?.id) return false;
-      if (
-        tab === 'unassigned' &&
-        (t.assigned_to !== null || normalizeTaskStatus(t.status) !== 'pending')
-      ) {
-        return false;
-      }
-      if (tab === 'overdue' && getSlaStatus(t)?.state !== 'overdue') return false;
+  // Contadores rápidos dentro de la pestaña Abiertas
+  const openQuickCounts = useMemo(() => {
+    let pending = 0;
+    let inProgress = 0;
+    let urgentHigh = 0;
+    let overdue = 0;
+    for (const t of partitioned.open) {
+      const st = normalizeTaskStatus(t.status);
+      if (st === 'pending') pending += 1;
+      else if (st === 'in_progress') inProgress += 1;
+      if (t.priority === 'urgent' || t.priority === 'high') urgentHigh += 1;
+      if (getSlaStatus(t)?.state === 'overdue') overdue += 1;
+    }
+    return { pending, inProgress, urgentHigh, overdue };
+  }, [partitioned.open]);
 
-      const normalizedStatus = normalizeTaskStatus(t.status);
-      if (kpiPreset === 'pending' && normalizedStatus !== 'pending') return false;
-      if (kpiPreset === 'in_progress' && normalizedStatus !== 'in_progress') return false;
-      if (
-        kpiPreset === 'urgent_high' &&
-        (!isOpenTask(t) || (t.priority !== 'urgent' && t.priority !== 'high'))
-      ) {
-        return false;
+  // Clientes presentes en la pestaña actual (ordenados alfabéticamente)
+  const tabCustomerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of partitioned[tab]) {
+      if (t.customer_id && t.customer?.name) {
+        map.set(t.customer_id, t.customer.name);
       }
-      if (kpiPreset === 'sla_risk') {
-        const slaState = getSlaStatus(t)?.state;
-        if (!isOpenTask(t) || (slaState !== 'overdue' && slaState !== 'due_today')) {
-          return false;
-        }
-      }
-      if (kpiPreset === 'completed' && normalizedStatus !== 'completed') return false;
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [partitioned, tab]);
 
-      if (typeFilter !== 'all' && resolveTaskType(t) !== typeFilter) return false;
-      if (statusFilter !== 'all' && normalizedStatus !== statusFilter) return false;
-      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
-      if (techFilter !== 'all') {
-        if (techFilter === 'unassigned' && t.assigned_to !== null) return false;
-        if (techFilter !== 'unassigned' && t.assigned_to !== techFilter) return false;
-      }
-      if (dateFrom && t.created_at.slice(0, 10) < dateFrom) return false;
-      if (dateTo && t.created_at.slice(0, 10) > dateTo) return false;
+  const hasLegacyUnassignedInTab = useMemo(
+    () => isCoord && partitioned[tab].some((t) => !t.assigned_to),
+    [isCoord, partitioned, tab]
+  );
 
-      if (deferredSearch.trim()) {
-        const q = deferredSearch.toLowerCase();
-        const haystack = [
-          t.code,
-          t.customer?.name,
-          t.equipment_ref,
-          t.equipment_sn,
-          t.problem_desc,
-          t.site_city,
-          t.assignee?.full_name,
-          t.deleter?.full_name,
-          t.deletion_reason,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-
-      return true;
-    });
-  }, [
-    activeTasks,
-    trashedTasks,
-    tab,
-    kpiPreset,
-    typeFilter,
-    profile?.id,
-    statusFilter,
-    priorityFilter,
-    techFilter,
-    dateFrom,
-    dateTo,
-    deferredSearch,
-  ]);
+  const filteredTasks = useMemo(
+    () =>
+      filterAndSortTasks(
+        partitioned,
+        {
+          tab,
+          typeFilter,
+          statusFilter,
+          priorityFilter,
+          slaFilter,
+          customerFilter,
+          techFilter,
+          dateFrom,
+          dateTo,
+          search: deferredSearch,
+          sortOption,
+          kpiPreset,
+        },
+        isCoord
+      ),
+    [
+      partitioned,
+      tab,
+      typeFilter,
+      statusFilter,
+      priorityFilter,
+      slaFilter,
+      customerFilter,
+      techFilter,
+      dateFrom,
+      dateTo,
+      deferredSearch,
+      sortOption,
+      kpiPreset,
+      isCoord,
+    ]
+  );
 
   const paginatedTasks = useMemo(
     () => filteredTasks.slice(0, visibleCount),
@@ -383,14 +365,20 @@ function TasksContent() {
   if (!profile) return null;
 
   const technicians = profiles.filter((p) => p.role === 'technician' && p.is_active);
+
+  const advancedFilterCount =
+    (priorityFilter !== 'all' ? 1 : 0) +
+    (customerFilter !== 'all' ? 1 : 0) +
+    (tab === 'open' && slaFilter !== 'all' ? 1 : 0) +
+    (isCoord && techFilter !== 'all' ? 1 : 0) +
+    (dateFrom || dateTo ? 1 : 0) +
+    (sortOption !== 'default' ? 1 : 0);
+
   const hasActiveFilterCriteria =
     Boolean(kpiPreset) ||
     typeFilter !== 'all' ||
-    statusFilter !== 'all' ||
-    priorityFilter !== 'all' ||
-    techFilter !== 'all' ||
-    Boolean(dateFrom) ||
-    Boolean(dateTo) ||
+    (tab === 'open' && statusFilter !== 'all') ||
+    advancedFilterCount > 0 ||
     Boolean(search.trim());
 
   const resetPaginationAndSelection = () => {
@@ -398,15 +386,35 @@ function TasksContent() {
     setSelectedIds(new Set());
   };
 
+  const handleSwitchTab = (nextTab: TaskListTab) => {
+    setTab(nextTab);
+    setKpiPreset(null);
+    setStatusFilter('all');
+    setSlaFilter('all');
+    setCustomerFilter('all');
+    setSortOption('default');
+    resetPaginationAndSelection();
+  };
+
   const clearFilters = () => {
     setKpiPreset(null);
     setTypeFilter('all');
     setStatusFilter('all');
     setPriorityFilter('all');
+    setSlaFilter('all');
+    setCustomerFilter('all');
     setTechFilter('all');
     setDateFrom('');
     setDateTo('');
     setSearch('');
+    setSortOption('default');
+    resetPaginationAndSelection();
+  };
+
+  const applyDatePreset = (preset: TaskDateRangePreset) => {
+    const range = computeDateRangeFromPreset(preset);
+    setDateFrom(range.dateFrom);
+    setDateTo(range.dateTo);
     resetPaginationAndSelection();
   };
 
@@ -421,10 +429,13 @@ function TasksContent() {
       typeFilter,
       statusFilter,
       priorityFilter,
+      slaFilter,
+      customerFilter,
       techFilter,
       dateFrom,
       dateTo,
       search,
+      sortOption,
     };
     const next = [...presets, newPreset];
     setPresets(next);
@@ -438,14 +449,23 @@ function TasksContent() {
   };
 
   const applyPreset = (p: SavedFilterPreset) => {
-    setTab(p.tab);
+    const nextTab = mapLegacyTab(p.tab);
+    setTab(nextTab);
+    setKpiPreset(null);
     setTypeFilter(p.typeFilter || 'all');
-    setStatusFilter(p.statusFilter);
-    setPriorityFilter(p.priorityFilter);
-    setTechFilter(p.techFilter);
-    setDateFrom(p.dateFrom);
-    setDateTo(p.dateTo);
-    setSearch(p.search);
+    setStatusFilter(
+      nextTab === 'open' && (p.statusFilter === 'pending' || p.statusFilter === 'in_progress')
+        ? p.statusFilter
+        : 'all'
+    );
+    setPriorityFilter(p.priorityFilter || 'all');
+    setSlaFilter(nextTab === 'open' && p.slaFilter ? p.slaFilter : 'all');
+    setCustomerFilter(p.customerFilter || 'all');
+    setTechFilter(isCoord && p.techFilter ? p.techFilter : 'all');
+    setDateFrom(p.dateFrom || '');
+    setDateTo(p.dateTo || '');
+    setSearch(p.search || '');
+    setSortOption(p.sortOption || 'default');
     resetPaginationAndSelection();
   };
 
@@ -495,9 +515,9 @@ function TasksContent() {
 
   const handleApplyBulk = async () => {
     if (selectedIds.size === 0) return;
-    const patch: { assigned_to?: string | null; priority?: TaskPriority } = {};
+    const patch: { assigned_to?: string; priority?: TaskPriority } = {};
     if (bulkTech !== '') {
-      patch.assigned_to = bulkTech === '__unassigned__' ? null : bulkTech;
+      patch.assigned_to = bulkTech;
     }
     if (bulkPriority !== '') {
       patch.priority = bulkPriority;
@@ -528,6 +548,125 @@ function TasksContent() {
 
   const canBulkAct = isCoord && tab !== 'trash';
   const remainingCount = Math.max(0, filteredTasks.length - paginatedTasks.length);
+  const currentSortLabel =
+    sortOption === 'default'
+      ? DEFAULT_TAB_SORT_LABEL[tab]
+      : SORT_OPTION_LABELS[sortOption];
+
+  const selectedCustomerName =
+    customerFilter !== 'all'
+      ? tabCustomerOptions.find((c) => c.id === customerFilter)?.name || 'Cliente'
+      : '';
+  const selectedTechName =
+    techFilter === 'unassigned'
+      ? 'Sin asignar'
+      : techFilter !== 'all'
+      ? technicians.find((t) => t.id === techFilter)?.full_name || 'Técnico'
+      : '';
+
+  // Chips de filtros activos removibles individualmente
+  const activeFilterChips: Array<{ id: string; label: string; onRemove: () => void }> = [];
+  if (kpiPreset) {
+    activeFilterChips.push({
+      id: 'kpi',
+      label: KPI_PRESET_LABELS[kpiPreset],
+      onRemove: () => {
+        setKpiPreset(null);
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (typeFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'type',
+      label: `Tipo: ${TASK_TYPE_META[typeFilter].label}`,
+      onRemove: () => {
+        setTypeFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (tab === 'open' && statusFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'status',
+      label: `Estado: ${TASK_STATUS_META[statusFilter].label}`,
+      onRemove: () => {
+        setStatusFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (tab === 'open' && slaFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'sla',
+      label: SLA_FILTER_LABELS[slaFilter],
+      onRemove: () => {
+        setSlaFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (priorityFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'priority',
+      label: `Prioridad: ${TASK_PRIORITY_META[priorityFilter].label}`,
+      onRemove: () => {
+        setPriorityFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (customerFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'customer',
+      label: `Cliente: ${selectedCustomerName}`,
+      onRemove: () => {
+        setCustomerFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (isCoord && techFilter !== 'all') {
+    activeFilterChips.push({
+      id: 'tech',
+      label: `Técnico: ${selectedTechName}`,
+      onRemove: () => {
+        setTechFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (dateFrom || dateTo) {
+    activeFilterChips.push({
+      id: 'dates',
+      label: `${TAB_DATE_LABEL[tab]}: ${dateFrom || '...'} → ${dateTo || '...'}`,
+      onRemove: () => {
+        setDateFrom('');
+        setDateTo('');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (sortOption !== 'default') {
+    activeFilterChips.push({
+      id: 'sort',
+      label: `Orden: ${SORT_OPTION_LABELS[sortOption]}`,
+      onRemove: () => {
+        setSortOption('default');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (search.trim()) {
+    activeFilterChips.push({
+      id: 'search',
+      label: `Búsqueda: "${search.trim()}"`,
+      onRemove: () => {
+        setSearch('');
+        resetPaginationAndSelection();
+      },
+    });
+  }
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
@@ -541,11 +680,12 @@ function TasksContent() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal">
-            {isCoord ? 'Gestión de Partes de Trabajo' : 'Mis Partes de Trabajo'}
+            {isCoord ? 'Todas las Tareas' : 'Mis Tareas'}
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
             {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} mostrado
-            {filteredTasks.length === 1 ? '' : 's'}
+            {filteredTasks.length === 1 ? '' : 's'} ·{' '}
+            {isCoord ? 'Todos los usuarios' : 'Solo mis partes asignados'}
           </p>
         </div>
 
@@ -572,86 +712,69 @@ function TasksContent() {
         </div>
       </div>
 
-      {/* Tabs rápidas */}
+      {/* Etiquetas principales: Abiertas, Cerradas, Canceladas y Papelera */}
       <div className="flex items-center justify-between gap-2 border-b border-border pb-2 overflow-x-auto">
-        <div className="flex gap-2">
-          {isCoord && (
-            <button
-              onClick={() => {
-                setKpiPreset(null);
-                setTab('all');
-                resetPaginationAndSelection();
-              }}
-              className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                tab === 'all'
-                  ? 'bg-navy text-white'
-                  : 'bg-white text-mid-grey border border-border'
-              }`}
-            >
-              Todos ({activeTasks.length})
-            </button>
-          )}
+        <div className="flex gap-2" role="tablist" aria-label="Categorías de partes">
           <button
-            onClick={() => {
-              setKpiPreset(null);
-              setTab('mine');
-              resetPaginationAndSelection();
-            }}
-            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-              tab === 'mine'
+            type="button"
+            role="tab"
+            aria-selected={tab === 'open'}
+            onClick={() => handleSwitchTab('open')}
+            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap rounded-xs ${
+              tab === 'open'
                 ? 'bg-navy text-white'
-                : 'bg-white text-mid-grey border border-border'
+                : 'bg-white text-mid-grey border border-border hover:text-navy'
             }`}
           >
-            Mis Tareas ({activeTasks.filter((t) => t.assigned_to === profile.id).length})
+            Abiertas ({partitioned.open.length})
           </button>
+
           <button
-            onClick={() => {
-              setKpiPreset(null);
-              setTab('unassigned');
-              resetPaginationAndSelection();
-            }}
-            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-              tab === 'unassigned'
-                ? 'bg-navy text-white'
-                : 'bg-white text-mid-grey border border-border'
+            type="button"
+            role="tab"
+            aria-selected={tab === 'closed'}
+            onClick={() => handleSwitchTab('closed')}
+            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1.5 rounded-xs ${
+              tab === 'closed'
+                ? 'bg-success text-white'
+                : 'bg-white text-mid-grey border border-border hover:text-success'
             }`}
           >
-            Sin Asignar (
-            {activeTasks.filter((t) => t.assigned_to === null && t.status === 'pending').length})
+            <CheckCircle2 size={13} /> Tareas Cerradas ({partitioned.closed.length})
           </button>
+
           <button
-            onClick={() => {
-              setKpiPreset(null);
-              setTab('overdue');
-              resetPaginationAndSelection();
-            }}
-            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1 ${
-              tab === 'overdue'
-                ? 'bg-danger text-white'
-                : 'bg-white text-mid-grey border border-border hover:text-danger'
+            type="button"
+            role="tab"
+            aria-selected={tab === 'cancelled'}
+            onClick={() => handleSwitchTab('cancelled')}
+            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1.5 rounded-xs ${
+              tab === 'cancelled'
+                ? 'bg-dark-grey text-white'
+                : 'bg-white text-mid-grey border border-border hover:text-charcoal'
             }`}
           >
-            <Clock size={13} /> Vencidos ({overdueTasks.length})
+            <XCircle size={13} /> Canceladas ({partitioned.cancelled.length})
           </button>
+
           <button
-            onClick={() => {
-              setKpiPreset(null);
-              setTab('trash');
-              resetPaginationAndSelection();
-            }}
-            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1.5 ${
+            type="button"
+            role="tab"
+            aria-selected={tab === 'trash'}
+            onClick={() => handleSwitchTab('trash')}
+            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1.5 rounded-xs ${
               tab === 'trash'
                 ? 'bg-danger text-white'
                 : 'bg-white text-mid-grey border border-border hover:text-danger'
             }`}
           >
-            <Trash2 size={13} /> Papelera{trashLoaded ? ` (${trashedTasks.length})` : ''}
+            <Trash2 size={13} /> Papelera ({partitioned.trash.length})
           </button>
         </div>
 
         <div className="hidden md:flex items-center gap-1 bg-white border border-border p-1">
           <button
+            type="button"
             onClick={() => setViewMode('cards')}
             className={`p-1.5 ${viewMode === 'cards' ? 'bg-navy text-white' : 'text-mid-grey'}`}
             aria-label="Vista tarjetas"
@@ -659,6 +782,7 @@ function TasksContent() {
             <LayoutGrid size={16} />
           </button>
           <button
+            type="button"
             onClick={() => setViewMode('table')}
             className={`p-1.5 ${viewMode === 'table' ? 'bg-navy text-white' : 'text-mid-grey'}`}
             aria-label="Vista tabla"
@@ -668,22 +792,7 @@ function TasksContent() {
         </div>
       </div>
 
-      {kpiPreset && (
-        <div className="flex items-center justify-between gap-2 p-2.5 bg-navy/5 border border-navy/25 rounded-sm text-xs">
-          <span className="font-bold text-navy">
-            Filtro rápido desde Panel General: {KPI_PRESET_LABELS[kpiPreset]}
-          </span>
-          <button
-            type="button"
-            onClick={() => setKpiPreset(null)}
-            className="inline-flex items-center gap-1 px-2 py-1 font-bold text-mid-grey hover:text-charcoal bg-white border border-border rounded-xs"
-          >
-            <X size={13} /> Quitar filtro
-          </button>
-        </div>
-      )}
-
-      {/* Buscador + Botón filtros + Guardar favorito */}
+      {/* Buscador + Botón Filtros + Guardar vista + Selección lote */}
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[210px]">
           <Search
@@ -691,27 +800,42 @@ function TasksContent() {
             className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey"
           />
           <input
-            type="search"
+            type="text"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
-            placeholder="Buscar código, cliente, equipo..."
-            className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+            placeholder="Buscar código, cliente, equipo, S/N, ciudad..."
+            className="w-full pl-10 pr-9 py-2.5 bg-white border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-mid-grey hover:text-charcoal"
+            >
+              <X size={15} />
+            </button>
+          )}
         </div>
+
         <button
           type="button"
           onClick={() => setShowFilters(!showFilters)}
           className={`px-4 py-2.5 border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 min-h-[44px] ${
-            showFilters
+            showFilters || advancedFilterCount > 0
               ? 'bg-navy text-white border-navy'
               : 'bg-white text-charcoal border-border'
           }`}
         >
-          <Filter size={15} /> Filtros
+          <Filter size={15} /> Filtros{advancedFilterCount > 0 ? ` (${advancedFilterCount})` : ''}
         </button>
+
         <button
           type="button"
           onClick={() => setSavingPreset(!savingPreset)}
@@ -720,6 +844,7 @@ function TasksContent() {
         >
           <BookmarkPlus size={15} /> Guardar vista
         </button>
+
         {canBulkAct && paginatedTasks.length > 0 && (
           <button
             type="button"
@@ -731,6 +856,110 @@ function TasksContent() {
               ? 'Deseleccionar'
               : 'Seleccionar lote'}
           </button>
+        )}
+      </div>
+
+      {/* Chips rápidos en 1 clic: Tipo + Estados/Alertas en Abiertas */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setTypeFilter('all');
+            resetPaginationAndSelection();
+          }}
+          className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+            typeFilter === 'all'
+              ? 'bg-navy text-white border-navy'
+              : 'bg-white text-dark-grey border-border hover:border-navy'
+          }`}
+        >
+          Todos
+        </button>
+        {(Object.keys(TASK_TYPE_META) as TaskType[]).map((key) => {
+          const meta = TASK_TYPE_META[key];
+          const active = typeFilter === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setTypeFilter(active ? 'all' : key);
+                resetPaginationAndSelection();
+              }}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                active
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-white text-dark-grey border-border hover:border-navy'
+              }`}
+            >
+              {meta.shortLabel}
+            </button>
+          );
+        })}
+
+        {tab === 'open' && (
+          <>
+            <span className="hidden sm:inline-block h-4 w-px bg-border mx-1" aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => {
+                setKpiPreset(null);
+                setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending');
+                resetPaginationAndSelection();
+              }}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                statusFilter === 'pending'
+                  ? 'bg-charcoal text-white border-charcoal'
+                  : 'bg-white text-dark-grey border-border hover:border-charcoal'
+              }`}
+            >
+              Pendiente ({openQuickCounts.pending})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setKpiPreset(null);
+                setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress');
+                resetPaginationAndSelection();
+              }}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                statusFilter === 'in_progress'
+                  ? 'bg-petrol text-white border-petrol'
+                  : 'bg-white text-petrol border-border hover:border-petrol'
+              }`}
+            >
+              En Proceso ({openQuickCounts.inProgress})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setKpiPreset((prev) => (prev === 'urgent_high' ? null : 'urgent_high'));
+                resetPaginationAndSelection();
+              }}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                kpiPreset === 'urgent_high'
+                  ? 'bg-magenta text-white border-magenta'
+                  : 'bg-white text-magenta border-border hover:border-magenta'
+              }`}
+            >
+              Urgente / Alta ({openQuickCounts.urgentHigh})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setKpiPreset(null);
+                setSlaFilter(slaFilter === 'overdue' ? 'all' : 'overdue');
+                resetPaginationAndSelection();
+              }}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                slaFilter === 'overdue'
+                  ? 'bg-danger text-white border-danger'
+                  : 'bg-white text-danger border-border hover:border-danger'
+              }`}
+            >
+              SLA Vencido ({openQuickCounts.overdue})
+            </button>
+          </>
         )}
       </div>
 
@@ -753,7 +982,6 @@ function TasksContent() {
               aria-label="Reasignar técnico en lote"
             >
               <option value="">Reasignar técnico...</option>
-              <option value="__unassigned__">Sin asignar</option>
               {technicians.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.full_name}
@@ -834,172 +1062,292 @@ function TasksContent() {
         </form>
       )}
 
-      {/* Chips de filtros favoritos guardados + limpiar */}
-      {(presets.length > 0 || hasActiveFilterCriteria) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {presets.map((p) => (
-            <span
-              key={p.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-border rounded-full text-xs font-semibold text-charcoal"
-            >
-              <button
-                type="button"
-                onClick={() => applyPreset(p)}
-                className="hover:text-magenta font-bold"
-              >
-                ★ {p.name}
-              </button>
-              <button
-                type="button"
-                onClick={() => removePreset(p.id)}
-                className="text-mid-grey hover:text-danger"
-                aria-label={`Eliminar favorito ${p.name}`}
-              >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-          {hasActiveFilterCriteria && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="text-xs font-bold text-magenta hover:underline px-2 py-1"
-            >
-              Limpiar filtros
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Panel de filtros */}
+      {/* Panel de filtros avanzados desplegable */}
       {showFilters && (
-        <div className="bg-white rounded-md shadow-card p-4 border border-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Tipo de tarea
-            </label>
-            <select
-              value={typeFilter}
-              onChange={(e) => {
-                setTypeFilter(e.target.value as TaskType | 'all');
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            >
-              <option value="all">Todos los tipos</option>
-              {Object.entries(TASK_TYPE_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Estado
-            </label>
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as TaskStatus | 'all');
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            >
-              <option value="all">Todos los estados</option>
-              {Object.entries(TASK_STATUS_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Prioridad
-            </label>
-            <select
-              value={priorityFilter}
-              onChange={(e) => {
-                setPriorityFilter(e.target.value as TaskPriority | 'all');
-                setVisibleCount(PAGE_SIZE);
-              }}
-              className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            >
-              <option value="all">Todas las prioridades</option>
-              {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isCoord && (
+        <div className="bg-white rounded-md shadow-card p-4 border border-border space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Técnico
+              <label
+                htmlFor="filter-priority"
+                className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+              >
+                Prioridad
               </label>
               <select
-                value={techFilter}
+                id="filter-priority"
+                value={priorityFilter}
                 onChange={(e) => {
-                  setTechFilter(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
+                  setPriorityFilter(e.target.value as TaskPriority | 'all');
+                  resetPaginationAndSelection();
                 }}
                 className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
               >
-                <option value="all">Todos los técnicos</option>
-                <option value="unassigned">Sin asignar</option>
-                {technicians.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name}
+                <option value="all">Todas las prioridades</option>
+                {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
                   </option>
                 ))}
               </select>
             </div>
-          )}
 
-          <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Desde
+              <label
+                htmlFor="filter-customer"
+                className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+              >
+                Cliente
               </label>
-              <input
-                type="date"
-                value={dateFrom}
+              <select
+                id="filter-customer"
+                value={customerFilter}
                 onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
+                  setCustomerFilter(e.target.value);
+                  resetPaginationAndSelection();
                 }}
-                className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
-              />
+                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              >
+                <option value="all">Todos los clientes ({tabCustomerOptions.length})</option>
+                {tabCustomerOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {tab === 'open' && (
+              <div>
+                <label
+                  htmlFor="filter-sla"
+                  className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+                >
+                  Estado SLA
+                </label>
+                <select
+                  id="filter-sla"
+                  value={slaFilter}
+                  onChange={(e) => {
+                    setSlaFilter(e.target.value as TaskSlaFilter);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  <option value="all">Todos los SLA</option>
+                  <option value="overdue">Vencidos</option>
+                  <option value="due_today">Vencen hoy</option>
+                  <option value="on_track">En plazo</option>
+                  <option value="none">Sin fecha SLA</option>
+                </select>
+              </div>
+            )}
+
+            {isCoord && (
+              <div>
+                <label
+                  htmlFor="filter-technician"
+                  className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+                >
+                  Técnico asignado
+                </label>
+                <select
+                  id="filter-technician"
+                  value={techFilter}
+                  onChange={(e) => {
+                    setTechFilter(e.target.value);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  <option value="all">Todos los técnicos</option>
+                  {technicians.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name}
+                    </option>
+                  ))}
+                  {hasLegacyUnassignedInTab && (
+                    <option value="unassigned">Sin asignar (legado)</option>
+                  )}
+                </select>
+              </div>
+            )}
+
             <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Hasta
+              <label
+                htmlFor="filter-sort"
+                className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+              >
+                Ordenación
               </label>
-              <input
-                type="date"
-                value={dateTo}
+              <select
+                id="filter-sort"
+                value={sortOption}
                 onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setVisibleCount(PAGE_SIZE);
+                  setSortOption(e.target.value as TaskSortOption);
+                  resetPaginationAndSelection();
                 }}
-                className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
-              />
+                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              >
+                <option value="default">
+                  Predeterminado ({DEFAULT_TAB_SORT_LABEL[tab]})
+                </option>
+                {tab === 'open' && (
+                  <>
+                    <option value="priority_oldest">Prioridad → Más antigua</option>
+                    <option value="oldest_created">Apertura: más antigua primero</option>
+                    <option value="newest_created">Apertura: más reciente primero</option>
+                  </>
+                )}
+                {tab === 'closed' && (
+                  <>
+                    <option value="newest_closed">Cierre más reciente primero</option>
+                    <option value="newest_created">Apertura: más reciente primero</option>
+                    <option value="oldest_created">Apertura: más antigua primero</option>
+                  </>
+                )}
+                {tab === 'cancelled' && (
+                  <>
+                    <option value="newest_updated">Cancelación más reciente primero</option>
+                    <option value="newest_created">Apertura: más reciente primero</option>
+                    <option value="oldest_created">Apertura: más antigua primero</option>
+                  </>
+                )}
+                {tab === 'trash' && (
+                  <>
+                    <option value="newest_deleted">Eliminación más reciente primero</option>
+                    <option value="newest_created">Apertura: más reciente primero</option>
+                    <option value="oldest_created">Apertura: más antigua primero</option>
+                  </>
+                )}
+              </select>
+            </div>
+          </div>
+
+          {/* Rango de fechas contextual + atajos */}
+          <div className="pt-3 border-t border-border/70 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-mid-grey">
+                <Calendar size={12} /> {TAB_DATE_LABEL[tab]} — Atajos rápidos
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'today', label: 'Hoy' },
+                    { id: '7d', label: 'Últimos 7 días' },
+                    { id: '30d', label: 'Últimos 30 días' },
+                    { id: 'month', label: 'Este mes' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyDatePreset(p.id)}
+                    className="px-2.5 py-1 text-xs font-semibold bg-off-white border border-border text-charcoal hover:border-navy rounded-xs"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:w-80">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setDateFrom(e.target.value);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => {
+                    setDateTo(e.target.value);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                />
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Barra informativa de orden activo + chips removibles + favoritos */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-navy/5 border border-navy/20 text-navy text-xs font-bold rounded-full">
+          <ArrowUpDown size={12} /> Orden: {currentSortLabel}
+        </span>
+
+        {activeFilterChips.map((chip) => (
+          <span
+            key={chip.id}
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-magenta/10 border border-magenta/30 text-magenta text-xs font-bold rounded-full"
+          >
+            {chip.label}
+            <button
+              type="button"
+              onClick={chip.onRemove}
+              className="hover:text-charcoal"
+              aria-label={`Quitar filtro ${chip.label}`}
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+
+        {presets.map((p) => (
+          <span
+            key={p.id}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-border rounded-full text-xs font-semibold text-charcoal"
+          >
+            <button
+              type="button"
+              onClick={() => applyPreset(p)}
+              className="hover:text-magenta font-bold"
+            >
+              ★ {p.name}
+            </button>
+            <button
+              type="button"
+              onClick={() => removePreset(p.id)}
+              className="text-mid-grey hover:text-danger"
+              aria-label={`Eliminar favorito ${p.name}`}
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+
+        {hasActiveFilterCriteria && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-xs font-bold text-magenta hover:underline px-2 py-1"
+          >
+            Limpiar filtros
+          </button>
+        )}
+      </div>
 
       {tab === 'trash' && (
         <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs text-charcoal flex items-start gap-2">
           <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
           <div>
-            <strong>Papelera de partes eliminados:</strong> Todos los partes borrados conservan
-            su historial cronológico completo y quién los eliminó. Puedes inspeccionarlos o
-            restaurarlos en cualquier momento.
+            <strong>Papelera de partes eliminados:</strong> Todos los partes borrados aparecen
+            ordenados desde el eliminado más recientemente hasta el último. Conservan su
+            historial cronológico completo y puedes restaurarlos en cualquier momento.
           </div>
         </div>
       )}
@@ -1014,7 +1362,13 @@ function TasksContent() {
       ) : filteredTasks.length === 0 ? (
         <div className="bg-white rounded-md p-8 text-center shadow-card">
           <p className="font-bold text-charcoal">
-            {tab === 'trash' ? 'La papelera está vacía' : 'No se encontraron partes'}
+            {tab === 'trash'
+              ? 'La papelera está vacía'
+              : tab === 'closed'
+              ? 'No hay tareas cerradas con estos filtros'
+              : tab === 'cancelled'
+              ? 'No hay tareas canceladas con estos filtros'
+              : 'No se encontraron partes abiertos'}
           </p>
           <p className="text-sm text-mid-grey mt-1">
             {tab === 'trash'
@@ -1047,13 +1401,24 @@ function TasksContent() {
                 <th className="p-3">Estado</th>
                 <th className="p-3">Prioridad / SLA</th>
                 <th className="p-3">{tab === 'trash' ? 'Eliminado por' : 'Técnico'}</th>
-                <th className="p-3">{tab === 'trash' ? 'Acción' : 'Apertura'}</th>
+                <th className="p-3">
+                  {tab === 'trash'
+                    ? 'Acción'
+                    : tab === 'closed'
+                    ? 'Cierre'
+                    : tab === 'cancelled'
+                    ? 'Cancelación'
+                    : 'Apertura'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-sm">
               {paginatedTasks.map((t) => {
                 const sla = getSlaStatus(t);
                 const isSelected = selectedIds.has(t.id);
+                const refDate = getTaskTabReferenceDate(t, tab);
+                const formattedRefDate = new Date(refDate).toLocaleDateString('es-ES');
+                const openStatus = isOpenTask(t);
                 return (
                   <tr
                     key={t.id}
@@ -1088,7 +1453,7 @@ function TasksContent() {
                     <td className="p-3">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <PriorityBadge priority={t.priority} />
-                        {sla && (
+                        {openStatus && sla && (
                           <span
                             className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs ${sla.badgeClass}`}
                           >
@@ -1127,8 +1492,15 @@ function TasksContent() {
                         >
                           <RotateCcw size={14} /> Restaurar
                         </Button>
+                      ) : tab === 'open' ? (
+                        <div>
+                          <span className="font-semibold text-charcoal block">
+                            {formatRelativeAge(t.created_at)}
+                          </span>
+                          <span>{formattedRefDate}</span>
+                        </div>
                       ) : (
-                        new Date(t.created_at).toLocaleDateString('es-ES')
+                        formattedRefDate
                       )}
                     </td>
                   </tr>
@@ -1142,7 +1514,7 @@ function TasksContent() {
           {paginatedTasks.map((t) =>
             tab === 'trash' ? (
               <div key={t.id} className="space-y-0">
-                <TaskCard task={t} />
+                <TaskCard task={t} dateContext="trash" />
                 <div className="bg-danger/10 border border-t-0 border-danger/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs rounded-b-md">
                   <div className="min-w-0">
                     <p className="font-bold text-danger">
@@ -1170,6 +1542,7 @@ function TasksContent() {
               <TaskCard
                 key={t.id}
                 task={t}
+                dateContext={tab}
                 selectable={canBulkAct}
                 selected={selectedIds.has(t.id)}
                 onToggleSelect={() => toggleSelect(t.id)}

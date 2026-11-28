@@ -97,11 +97,6 @@ export default function DashboardPage() {
     return tasks.filter((t) => t.assigned_to === profile.id);
   }, [tasks, isCoord, profile]);
 
-  const unassignedPoolCount = useMemo(() => {
-    if (isCoord) return 0;
-    return tasks.filter((t) => !t.assigned_to && t.status === 'pending').length;
-  }, [tasks, isCoord]);
-
   const metrics = useMemo(() => computeDashboardMetrics(scopedTasks), [scopedTasks]);
 
   const openTasks = useMemo(
@@ -367,7 +362,6 @@ export default function DashboardPage() {
           scheduledInstallations={scheduledInstallations}
           unscheduledInstallations={unscheduledInstallations}
           isCoord={isCoord}
-          unassignedPoolCount={unassignedPoolCount}
         />
       )}
     </div>

@@ -110,7 +110,7 @@ function NewTaskContent() {
   const loadRefs = useCallback(async () => {
     const [custs, profs] = await Promise.all([
       listCustomers(),
-      profile?.role === 'technician' ? Promise.resolve([]) : listProfiles(),
+      profile?.role === 'technician' ? Promise.resolve([]) : listProfiles({ force: true }),
     ]);
     const activeCusts = custs.filter((c) => c.is_active);
     const activeTechs = profs.filter((p) => p.role === 'technician' && p.is_active);
@@ -297,6 +297,17 @@ function NewTaskContent() {
       return;
     }
 
+    const resolvedAssignee = isTechnician
+      ? profile.id
+      : technicians.length === 1
+      ? technicians[0].id
+      : assignedTo.trim();
+
+    if (!resolvedAssignee) {
+      setError('Debes asignar la tarea a un técnico activo antes de crearla.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       let resolvedCustomerId = customerId;
@@ -340,11 +351,7 @@ function NewTaskContent() {
           equipment_sn: taskType === 'task' ? undefined : equipmentSn.trim() || undefined,
           problem_desc: problemDesc.trim(),
           priority,
-          assigned_to: isTechnician
-            ? profile.id
-            : technicians.length === 1
-            ? technicians[0].id
-            : assignedTo || null,
+          assigned_to: resolvedAssignee,
           due_date: !isTechnician && dueDate ? new Date(dueDate).toISOString() : null,
           scheduled_date: null,
           merchandise_check_done: taskType === 'installation' ? null : undefined,
@@ -1098,17 +1105,39 @@ function NewTaskContent() {
                   </p>
                 </div>
               </div>
+            ) : technicians.length === 0 ? (
+              <div className="p-4 bg-danger/10 border-l-4 border-danger text-sm text-charcoal space-y-1">
+                <p className="font-bold text-danger uppercase text-xs">
+                  No hay técnicos activos disponibles
+                </p>
+                <p>
+                  Toda tarea debe quedar asignada a un técnico. Activa o da de alta al menos un
+                  usuario con rol <strong>Técnico de Campo</strong> en Equipo y Roles antes de
+                  crear un parte.
+                </p>
+              </div>
             ) : (
               <div>
-                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  Asignar a Técnico (Opcional)
+                <label
+                  htmlFor="new-task-assignee"
+                  className="block text-xs font-bold uppercase text-mid-grey mb-1"
+                >
+                  Asignar a Técnico *
                 </label>
                 <select
+                  id="new-task-assignee"
+                  required
+                  aria-required="true"
                   value={assignedTo}
-                  onChange={(e) => setAssignedTo(e.target.value)}
+                  onChange={(e) => {
+                    setAssignedTo(e.target.value);
+                    if (error) setError(null);
+                  }}
                   className="w-full px-3 py-3 bg-bg-input border border-border text-charcoal"
                 >
-                  <option value="">Dejar pendiente sin asignar (aviso al equipo)</option>
+                  <option value="" disabled>
+                    Selecciona un técnico...
+                  </option>
                   {technicians.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.full_name} {t.phone ? `· ${t.phone}` : ''}
@@ -1192,7 +1221,8 @@ function NewTaskContent() {
                 <strong>Prioridad:</strong> {TASK_PRIORITY_META[priority].label}
               </p>
               <p>
-                <strong>Asignado a:</strong> {selectedTech?.full_name || 'Sin asignar (Pendiente)'}
+                <strong>Asignado a:</strong>{' '}
+                {selectedTech?.full_name || 'Pendiente de seleccionar (obligatorio)'}
               </p>
             </div>
 
@@ -1204,6 +1234,7 @@ function NewTaskContent() {
                 type="button"
                 variant="accent"
                 isLoading={submitting}
+                disabled={!isTechnician && technicians.length === 0}
                 onClick={handleSubmit}
               >
                 <Check size={16} /> Crear Tarea

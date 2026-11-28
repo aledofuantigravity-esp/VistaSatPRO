@@ -333,15 +333,9 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     }
   };
 
-  const handleSelfAssign = async () => {
-    setTask((prev) => (prev ? { ...prev, assigned_to: profile.id, assignee: profile } : prev));
-    await updateTaskFields(task.id, { assigned_to: profile.id }, profile);
-    showTempMessage('Parte asignado a tu lista.');
-    await load(true);
-  };
-
-  const handleChangeAssignee = async (techId: string | null) => {
-    const nextAssignee = techId ? technicians.find((t) => t.id === techId) || null : null;
+  const handleChangeAssignee = async (techId: string) => {
+    if (!techId) return;
+    const nextAssignee = technicians.find((t) => t.id === techId) || null;
     setTask((prev) =>
       prev ? { ...prev, assigned_to: techId, assignee: nextAssignee } : prev
     );
@@ -629,7 +623,6 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         task={task}
         taskType={taskType}
         sla={sla}
-        profile={profile}
         isCoord={isCoord}
         isDeleted={isDeleted}
         technicians={technicians}
@@ -639,7 +632,6 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         onOpenEdit={() => setShowEditModal(true)}
         onOpenDelete={() => setShowDeleteModal(true)}
         onOpenStatusSheet={() => setShowStatusSheet(true)}
-        onSelfAssign={handleSelfAssign}
         onChangeAssignee={(id) => void handleChangeAssignee(id)}
         onChangePriority={(prio) => void handleChangePriority(prio)}
       />

@@ -8,10 +8,8 @@ import {
   Pencil,
   Phone,
   Trash2,
-  UserCheck,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import type { SlaInfo } from '@/lib/sla';
 import {
   TASK_PRIORITY_META,
@@ -25,7 +23,6 @@ interface TaskHeaderSectionProps {
   task: Task;
   taskType: TaskType;
   sla: SlaInfo | null;
-  profile: Profile;
   isCoord: boolean;
   isDeleted: boolean;
   technicians: Profile[];
@@ -35,8 +32,7 @@ interface TaskHeaderSectionProps {
   onOpenEdit: () => void;
   onOpenDelete: () => void;
   onOpenStatusSheet: () => void;
-  onSelfAssign: () => void;
-  onChangeAssignee: (techId: string | null) => void;
+  onChangeAssignee: (techId: string) => void;
   onChangePriority: (priority: TaskPriority) => void;
 }
 
@@ -44,7 +40,6 @@ export function TaskHeaderSection({
   task,
   taskType,
   sla,
-  profile,
   isCoord,
   isDeleted,
   technicians,
@@ -54,7 +49,6 @@ export function TaskHeaderSection({
   onOpenEdit,
   onOpenDelete,
   onOpenStatusSheet,
-  onSelfAssign,
   onChangeAssignee,
   onChangePriority,
 }: TaskHeaderSectionProps) {
@@ -143,15 +137,6 @@ export function TaskHeaderSection({
         )}
       </div>
 
-      {/* Auto-asignarse si está pendiente sin técnico */}
-      {!isDeleted && !task.assigned_to && profile.role === 'technician' && (
-        <div className="mt-3 pt-3 border-t border-border">
-          <Button variant="accent" size="sm" className="w-full" onClick={onSelfAssign}>
-            <UserCheck size={16} /> Asignarme este parte
-          </Button>
-        </div>
-      )}
-
       {/* Controles de coordinación (el select de Técnico debe ser el primer <select> del detalle) */}
       {!isDeleted && isCoord && (
         <div className="mt-4 pt-3 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -161,10 +146,16 @@ export function TaskHeaderSection({
             </label>
             <select
               value={task.assigned_to || ''}
-              onChange={(e) => onChangeAssignee(e.target.value || null)}
+              onChange={(e) => {
+                if (e.target.value) onChangeAssignee(e.target.value);
+              }}
               className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
             >
-              <option value="">Sin asignar</option>
+              {!task.assigned_to && (
+                <option value="" disabled>
+                  Sin asignar (selecciona técnico...)
+                </option>
+              )}
               {technicians.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.full_name}

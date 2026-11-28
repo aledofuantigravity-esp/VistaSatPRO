@@ -3,7 +3,6 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertCircle,
   ArrowRight,
   CalendarCheck2,
   CalendarClock,
@@ -31,7 +30,6 @@ interface DashboardOperationalListsProps {
   scheduledInstallations: Task[];
   unscheduledInstallations: Task[];
   isCoord: boolean;
-  unassignedPoolCount?: number;
 }
 
 type SectionViewFilter = 'all' | 'open' | 'scheduled' | 'unscheduled';
@@ -49,7 +47,6 @@ export function DashboardOperationalLists({
   scheduledInstallations,
   unscheduledInstallations,
   isCoord,
-  unassignedPoolCount = 0,
 }: DashboardOperationalListsProps) {
   const [sectionView, setSectionView] = useState<SectionViewFilter>('all');
   const [openTypeFilter, setOpenTypeFilter] = useState<TaskType | 'all'>('all');
@@ -355,33 +352,6 @@ export function DashboardOperationalLists({
             </>
           )}
         </section>
-      )}
-
-      {/* Aviso compacto al técnico si hay partes sin asignar en la bolsa común */}
-      {!isCoord && unassignedPoolCount > 0 && (
-        <div className="bg-white rounded-md shadow-card border-l-4 border-petrol p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <AlertCircle
-              size={18}
-              className="text-petrol flex-shrink-0 mt-0.5"
-            />
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-charcoal">
-                Hay {unassignedPoolCount} {unassignedPoolCount === 1 ? 'parte' : 'partes'} sin
-                técnico asignado
-              </p>
-              <p className="text-xs text-mid-grey">
-                Disponibles en la bolsa común por si necesitas auto-asignarte alguno.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/tasks?filter=unassigned"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-navy text-white text-xs font-bold uppercase tracking-wider hover:bg-navy-dark rounded-xs flex-shrink-0"
-          >
-            Ver sin asignar <ArrowRight size={14} />
-          </Link>
-        </div>
       )}
     </div>
   );

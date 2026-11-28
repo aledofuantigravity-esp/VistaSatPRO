@@ -5,8 +5,10 @@ import Link from 'next/link';
 import { Calendar, Camera, Clock, MapPin, Phone, User, Wrench, ChevronRight } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
 import { prefetchTaskDetail } from '@/lib/data-service';
+import { formatRelativeAge } from '@/lib/dashboard-helpers';
 import { getSlaStatus } from '@/lib/sla';
 import { formatDateOnlyEs } from '@/lib/task-dates';
+import type { TaskListTab } from '@/lib/task-list-helpers';
 import {
   normalizeTaskStatus,
   resolveTaskType,
@@ -19,6 +21,7 @@ interface TaskCardProps {
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
+  dateContext?: TaskListTab;
 }
 
 export const TaskCard = memo(function TaskCard({
@@ -26,6 +29,7 @@ export const TaskCard = memo(function TaskCard({
   selectable = false,
   selected = false,
   onToggleSelect,
+  dateContext = 'open',
 }: TaskCardProps) {
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -61,6 +65,22 @@ export const TaskCard = memo(function TaskCard({
     : null;
   const sla = getSlaStatus(task);
   const taskType = resolveTaskType(task);
+
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+  };
+
+  const contextDateBadge =
+    dateContext === 'closed'
+      ? `Cerrado ${formatShortDate(task.completed_at || task.updated_at || task.created_at)}`
+      : dateContext === 'cancelled'
+      ? `Cancelado ${formatShortDate(task.updated_at || task.created_at)}`
+      : dateContext === 'trash'
+      ? `Eliminado ${formatShortDate(task.deleted_at || task.updated_at || task.created_at)}`
+      : `${formatRelativeAge(task.created_at)} · ${formatShortDate(task.created_at)}`;
 
   return (
     <div
@@ -150,7 +170,12 @@ export const TaskCard = memo(function TaskCard({
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/70">
-            <StatusBadge status={task.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={task.status} />
+              <span className="text-[11px] font-semibold text-mid-grey">
+                {contextDateBadge}
+              </span>
+            </div>
 
             <div className="flex items-center gap-3 text-xs text-mid-grey">
               <span className="inline-flex items-center gap-1">

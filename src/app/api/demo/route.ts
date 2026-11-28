@@ -441,6 +441,15 @@ export async function POST(request: Request) {
           patch: { assigned_to?: string | null; priority?: TaskPriority };
           actorId: string;
         };
+        if (
+          patch.assigned_to !== undefined &&
+          (!patch.assigned_to || !String(patch.assigned_to).trim())
+        ) {
+          return NextResponse.json(
+            { error: 'Toda tarea debe permanecer asignada a un técnico activo.' },
+            { status: 400 }
+          );
+        }
         const actor = state.profiles.find((p) => p.id === actorId);
         let updatedCount = 0;
 
@@ -532,10 +541,9 @@ export async function POST(request: Request) {
 
         const effectiveType: TaskType = payload.task_type || 'rma_incident';
         const actor = state.profiles.find((p) => p.id === actorId);
-        // Regla de negocio: si un técnico crea una tarea, siempre se le asigna automáticamente;
-        // si la crea Admin/Coordinador sin especificar técnico y solo hay 1 técnico activo, también se le asigna.
+        // Regla de negocio: toda tarea debe nacer asignada a un técnico activo.
         let effectiveAssignedTo: string | null =
-          actor?.role === 'technician' ? actorId : payload.assigned_to || null;
+          actor?.role === 'technician' ? actorId : payload.assigned_to?.trim() || null;
         if (!effectiveAssignedTo) {
           const activeTechs = state.profiles.filter(
             (p) => p.role === 'technician' && p.is_active
@@ -543,6 +551,12 @@ export async function POST(request: Request) {
           if (activeTechs.length === 1) {
             effectiveAssignedTo = activeTechs[0].id;
           }
+        }
+        if (!effectiveAssignedTo) {
+          return NextResponse.json(
+            { error: 'Debes asignar la tarea a un técnico activo.' },
+            { status: 400 }
+          );
         }
 
         const year = new Date().getFullYear();
@@ -775,6 +789,15 @@ export async function POST(request: Request) {
 
         const prev = state.tasks[idx];
         const actor = state.profiles.find((p) => p.id === actorId);
+        if (
+          patch.assigned_to !== undefined &&
+          (!patch.assigned_to || !String(patch.assigned_to).trim())
+        ) {
+          return NextResponse.json(
+            { error: 'Toda tarea debe permanecer asignada a un técnico activo.' },
+            { status: 400 }
+          );
+        }
         const normalizedPatch =
           patch.resolution !== undefined
             ? { ...patch, resolution: patch.resolution?.trim() || null }

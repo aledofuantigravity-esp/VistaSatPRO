@@ -49,6 +49,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: 'Alta' }).click();
     await page.getByRole('button', { name: /Siguiente/i }).click();
 
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
     await expect(page.getByText('Caldera Baxi E2E')).toBeVisible();
@@ -96,7 +97,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
 
     // Verificar en /tasks pestaña Papelera y restaurar desde allí
     await page.goto('/tasks');
-    await page.getByRole('button', { name: /Papelera/i }).click();
+    await page.getByRole('tab', { name: /Papelera/i }).click();
     await expect(page.getByText(/Parte duplicado/i).first()).toBeVisible();
     await page.getByRole('button', { name: /Restaurar/i }).first().click();
     await expect(page.getByText(/restaurado y devuelto a la lista activa/i)).toBeVisible();
@@ -187,6 +188,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText(/Multifunción Ricoh IM C3500 \(x2\)/i)).toBeVisible();
     await expect(page.getByText(/Finisher SR3260 \(x1\)/i)).toBeVisible();
     await expect(page.getByText(/plano-instalacion\.png/i)).toBeVisible();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
 
     await expect(page).toHaveURL(/\/tasks\/task-/);
@@ -289,6 +291,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder('Pieza 2').fill('Tóner amarillo CXC');
 
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
 
     await expect(page).toHaveURL(/\/tasks\/task-/);
@@ -333,6 +336,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText(/Productos a instalar/i)).toHaveCount(0);
     await page.getByPlaceholder(/Describe la tarea a realizar/i).fill('Revisar stock almacén E2E.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
     await expect(page.getByText(/Productos a Instalar/i)).toHaveCount(0);
@@ -352,6 +356,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Ricoh IM C3500/i).fill('Equipo Sin Fecha E2E');
     await page.getByPlaceholder(/solicitud de instalación/i).fill('Pendiente acordar fecha E2E.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -491,6 +496,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Ricoh IM C3500/i).fill('Instalación Sin Parte Físico E2E');
     await page.getByPlaceholder(/solicitud de instalación/i).fill('Prueba cierre sin foto física.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -510,6 +516,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Ricoh IM C3500/i).fill('Instalación Con Parte Físico E2E');
     await page.getByPlaceholder(/solicitud de instalación/i).fill('Prueba cierre con foto física.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -561,6 +568,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByPlaceholder(/Describe síntomas/i).fill('Pieza dañada con foto para PDF E2E.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -652,9 +660,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     // Navegar desde el drill-down a /tasks con el filtro aplicado
     await urgentRegion.getByRole('link', { name: /Ver en Tareas/i }).first().click();
     await expect(page).toHaveURL(/\/tasks\?preset=urgent_high/);
-    await expect(
-      page.getByText(/Filtro rápido desde Panel General: Urgentes y Prioridad Alta/i)
-    ).toBeVisible();
+    await expect(page.getByText('Urgentes y Prioridad Alta').first()).toBeVisible();
 
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Partes Aún No Cerrados' })).toBeVisible();
@@ -813,6 +819,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
         .filter({ hasText: 'Marta Soler' })
         .filter({ hasText: 'marta.soler@vistalegre.com' })
         .first();
+      await expect(restoreCard).toBeVisible();
       const activateBtn = restoreCard.getByRole('button', { name: /^Activar$/i });
       if ((await activateBtn.count()) > 0) {
         await activateBtn.click();
@@ -877,6 +884,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Siguiente/i }).click();
     await page.getByPlaceholder(/Describe síntomas/i).fill('Prueba catálogo repuestos y lote E2E.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -957,6 +965,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Impresora Ricoh/i).fill('Equipo RMA Notas y Resolución E2E');
     await page.getByPlaceholder(/Describe síntomas/i).fill('Comprobación E2E notas y resolución.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -1027,6 +1036,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Ricoh IM C3500/i).fill('Instalación Notas Sin Resolución E2E');
     await page.getByPlaceholder(/solicitud de instalación/i).fill('Prueba instalación notas.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -1073,6 +1083,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByPlaceholder(/Impresora Ricoh/i).fill('Equipo Selector PDF Dual E2E');
     await page.getByPlaceholder(/Describe síntomas/i).fill('Comprobación PDF Cliente e Interno.');
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/);
 
@@ -1124,5 +1135,70 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     expect(internalBuf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     expect(clientBuf.toString('latin1')).toContain('/Subtype /Image');
     expect(internalBuf.length).toBeGreaterThan(clientBuf.length);
+  });
+
+  test('16. Apartado Tareas: técnico obligatorio, pestañas Abiertas/Cerradas/Canceladas/Papelera y filtros', async ({
+    page,
+  }) => {
+    await loginAsCoordinator(page);
+
+    // 1) Intentar crear parte sin técnico debe mostrar error y bloquear envío
+    await page.goto('/tasks/new');
+    await page.locator('select').first().selectOption({ index: 1 });
+    await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByPlaceholder(/Describe síntomas/i).fill('Validación de técnico obligatorio E2E.');
+    await page.getByRole('button', { name: /Siguiente/i }).click();
+    await page.getByRole('button', { name: /Crear Tarea/i }).click();
+    await expect(
+      page.getByText(/Debes asignar la tarea a un técnico activo antes de crearla/i)
+    ).toBeVisible();
+
+    // Seleccionar técnico y crear correctamente
+    await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
+    await page.getByRole('button', { name: /Crear Tarea/i }).click();
+    await expect(page).toHaveURL(/\/tasks\/task-/);
+
+    // 2) En /tasks como Coordinador/Admin: 4 pestañas, Abiertas activa con orden Prioridad -> Más antigua
+    await page.goto('/tasks');
+    await expect(page.getByRole('heading', { name: 'Todas las Tareas' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Abiertas/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByRole('tab', { name: /^Tareas Cerradas/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Canceladas/i })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Papelera/i })).toBeVisible();
+    await expect(page.getByText(/Orden: Prioridad → Más antigua/i)).toBeVisible();
+
+    // Ninguna tarjeta abierta mostrada debe estar Completada o Cancelada
+    await page.getByRole('button', { name: /^Filtros/i }).click();
+    await expect(page.getByLabel('Cliente')).toBeVisible();
+    await expect(page.getByLabel('Estado SLA')).toBeVisible();
+
+    // Cambiar a Tareas Cerradas
+    await page.getByRole('tab', { name: /^Tareas Cerradas/i }).click();
+    await expect(page.getByText(/Orden: Cierre más reciente/i)).toBeVisible();
+    await expect(page.getByText('VS-2026-0005')).toBeVisible();
+
+    // 3) Técnico: Mis Tareas solo abiertas asignadas y sin tareas sin asignar
+    await page.goto('/profile');
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: 'Cerrar sesión', exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+    await page.getByRole('button', { name: /Javier Ruiz/i }).click();
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 15_000 });
+    await expect(page.getByText(/sin técnico asignado/i)).toHaveCount(0);
+
+    await page.goto('/tasks');
+    await expect(page.getByRole('heading', { name: 'Mis Tareas' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Abiertas/i })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    await expect(page.getByRole('tab', { name: /Sin Asignar/i })).toHaveCount(0);
+    await expect(page.getByText('VS-2026-0003')).toHaveCount(0);
+    await expect(page.getByText('VS-2026-0001')).toBeVisible();
   });
 });

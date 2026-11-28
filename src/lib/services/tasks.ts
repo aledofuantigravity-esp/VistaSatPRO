@@ -426,7 +426,7 @@ export async function createTask(
   const supabase = getSupabaseBrowserClient();
 
   const initialAssignedTo =
-    actor.role === 'technician' ? actor.id : input.assigned_to || null;
+    actor.role === 'technician' ? actor.id : input.assigned_to?.trim() || null;
   let effectiveAssignedTo: string | null = initialAssignedTo;
 
   if (!effectiveAssignedTo && supabase) {
@@ -438,6 +438,10 @@ export async function createTask(
     if (activeTechs && activeTechs.length === 1) {
       effectiveAssignedTo = activeTechs[0].id;
     }
+  }
+
+  if (supabase && (!effectiveAssignedTo || !effectiveAssignedTo.trim())) {
+    throw new Error('Debes asignar la tarea a un técnico activo.');
   }
 
   const normalizedProducts =
@@ -662,6 +666,13 @@ export async function updateTaskFields(
   }>,
   actor: Profile
 ): Promise<{ offlineQueued?: boolean }> {
+  if (
+    patch.assigned_to !== undefined &&
+    (!patch.assigned_to || !String(patch.assigned_to).trim())
+  ) {
+    throw new Error('Toda tarea debe permanecer asignada a un técnico activo.');
+  }
+
   let normalizedPatch =
     patch.resolution !== undefined
       ? { ...patch, resolution: patch.resolution?.trim() || null }
@@ -826,6 +837,12 @@ export async function bulkUpdateTasks(
   actor: Profile
 ): Promise<number> {
   if (taskIds.length === 0) return 0;
+  if (
+    patch.assigned_to !== undefined &&
+    (!patch.assigned_to || !String(patch.assigned_to).trim())
+  ) {
+    throw new Error('Toda tarea debe permanecer asignada a un técnico activo.');
+  }
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
