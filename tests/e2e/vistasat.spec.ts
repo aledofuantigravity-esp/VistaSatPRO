@@ -1009,7 +1009,18 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
       page.getByText(/obligatorio indicar la resolución del problema/i).first()
     ).toBeVisible();
 
-    // Escribir resolución y pulsar Cerrar Parte directamente (guardado automático + cierre)
+    // Guardar una resolución errónea y borrarla mientras el parte está abierto
+    await page
+      .getByLabel('Resolución del problema')
+      .fill('Resolución errónea temporal E2E.');
+    await page.getByRole('button', { name: /Guardar resolución/i }).click();
+    await expect(page.getByText('Registrada', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: /Borrar resolución/i }).click();
+    await page.getByRole('button', { name: /^Confirmar$/i }).click();
+    await expect(page.getByLabel('Resolución del problema')).toHaveValue('');
+    await expect(page.getByText('Obligatoria al cerrar')).toBeVisible();
+
+    // Escribir resolución definitiva y pulsar Cerrar Parte directamente (guardado automático + cierre)
     await page
       .getByLabel('Resolución del problema')
       .fill('Sustituido módulo de control y test OK.');
@@ -1019,15 +1030,55 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText('Pendiente de cierre')).toHaveCount(0);
     await expect(page.getByText('Duración (apertura → cierre)')).toBeVisible();
     await expect(page.getByTestId('task-elapsed-duration')).toHaveText(/\d+\s+días?,\s+\d+\s+horas?/i);
+    await expect(page.getByRole('button', { name: /Borrar resolución/i })).toHaveCount(0);
+
+    // Corregir nota técnica, eliminar otra nota, corregir resolución en parte cerrado y editar material
+    await page.getByRole('button', { name: 'Editar nota' }).nth(0).click();
+    await page
+      .getByLabel('Editar texto de nota técnica')
+      .fill('Segunda nota corregida E2E');
+    await page.getByRole('button', { name: /Guardar cambios/i }).click();
+    await expect(page.getByTestId('technical-note-item').nth(0)).toContainText(
+      'Segunda nota corregida E2E'
+    );
+    await expect(page.getByTestId('technical-note-item').nth(0)).toContainText('editada');
+
+    await page.getByRole('button', { name: 'Eliminar nota' }).nth(1).click();
+    await page.getByRole('button', { name: /^Confirmar$/i }).click();
+    await expect(page.getByTestId('technical-note-item')).toHaveCount(1);
+
+    await page
+      .getByLabel('Resolución del problema')
+      .fill('Sustituido módulo de control, firmware actualizado y test OK.');
+    await page.getByRole('button', { name: /Guardar resolución/i }).click();
+
+    await page.getByPlaceholder(/Pieza o material/i).fill('Rodillo presión E2E');
+    await page.getByPlaceholder(/Ref\. \(opc\.\)/i).fill('REF-01');
+    await page.getByRole('button', { name: 'Añadir material' }).click();
+    await expect(page.getByText('Rodillo presión E2E')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Editar material' }).first().click();
+    await page.getByLabel('Editar nombre de material').fill('Rodillo térmico E2E');
+    await page.getByLabel('Editar referencia de material').fill('REF-02');
+    await page.getByLabel('Editar cantidad de material').fill('3');
+    await page.getByRole('button', { name: 'Guardar material' }).click();
+    await expect(page.getByText('Rodillo térmico E2E')).toBeVisible();
+    await expect(page.getByText('Ref: REF-02')).toBeVisible();
+    await expect(page.getByText('x3')).toBeVisible();
 
     // Persistencia tras recargar
     await page.reload();
+    await expect(page.getByTestId('technical-note-item')).toHaveCount(1);
     await expect(page.getByTestId('technical-note-item').nth(0)).toContainText(
-      'Segunda nota más reciente E2E'
+      'Segunda nota corregida E2E'
     );
+    await expect(page.getByTestId('technical-note-item').nth(0)).toContainText('editada');
     await expect(page.getByLabel('Resolución del problema')).toHaveValue(
-      'Sustituido módulo de control y test OK.'
+      'Sustituido módulo de control, firmware actualizado y test OK.'
     );
+    await expect(page.getByText('Rodillo térmico E2E')).toBeVisible();
+    await expect(page.getByText('Ref: REF-02')).toBeVisible();
+    await expect(page.getByText('x3')).toBeVisible();
 
     // B) Parte de Instalación: admite notas ordenadas pero NO muestra ni exige Resolución
     await page.goto('/tasks/new?type=installation');

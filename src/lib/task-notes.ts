@@ -1,5 +1,6 @@
 import {
   resolveTaskType,
+  type Profile,
   type Task,
   type TaskHistoryItem,
   type TaskType,
@@ -10,8 +11,28 @@ export interface TechnicalNoteEntry {
   text: string;
   authorName: string;
   createdAt: string;
+  editedAt?: string | null;
+  editedByName?: string | null;
   pendingSync?: boolean;
   legacy?: boolean;
+}
+
+/**
+ * Determina si un usuario puede añadir, editar o eliminar contenido en los
+ * apartados operativos de un parte (Notas técnicas, Resolución y Piezas/Materiales).
+ * Solo está permitido para administradores, el técnico asignado y el creador del parte,
+ * siempre que el parte no esté eliminado en papelera.
+ */
+export function canEditTaskOperationalSections(
+  task: Pick<Task, 'assigned_to' | 'created_by' | 'deleted_at'>,
+  profile: Pick<Profile, 'id' | 'role'> | null | undefined
+): boolean {
+  if (!profile || task.deleted_at) return false;
+  return (
+    profile.role === 'admin' ||
+    task.assigned_to === profile.id ||
+    task.created_by === profile.id
+  );
 }
 
 /**
@@ -26,12 +47,26 @@ export function extractTechnicalNotes(
 ): TechnicalNoteEntry[] {
   const fromHistory: TechnicalNoteEntry[] = history
     .filter((item) => item.event_type === 'note_added' && Boolean(item.note?.trim()))
-    .map((item) => ({
-      id: item.id,
-      text: item.note!.trim(),
-      authorName: item.actor?.full_name || 'Usuario',
-      createdAt: item.created_at,
-    }));
+    .map((item) => {
+      const metadata = item.metadata ?? {};
+      const editedAt =
+        typeof metadata.edited_at === 'string' && metadata.edited_at.trim()
+          ? metadata.edited_at
+          : null;
+      const editedByName =
+        typeof metadata.edited_by_name === 'string' && metadata.edited_by_name.trim()
+          ? metadata.edited_by_name
+          : null;
+
+      return {
+        id: item.id,
+        text: item.note!.trim(),
+        authorName: item.actor?.full_name || 'Usuario',
+        createdAt: item.created_at,
+        editedAt,
+        editedByName,
+      };
+    });
 
   const entries: TechnicalNoteEntry[] = [...fromHistory];
 

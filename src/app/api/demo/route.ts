@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { hydrateTasks } from '@/lib/demo-seed';
 import { validatePasswordStrength } from '@/lib/security';
+import { canEditTaskOperationalSections } from '@/lib/task-notes';
 import {
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
@@ -737,6 +738,15 @@ export async function POST(request: Request) {
         }
         const cleanNote = note.trim();
         const actor = state.profiles.find((p) => p.id === actorId);
+        if (!canEditTaskOperationalSections(state.tasks[idx], actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Solo administradores, el técnico asignado o el creador pueden añadir o modificar notas técnicas.',
+            },
+            { status: 403 }
+          );
+        }
         const lastNoteTs = state.history
           .filter((h) => h.task_id === taskId && h.event_type === 'note_added')
           .reduce((maxMs, h) => Math.max(maxMs, Date.parse(h.created_at) || 0), 0);
@@ -773,6 +783,106 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      case 'update_task_note': {
+        const { taskId, noteId, note, actorId } = body as {
+          taskId: string;
+          noteId: string;
+          note: string;
+          actorId: string;
+        };
+        const idx = state.tasks.findIndex((t) => t.id === taskId);
+        if (idx === -1) {
+          return NextResponse.json({ error: 'Parte no encontrado' }, { status: 404 });
+        }
+        const task = state.tasks[idx];
+        const actor = state.profiles.find((p) => p.id === actorId);
+        if (!canEditTaskOperationalSections(task, actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Solo administradores, el técnico asignado o el creador pueden modificar notas técnicas.',
+            },
+            { status: 403 }
+          );
+        }
+        const trimmed = (note || '').trim();
+        if (!trimmed) {
+          return NextResponse.json(
+            { error: 'La nota técnica no puede quedar vacía.' },
+            { status: 400 }
+          );
+        }
+        const histIdx = state.history.findIndex(
+          (h) => h.id === noteId && h.task_id === taskId && h.event_type === 'note_added'
+        );
+        if (histIdx === -1) {
+          return NextResponse.json(
+            { error: 'Nota técnica no encontrada.' },
+            { status: 404 }
+          );
+        }
+
+        const prevEntry = state.history[histIdx];
+        const updatedEntry = {
+          ...prevEntry,
+          note: trimmed,
+          metadata: {
+            ...(prevEntry.metadata || {}),
+            edited_at: nowIso,
+            edited_by: actorId,
+            edited_by_name: actor?.full_name || null,
+          },
+        };
+        state.history[histIdx] = updatedEntry;
+        state.tasks[idx] = { ...task, updated_at: nowIso };
+        saveServerDemoDb(state);
+
+        return NextResponse.json({
+          item: {
+            ...updatedEntry,
+            actor: state.profiles.find((p) => p.id === updatedEntry.actor_id),
+          },
+        });
+      }
+
+      case 'delete_task_note': {
+        const { taskId, noteId, actorId } = body as {
+          taskId: string;
+          noteId: string;
+          actorId: string;
+        };
+        const idx = state.tasks.findIndex((t) => t.id === taskId);
+        if (idx === -1) {
+          return NextResponse.json({ error: 'Parte no encontrado' }, { status: 404 });
+        }
+        const task = state.tasks[idx];
+        const actor = state.profiles.find((p) => p.id === actorId);
+        if (!canEditTaskOperationalSections(task, actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Solo administradores, el técnico asignado o el creador pueden eliminar notas técnicas.',
+            },
+            { status: 403 }
+          );
+        }
+        const histIdx = state.history.findIndex(
+          (h) => h.id === noteId && h.task_id === taskId && h.event_type === 'note_added'
+        );
+        if (histIdx === -1) {
+          return NextResponse.json(
+            { error: 'Nota técnica no encontrada.' },
+            { status: 404 }
+          );
+        }
+
+        state.history.splice(histIdx, 1);
+        state.tasks[idx] = { ...task, updated_at: nowIso };
+        saveServerDemoDb(state);
+
+        return NextResponse.json({ ok: true });
+      }
+
       case 'update_task_fields': {
         const { taskId, patch, actorId } = body as {
           taskId: string;
@@ -789,6 +899,19 @@ export async function POST(request: Request) {
 
         const prev = state.tasks[idx];
         const actor = state.profiles.find((p) => p.id === actorId);
+        const touchesOperationalSection =
+          patch.resolution !== undefined ||
+          patch.resolution_notes !== undefined ||
+          patch.materials_used !== undefined;
+        if (touchesOperationalSection && !canEditTaskOperationalSections(prev, actor)) {
+          return NextResponse.json(
+            {
+              error:
+                'Solo administradores, el técnico asignado o el creador pueden modificar resolución, notas técnicas o piezas.',
+            },
+            { status: 403 }
+          );
+        }
         if (
           patch.assigned_to !== undefined &&
           (!patch.assigned_to || !String(patch.assigned_to).trim())

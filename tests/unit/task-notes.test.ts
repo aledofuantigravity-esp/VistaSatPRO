@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canEditTaskOperationalSections,
   extractTechnicalNotes,
   getLastResolutionAudit,
   isResolutionRequiredForClosure,
@@ -207,5 +208,71 @@ describe('task-notes helpers', () => {
       authorName: 'Laura Navarro',
       updatedAt: '2026-01-01T12:10:00.000Z',
     });
+  });
+
+  it('extrae metadatos de edición (editedAt y editedByName) en notas técnicas', () => {
+    const task = buildTask();
+    const history: TaskHistoryItem[] = [
+      {
+        id: 'h-edited',
+        task_id: 'task-1',
+        actor_id: 'u-tech',
+        event_type: 'note_added',
+        field_name: 'technical_notes',
+        old_value: null,
+        new_value: null,
+        note: 'Nota corregida',
+        metadata: {
+          edited_at: '2026-01-01T13:00:00.000Z',
+          edited_by: 'u-admin',
+          edited_by_name: 'Admin VistaSat',
+        },
+        created_at: '2026-01-01T10:00:00.000Z',
+        actor: techProfile,
+      },
+    ];
+
+    const notes = extractTechnicalNotes(task, history);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatchObject({
+      id: 'h-edited',
+      text: 'Nota corregida',
+      editedAt: '2026-01-01T13:00:00.000Z',
+      editedByName: 'Admin VistaSat',
+    });
+  });
+
+  it('restringe la edición operativa a administradores, técnico asignado y creador en partes activos', () => {
+    const adminProfile: Profile = {
+      ...techProfile,
+      id: 'u-admin',
+      role: 'admin',
+      full_name: 'Administrador',
+    };
+    const otherTechProfile: Profile = {
+      ...techProfile,
+      id: 'u-other-tech',
+      role: 'technician',
+      full_name: 'Otro Técnico',
+    };
+    const otherCoordProfile: Profile = {
+      ...coordProfile,
+      id: 'u-other-coord',
+      role: 'coordinator',
+      full_name: 'Otro Coordinador',
+    };
+
+    const task = buildTask({ assigned_to: 'u-tech', created_by: 'u-coord', deleted_at: null });
+
+    expect(canEditTaskOperationalSections(task, adminProfile)).toBe(true);
+    expect(canEditTaskOperationalSections(task, techProfile)).toBe(true);
+    expect(canEditTaskOperationalSections(task, coordProfile)).toBe(true);
+    expect(canEditTaskOperationalSections(task, otherTechProfile)).toBe(false);
+    expect(canEditTaskOperationalSections(task, otherCoordProfile)).toBe(false);
+    expect(canEditTaskOperationalSections(task, null)).toBe(false);
+
+    const deletedTask = buildTask({ deleted_at: '2026-01-02T09:00:00.000Z' });
+    expect(canEditTaskOperationalSections(deletedTask, adminProfile)).toBe(false);
+    expect(canEditTaskOperationalSections(deletedTask, techProfile)).toBe(false);
   });
 });

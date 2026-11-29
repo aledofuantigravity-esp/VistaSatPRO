@@ -1,7 +1,7 @@
 'use client';
 
-import type { RefObject } from 'react';
-import { CheckCircle2, FileCheck2, Save } from 'lucide-react';
+import { useState, type RefObject } from 'react';
+import { CheckCircle2, FileCheck2, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { getLastResolutionAudit } from '@/lib/task-notes';
 import type { Task, TaskHistoryItem } from '@/types/database';
@@ -13,9 +13,13 @@ interface TaskResolutionSectionProps {
   saving: boolean;
   error: string | null;
   isDeleted: boolean;
+  canEdit: boolean;
+  isCompleted?: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onChangeDraft: (val: string) => void;
   onSave: () => Promise<void>;
+  onDiscard?: () => void;
+  onClear?: () => Promise<void>;
 }
 
 export function TaskResolutionSection({
@@ -25,10 +29,17 @@ export function TaskResolutionSection({
   saving,
   error,
   isDeleted,
+  canEdit,
+  isCompleted = false,
   textareaRef,
   onChangeDraft,
   onSave,
+  onDiscard,
+  onClear,
 }: TaskResolutionSectionProps) {
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+
   const hasSaved = Boolean(task.resolution?.trim());
   const audit = getLastResolutionAudit(task, history);
   const isDirty = draftValue.trim() !== (task.resolution || '').trim();
@@ -36,6 +47,17 @@ export function TaskResolutionSection({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSave();
+  };
+
+  const handleConfirmClear = async () => {
+    if (!onClear) return;
+    setClearing(true);
+    try {
+      await onClear();
+      setConfirmClear(false);
+    } finally {
+      setClearing(false);
+    }
   };
 
   return (
@@ -81,9 +103,17 @@ export function TaskResolutionSection({
         </div>
       )}
 
-      {isDeleted ? (
-        <div className="p-3 bg-off-white border border-border text-sm text-charcoal whitespace-pre-wrap">
-          {task.resolution?.trim() || 'Sin resolución registrada.'}
+      {isDeleted || !canEdit ? (
+        <div className="space-y-1.5">
+          <div className="p-3 bg-off-white border border-border text-sm text-charcoal whitespace-pre-wrap">
+            {task.resolution?.trim() || 'Sin resolución registrada.'}
+          </div>
+          {!isDeleted && !canEdit && (
+            <p className="text-[11px] text-mid-grey">
+              Solo administradores, el técnico asignado o el creador del parte pueden modificar la
+              resolución.
+            </p>
+          )}
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-2">
@@ -100,15 +130,67 @@ export function TaskResolutionSection({
                 : 'border-border focus:ring-navy'
             }`}
           />
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               type="submit"
               size="sm"
               isLoading={saving}
-              disabled={!isDirty && hasSaved}
+              disabled={clearing || (!isDirty && hasSaved)}
             >
               <Save size={14} /> Guardar resolución
             </Button>
+
+            {hasSaved && isDirty && onDiscard && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saving || clearing}
+                onClick={() => {
+                  setConfirmClear(false);
+                  onDiscard();
+                }}
+              >
+                <RotateCcw size={14} /> Descartar cambios
+              </Button>
+            )}
+
+            {hasSaved && !isCompleted && onClear && !confirmClear && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={saving || clearing}
+                onClick={() => setConfirmClear(true)}
+              >
+                <Trash2 size={14} /> Borrar resolución
+              </Button>
+            )}
+
+            {confirmClear && (
+              <div className="flex flex-wrap items-center gap-2 pl-1">
+                <span className="text-xs font-bold text-danger">¿Borrar resolución?</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="danger"
+                  isLoading={clearing}
+                  onClick={() => void handleConfirmClear()}
+                >
+                  Confirmar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={clearing}
+                  onClick={() => setConfirmClear(false)}
+                >
+                  Cancelar
+                </Button>
+              </div>
+            )}
+
             {isDirty && draftValue.trim() && (
               <span className="text-[11px] text-mid-grey">
                 Hay cambios sin guardar (se guardarán también al cerrar el parte).

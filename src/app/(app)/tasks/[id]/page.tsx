@@ -60,6 +60,7 @@ const SignaturePadModal = dynamic(
 import { useAuth } from '@/hooks/useAuth';
 import {
   addTaskNote,
+  deleteTaskNote,
   getTaskDetail,
   listProfiles,
   refreshTaskMediaUrls,
@@ -67,18 +68,21 @@ import {
   saveTaskSignature,
   softDeleteTask,
   updateTaskFields,
+  updateTaskNote,
   updateTaskStatus,
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
 import {
+  canEditTaskOperationalSections,
   isResolutionRequiredForClosure,
   validateTaskClosureRequirements,
   type TechnicalNoteEntry,
 } from '@/lib/task-notes';
 import { useAppCache } from '@/store/app-cache';
 import {
+  normalizeTaskStatus,
   resolveTaskType,
   TASK_STATUS_META,
   type Attachment,
@@ -240,6 +244,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     : null;
 
   const isDeleted = Boolean(task.deleted_at);
+  const canEditOperational = canEditTaskOperationalSections(task, profile);
   const sla = getSlaStatus(task);
   const taskType = resolveTaskType(task);
   const orderAttachments = attachments.filter(isInstallationOrderAttachment);
@@ -373,6 +378,67 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       showTempMessage('Sin conexión: nota técnica guardada en cola offline.');
     } else {
       showTempMessage('Nota técnica registrada.');
+      await load(true);
+    }
+  };
+
+  const handleEditTechnicalNote = async (entry: TechnicalNoteEntry, nextText: string) => {
+    if (entry.legacy) {
+      const res = await updateTaskFields(task.id, { resolution_notes: nextText }, profile);
+      setTask((prev) => (prev ? { ...prev, resolution_notes: nextText } : prev));
+      if (res.offlineQueued) {
+        showTempMessage('Sin conexión: cambio en nota guardado en cola offline.');
+      } else {
+        showTempMessage('Nota técnica actualizada.');
+        await load(true);
+      }
+      return;
+    }
+
+    const updatedItem = await updateTaskNote(task.id, entry.id, nextText, {
+      id: profile.id,
+      full_name: profile.full_name,
+    });
+    setHistory((prev) => prev.map((h) => (h.id === entry.id ? updatedItem : h)));
+    showTempMessage('Nota técnica actualizada.');
+    await load(true);
+  };
+
+  const handleDeleteTechnicalNote = async (entry: TechnicalNoteEntry) => {
+    if (entry.legacy) {
+      const res = await updateTaskFields(task.id, { resolution_notes: null }, profile);
+      setTask((prev) => (prev ? { ...prev, resolution_notes: null } : prev));
+      if (res.offlineQueued) {
+        showTempMessage('Sin conexión: cambio guardado en cola offline.');
+      } else {
+        showTempMessage('Nota técnica eliminada.');
+        await load(true);
+      }
+      return;
+    }
+
+    await deleteTaskNote(task.id, entry.id, profile.id);
+    setHistory((prev) => prev.filter((h) => h.id !== entry.id));
+    showTempMessage('Nota técnica eliminada.');
+    await load(true);
+  };
+
+  const handleDiscardResolution = () => {
+    resolutionDirtyRef.current = false;
+    setResolutionDraft(task.resolution || '');
+    setResolutionError(null);
+  };
+
+  const handleClearResolution = async () => {
+    setResolutionError(null);
+    const res = await updateTaskFields(task.id, { resolution: null }, profile);
+    resolutionDirtyRef.current = false;
+    setResolutionDraft('');
+    setTask((prev) => (prev ? { ...prev, resolution: null } : prev));
+    if (res.offlineQueued) {
+      showTempMessage('Sin conexión: borrado de resolución guardado en cola offline.');
+    } else {
+      showTempMessage('Resolución eliminada.');
       await load(true);
     }
   };
@@ -719,7 +785,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         history={history}
         pendingOfflineNotes={pendingOfflineNotes}
         isDeleted={isDeleted}
+        canEdit={canEditOperational}
         onAddNote={handleAddTechnicalNote}
+        onEditNote={handleEditTechnicalNote}
+        onDeleteNote={handleDeleteTechnicalNote}
       />
 
       {isResolutionRequiredForClosure(taskType) && (
@@ -730,6 +799,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
           saving={savingResolution}
           error={resolutionError}
           isDeleted={isDeleted}
+          canEdit={canEditOperational}
+          isCompleted={normalizeTaskStatus(task.status) === 'completed'}
           textareaRef={resolutionTextareaRef}
           onChangeDraft={(val) => {
             resolutionDirtyRef.current = true;
@@ -737,6 +808,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             if (resolutionError && val.trim()) setResolutionError(null);
           }}
           onSave={handleSaveResolution}
+          onDiscard={handleDiscardResolution}
+          onClear={handleClearResolution}
         />
       )}
 
@@ -745,6 +818,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         taskType={taskType}
         currentUser={profile}
         isDeleted={isDeleted}
+        canEdit={canEditOperational}
         onChanged={() => load(true)}
         onFeedback={showTempMessage}
       />

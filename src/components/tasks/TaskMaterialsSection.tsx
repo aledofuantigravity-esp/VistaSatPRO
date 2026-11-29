@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { PackagePlus, Plus, Trash2 } from 'lucide-react';
+import { Check, PackagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { listPartsCatalog, updateTaskFields } from '@/lib/data-service';
 import { useAppCache } from '@/store/app-cache';
 import type { MaterialItem, PartCatalogItem, Profile, Task, TaskType } from '@/types/database';
@@ -11,6 +11,7 @@ interface TaskMaterialsSectionProps {
   taskType: TaskType;
   currentUser: Profile;
   isDeleted: boolean;
+  canEdit?: boolean;
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
 }
@@ -20,6 +21,7 @@ export function TaskMaterialsSection({
   taskType,
   currentUser,
   isDeleted,
+  canEdit = true,
   onChanged,
   onFeedback,
 }: TaskMaterialsSectionProps) {
@@ -30,10 +32,18 @@ export function TaskMaterialsSection({
   const [matQty, setMatQty] = useState('1');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editReference, setEditReference] = useState('');
+  const [editQuantity, setEditQuantity] = useState('1');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const allowModify = canEdit && !isDeleted;
+
   useEffect(() => {
-    if (isDeleted || partsLoadedAt !== null) return;
+    if (!allowModify || partsLoadedAt !== null) return;
     void listPartsCatalog().catch(() => undefined);
-  }, [isDeleted, partsLoadedAt]);
+  }, [allowModify, partsLoadedAt]);
 
   const suggestions = useMemo(() => {
     const active = cachedParts.filter((p) => p.is_active);
@@ -62,7 +72,7 @@ export function TaskMaterialsSection({
 
   const handleAddMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!matName.trim()) return;
+    if (!allowModify || !matName.trim()) return;
     const item: MaterialItem = {
       id: `mat-${Date.now()}`,
       name: matName.trim(),
@@ -86,10 +96,58 @@ export function TaskMaterialsSection({
     }
   };
 
+  const handleStartEdit = (index: number, item: MaterialItem) => {
+    setEditingIndex(index);
+    setEditName(item.name);
+    setEditReference(item.ref || '');
+    setEditQuantity(String(item.qty || 1));
+  };
+
+  const handleCancelEdit = () => {
+    setEditingIndex(null);
+    setEditName('');
+    setEditReference('');
+    setEditQuantity('1');
+  };
+
+  const handleSaveEdit = async (index: number) => {
+    const trimmedName = editName.trim();
+    if (!trimmedName || !allowModify) return;
+    const currentList = task.materials_used || [];
+    const target = currentList[index];
+    if (!target) return;
+
+    const updatedItem: MaterialItem = {
+      id: target.id,
+      name: trimmedName,
+      ref: editReference.trim() || undefined,
+      qty: Math.max(1, parseInt(editQuantity, 10) || 1),
+    };
+
+    const nextList = currentList.map((m, idx) => (idx === index ? updatedItem : m));
+    setSavingEdit(true);
+    try {
+      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser);
+      handleCancelEdit();
+      if (res.offlineQueued) {
+        onFeedback('Sin conexión: actualización de material guardada en cola offline.');
+      } else {
+        await onChanged();
+        onFeedback('Material actualizado.');
+      }
+    } catch (err) {
+      onFeedback(err instanceof Error ? err.message : 'No se pudo actualizar el material.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
   const handleRemoveMaterial = async (matId: string) => {
+    if (!allowModify) return;
     const nextList = (task.materials_used || []).filter((m) => m.id !== matId);
     try {
       const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser);
+      handleCancelEdit();
       if (res.offlineQueued) {
         onFeedback('Sin conexión: cambio de materiales guardado en cola offline.');
       } else {
@@ -100,6 +158,8 @@ export function TaskMaterialsSection({
     }
   };
 
+  const materials = task.materials_used || [];
+
   return (
     <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
       <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
@@ -109,35 +169,124 @@ export function TaskMaterialsSection({
           : 'Materiales / Piezas Empleadas'}
       </h2>
 
-      {task.materials_used && task.materials_used.length > 0 && (
+      {materials.length === 0 && !allowModify && (
+        <p className="text-xs text-mid-grey italic">
+          Sin piezas ni materiales registrados.
+        </p>
+      )}
+
+      {materials.length > 0 && (
         <div className="divide-y divide-border border border-border rounded-sm">
-          {task.materials_used.map((m) => (
-            <div key={m.id} className="flex items-center justify-between px-3 py-2.5 text-sm">
-              <div>
-                <span className="font-bold text-charcoal">{m.name}</span>
-                {m.ref && <span className="text-xs text-mid-grey ml-2">Ref: {m.ref}</span>}
+          {materials.map((m, index) => {
+            const isEditing = editingIndex === index && allowModify;
+            if (isEditing) {
+              return (
+                <div
+                  key={m.id}
+                  data-testid="material-item-row"
+                  className="p-3 bg-off-white/70 grid grid-cols-1 sm:grid-cols-6 gap-2 items-center"
+                >
+                  <input
+                    type="text"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Pieza o material *"
+                    aria-label="Editar nombre de material"
+                    className="sm:col-span-3 px-2.5 py-1.5 bg-white border border-navy/40 text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+                  />
+                  <input
+                    type="text"
+                    value={editReference}
+                    onChange={(e) => setEditReference(e.target.value)}
+                    placeholder="Ref. (opc.)"
+                    aria-label="Editar referencia de material"
+                    className="sm:col-span-2 px-2.5 py-1.5 bg-white border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+                  />
+                  <div className="flex items-center gap-1.5 sm:col-span-1">
+                    <input
+                      type="number"
+                      min={1}
+                      value={editQuantity}
+                      onChange={(e) => setEditQuantity(e.target.value)}
+                      aria-label="Editar cantidad de material"
+                      className="w-16 px-2 py-1.5 bg-white border border-border text-center text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingEdit || !editName.trim()}
+                      onClick={() => void handleSaveEdit(index)}
+                      aria-label="Guardar material"
+                      title="Guardar material"
+                      className="p-1.5 bg-navy text-white rounded-xs disabled:opacity-40"
+                    >
+                      <Check size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingEdit}
+                      onClick={handleCancelEdit}
+                      aria-label="Cancelar edición de material"
+                      title="Cancelar edición de material"
+                      className="p-1.5 border border-border bg-white text-charcoal rounded-xs"
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={m.id}
+                data-testid="material-item-row"
+                className="flex items-center justify-between px-3 py-2.5 text-sm"
+              >
+                <div>
+                  <span className="font-bold text-charcoal">{m.name}</span>
+                  {m.ref && <span className="text-xs text-mid-grey ml-2">Ref: {m.ref}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold bg-off-white px-2 py-1 border border-border">
+                    x{m.qty}
+                  </span>
+                  {allowModify && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(index, m)}
+                        className="p-1 text-mid-grey hover:text-navy"
+                        aria-label="Editar material"
+                        title="Editar material"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveMaterial(m.id)}
+                        className="p-1 text-mid-grey hover:text-danger"
+                        aria-label="Eliminar material"
+                        title="Eliminar material"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold bg-off-white px-2 py-1 border border-border">
-                  x{m.qty}
-                </span>
-                {!isDeleted && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMaterial(m.id)}
-                    className="p-1 text-mid-grey hover:text-danger"
-                    aria-label="Eliminar material"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {!isDeleted && (
+      {!isDeleted && !canEdit && (
+        <p className="text-[11px] text-mid-grey">
+          Solo administradores, el técnico asignado o el creador del parte pueden modificar las
+          piezas o materiales.
+        </p>
+      )}
+
+      {allowModify && (
         <form onSubmit={handleAddMaterial} className="grid grid-cols-1 sm:grid-cols-6 gap-2">
           <div className="relative sm:col-span-3">
             <input

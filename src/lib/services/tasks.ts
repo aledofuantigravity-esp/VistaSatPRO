@@ -634,6 +634,132 @@ export async function addTaskNote(
   return {};
 }
 
+export async function updateTaskNote(
+  taskId: string,
+  noteId: string,
+  newNote: string,
+  actor: { id: string; full_name?: string }
+): Promise<TaskHistoryItem> {
+  const trimmed = newNote.trim();
+  if (!trimmed) {
+    throw new Error('La nota técnica no puede estar vacía.');
+  }
+
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión para editar una nota técnica guardada.');
+  }
+
+  const supabase = getSupabaseBrowserClient();
+
+  if (!supabase) {
+    const res = await demoPost<{ item: TaskHistoryItem }>({
+      action: 'update_task_note',
+      taskId,
+      noteId,
+      note: trimmed,
+      actorId: actor.id,
+    });
+    useAppCache.getState().invalidateTaskDetail(taskId);
+    useAppCache.getState().invalidateTasks();
+    return res.item;
+  }
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('task_history')
+    .select('id, metadata')
+    .eq('id', noteId)
+    .eq('task_id', taskId)
+    .eq('event_type', 'note_added')
+    .maybeSingle();
+
+  if (fetchError) {
+    captureMonitoringError(fetchError, { scope: 'updateTaskNote:fetch', taskId, noteId });
+    throw new Error(fetchError.message);
+  }
+  if (!existing) {
+    throw new Error('No se encontró la nota técnica especificada.');
+  }
+
+  const prevMetadata =
+    existing.metadata && typeof existing.metadata === 'object'
+      ? (existing.metadata as Record<string, unknown>)
+      : {};
+  const nextMetadata = {
+    ...prevMetadata,
+    edited_at: new Date().toISOString(),
+    edited_by: actor.id,
+    edited_by_name: actor.full_name || null,
+  };
+
+  const { data, error } = await supabase
+    .from('task_history')
+    .update({ note: trimmed, metadata: nextMetadata })
+    .eq('id', noteId)
+    .eq('task_id', taskId)
+    .eq('event_type', 'note_added')
+    .select('*, actor:profiles(id, full_name, role)')
+    .maybeSingle();
+
+  if (error) {
+    captureMonitoringError(error, { scope: 'updateTaskNote', taskId, noteId });
+    throw new Error(error.message);
+  }
+  if (!data) {
+    throw new Error(
+      'No se pudo actualizar la nota. Verifica tus permisos o ejecuta la migración SQL 0018_edit_delete_technical_notes.sql en Supabase.'
+    );
+  }
+
+  useAppCache.getState().invalidateTaskDetail(taskId);
+  useAppCache.getState().invalidateTasks();
+  return data as TaskHistoryItem;
+}
+
+export async function deleteTaskNote(
+  taskId: string,
+  noteId: string,
+  actorId: string
+): Promise<void> {
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión para eliminar una nota técnica guardada.');
+  }
+
+  const supabase = getSupabaseBrowserClient();
+
+  if (!supabase) {
+    await demoPost<{ ok: boolean }>({
+      action: 'delete_task_note',
+      taskId,
+      noteId,
+      actorId,
+    });
+    useAppCache.getState().invalidateTaskDetail(taskId);
+    useAppCache.getState().invalidateTasks();
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from('task_history')
+    .delete()
+    .eq('id', noteId)
+    .eq('task_id', taskId)
+    .eq('event_type', 'note_added')
+    .select('id');
+
+  if (error) {
+    captureMonitoringError(error, { scope: 'deleteTaskNote', taskId, noteId });
+    throw new Error(error.message);
+  }
+  if (!data || data.length === 0) {
+    throw new Error(
+      'No se pudo eliminar la nota. Verifica tus permisos o ejecuta la migración SQL 0018_edit_delete_technical_notes.sql en Supabase.'
+    );
+  }
+
+  useAppCache.getState().invalidateTaskDetail(taskId);
+  useAppCache.getState().invalidateTasks();
+}
+
 export async function updateTaskFields(
   taskId: string,
   patch: Partial<{
