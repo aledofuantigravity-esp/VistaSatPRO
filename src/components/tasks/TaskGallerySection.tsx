@@ -21,6 +21,7 @@ import type { Attachment, Profile } from '@/types/database';
 interface TaskGallerySectionProps {
   taskId: string;
   title?: string;
+  subtitle?: string;
   attachments: Attachment[];
   currentUser: Profile;
   isDeleted: boolean;
@@ -31,6 +32,7 @@ interface TaskGallerySectionProps {
 export function TaskGallerySection({
   taskId,
   title = 'Fotografías',
+  subtitle,
   attachments,
   currentUser,
   isDeleted,
@@ -205,9 +207,14 @@ export function TaskGallerySection({
   return (
     <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-          <Camera size={16} className="text-magenta" /> {title} ({visibleAttachments.length})
-        </h2>
+        <div>
+          <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
+            <Camera size={16} className="text-magenta" /> {title} ({visibleAttachments.length})
+          </h2>
+          {subtitle && (
+            <p className="text-[11px] font-medium text-mid-grey mt-0.5">{subtitle}</p>
+          )}
+        </div>
 
         {!isDeleted && (
           <div className="flex flex-wrap items-center gap-2">

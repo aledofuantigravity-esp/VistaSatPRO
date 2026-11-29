@@ -75,6 +75,13 @@ import {
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
 import {
+  getTaskGalleryMeta,
+  getTaskQuickNavItems,
+  getTaskSectionOrder,
+  SECTION_ANCHOR_IDS,
+  type TaskDetailSectionKey,
+} from '@/lib/task-layout';
+import {
   canEditTaskOperationalSections,
   isResolutionRequiredForClosure,
   validateTaskClosureRequirements,
@@ -384,7 +391,12 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
   const handleEditTechnicalNote = async (entry: TechnicalNoteEntry, nextText: string) => {
     if (entry.legacy) {
-      const res = await updateTaskFields(task.id, { resolution_notes: nextText }, profile);
+      const res = await updateTaskFields(
+        task.id,
+        { resolution_notes: nextText },
+        profile,
+        { previousResolutionNotes: task.resolution_notes ?? null }
+      );
       setTask((prev) => (prev ? { ...prev, resolution_notes: nextText } : prev));
       if (res.offlineQueued) {
         showTempMessage('Sin conexión: cambio en nota guardado en cola offline.');
@@ -406,7 +418,12 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
   const handleDeleteTechnicalNote = async (entry: TechnicalNoteEntry) => {
     if (entry.legacy) {
-      const res = await updateTaskFields(task.id, { resolution_notes: null }, profile);
+      const res = await updateTaskFields(
+        task.id,
+        { resolution_notes: null },
+        profile,
+        { previousResolutionNotes: task.resolution_notes ?? null }
+      );
       setTask((prev) => (prev ? { ...prev, resolution_notes: null } : prev));
       if (res.offlineQueued) {
         showTempMessage('Sin conexión: cambio guardado en cola offline.');
@@ -431,7 +448,12 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
   const handleClearResolution = async () => {
     setResolutionError(null);
-    const res = await updateTaskFields(task.id, { resolution: null }, profile);
+    const res = await updateTaskFields(
+      task.id,
+      { resolution: null },
+      profile,
+      { previousResolution: task.resolution ?? null }
+    );
     resolutionDirtyRef.current = false;
     setResolutionDraft('');
     setTask((prev) => (prev ? { ...prev, resolution: null } : prev));
@@ -704,158 +726,221 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
       <TaskDatesSummarySection task={task} />
 
-      {/* Equipo y Descripción */}
-      <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-            <Wrench size={16} className="text-magenta" />{' '}
-            {taskType === 'installation'
-              ? 'Solicitud de Instalación y Equipo'
-              : taskType === 'cxc_incident'
-              ? 'Equipo e Incidencia CXC'
-              : taskType === 'task'
-              ? 'Descripción de la Tarea'
-              : 'Equipo y Avería'}
-          </h2>
-          {!isDeleted && (
-            <button
-              type="button"
-              onClick={() => setShowEditModal(true)}
-              className="text-xs font-bold text-navy hover:underline inline-flex items-center gap-1"
+      {/* Índice rápido clicable por tipo de parte */}
+      <nav
+        aria-label="Acceso rápido a secciones del parte"
+        className="flex flex-wrap items-center gap-1.5 px-1"
+      >
+        {getTaskQuickNavItems(taskType).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() =>
+              document
+                .getElementById(item.anchorId)
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+            className="px-2.5 py-1 bg-white hover:bg-navy hover:text-white border border-border rounded-full text-[11px] font-bold text-navy transition-colors"
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {(() => {
+        const galleryMeta = getTaskGalleryMeta(taskType);
+
+        const renderSection = (sectionKey: TaskDetailSectionKey) => {
+          switch (sectionKey) {
+            case 'description':
+              return (
+                <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
+                      <Wrench size={16} className="text-magenta" />{' '}
+                      {taskType === 'installation'
+                        ? 'Solicitud de Instalación y Equipo'
+                        : taskType === 'cxc_incident'
+                        ? 'Equipo e Incidencia CXC'
+                        : taskType === 'task'
+                        ? 'Descripción de la Tarea'
+                        : 'Equipo y Avería'}
+                    </h2>
+                    {!isDeleted && (
+                      <button
+                        type="button"
+                        onClick={() => setShowEditModal(true)}
+                        className="text-xs font-bold text-navy hover:underline inline-flex items-center gap-1"
+                      >
+                        <Pencil size={12} /> Modificar datos
+                      </button>
+                    )}
+                  </div>
+                  {taskType !== 'task' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                      <div>
+                        <span className="text-xs font-bold text-mid-grey block">
+                          Equipo / Modelo
+                        </span>
+                        <span className="font-semibold text-charcoal">
+                          {task.equipment_ref || 'No especificado'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-mid-grey block">
+                          Nº de Serie {taskType === 'cxc_incident' ? '(Obligatorio)' : ''}
+                        </span>
+                        <span className="font-semibold text-charcoal">
+                          {task.equipment_sn || '—'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <div className="p-3 bg-off-white border-l-4 border-petrol text-sm text-dark-grey leading-relaxed">
+                    {task.problem_desc}
+                  </div>
+                </div>
+              );
+            case 'installation_workflow':
+              if (taskType !== 'installation') return null;
+              return (
+                <InstallationWorkflowSection
+                  task={task}
+                  orderAttachments={orderAttachments}
+                  interestAttachments={interestAttachments}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
+              );
+            case 'cxc_meters':
+              if (taskType !== 'cxc_incident') return null;
+              return (
+                <CxcMetersSection
+                  task={task}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
+              );
+            case 'gallery':
+              return (
+                <TaskGallerySection
+                  taskId={task.id}
+                  title={galleryMeta.title}
+                  subtitle={galleryMeta.subtitle}
+                  attachments={photoAttachments}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
+              );
+            case 'technical_notes':
+              return (
+                <TaskTechnicalNotesSection
+                  task={task}
+                  taskType={taskType}
+                  history={history}
+                  pendingOfflineNotes={pendingOfflineNotes}
+                  isDeleted={isDeleted}
+                  canEdit={canEditOperational}
+                  onAddNote={handleAddTechnicalNote}
+                  onEditNote={handleEditTechnicalNote}
+                  onDeleteNote={handleDeleteTechnicalNote}
+                />
+              );
+            case 'materials':
+              if (taskType === 'task' || taskType === 'installation') return null;
+              return (
+                <TaskMaterialsSection
+                  task={task}
+                  taskType={taskType}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  canEdit={canEditOperational}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
+              );
+            case 'comments':
+              return (
+                <TaskCommentsSection
+                  taskId={task.id}
+                  initialComments={comments}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                />
+              );
+            case 'physical_work_order':
+              if (taskType !== 'installation') return null;
+              return (
+                <PhysicalWorkOrderSection
+                  task={task}
+                  attachments={physicalWorkOrderAttachments}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
+              );
+            case 'resolution':
+              if (!isResolutionRequiredForClosure(taskType)) return null;
+              return (
+                <TaskResolutionSection
+                  task={task}
+                  history={history}
+                  draftValue={resolutionDraft}
+                  saving={savingResolution}
+                  error={resolutionError}
+                  isDeleted={isDeleted}
+                  canEdit={canEditOperational}
+                  isCompleted={normalizeTaskStatus(task.status) === 'completed'}
+                  textareaRef={resolutionTextareaRef}
+                  onChangeDraft={(val) => {
+                    resolutionDirtyRef.current = true;
+                    setResolutionDraft(val);
+                    if (resolutionError && val.trim()) setResolutionError(null);
+                  }}
+                  onSave={handleSaveResolution}
+                  onDiscard={handleDiscardResolution}
+                  onClear={handleClearResolution}
+                />
+              );
+            case 'closure':
+              return (
+                <TaskClosureSection
+                  task={task}
+                  taskType={taskType}
+                  isDeleted={isDeleted}
+                  closeError={closeError}
+                  generatingPdf={Boolean(generatingPdfVariant)}
+                  onOpenSignature={() => setShowSignatureModal(true)}
+                  onDownloadPdf={() => setShowPdfModal(true)}
+                  onCloseTask={handleCloseTask}
+                />
+              );
+            case 'history':
+              return <TaskHistorySection history={history} />;
+          }
+        };
+
+        return getTaskSectionOrder(taskType).map((sectionKey) => {
+          const content = renderSection(sectionKey);
+          if (!content) return null;
+          return (
+            <div
+              key={sectionKey}
+              id={SECTION_ANCHOR_IDS[sectionKey]}
+              className="scroll-mt-20"
             >
-              <Pencil size={12} /> Modificar datos
-            </button>
-          )}
-        </div>
-        {taskType !== 'task' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-            <div>
-              <span className="text-xs font-bold text-mid-grey block">Equipo / Modelo</span>
-              <span className="font-semibold text-charcoal">
-                {task.equipment_ref || 'No especificado'}
-              </span>
+              {content}
             </div>
-            <div>
-              <span className="text-xs font-bold text-mid-grey block">
-                Nº de Serie {taskType === 'cxc_incident' ? '(Obligatorio)' : ''}
-              </span>
-              <span className="font-semibold text-charcoal">
-                {task.equipment_sn || '—'}
-              </span>
-            </div>
-          </div>
-        )}
-        <div className="p-3 bg-off-white border-l-4 border-petrol text-sm text-dark-grey leading-relaxed">
-          {task.problem_desc}
-        </div>
-      </div>
-
-      {taskType === 'installation' && (
-        <InstallationWorkflowSection
-          task={task}
-          orderAttachments={orderAttachments}
-          interestAttachments={interestAttachments}
-          currentUser={profile}
-          isDeleted={isDeleted}
-          onChanged={() => load(true)}
-          onFeedback={showTempMessage}
-        />
-      )}
-
-      {taskType === 'cxc_incident' && (
-        <CxcMetersSection
-          task={task}
-          currentUser={profile}
-          isDeleted={isDeleted}
-          onChanged={() => load(true)}
-          onFeedback={showTempMessage}
-        />
-      )}
-
-      <TaskCommentsSection
-        taskId={task.id}
-        initialComments={comments}
-        currentUser={profile}
-        isDeleted={isDeleted}
-      />
-
-      <TaskTechnicalNotesSection
-        task={task}
-        taskType={taskType}
-        history={history}
-        pendingOfflineNotes={pendingOfflineNotes}
-        isDeleted={isDeleted}
-        canEdit={canEditOperational}
-        onAddNote={handleAddTechnicalNote}
-        onEditNote={handleEditTechnicalNote}
-        onDeleteNote={handleDeleteTechnicalNote}
-      />
-
-      {isResolutionRequiredForClosure(taskType) && (
-        <TaskResolutionSection
-          task={task}
-          history={history}
-          draftValue={resolutionDraft}
-          saving={savingResolution}
-          error={resolutionError}
-          isDeleted={isDeleted}
-          canEdit={canEditOperational}
-          isCompleted={normalizeTaskStatus(task.status) === 'completed'}
-          textareaRef={resolutionTextareaRef}
-          onChangeDraft={(val) => {
-            resolutionDirtyRef.current = true;
-            setResolutionDraft(val);
-            if (resolutionError && val.trim()) setResolutionError(null);
-          }}
-          onSave={handleSaveResolution}
-          onDiscard={handleDiscardResolution}
-          onClear={handleClearResolution}
-        />
-      )}
-
-      <TaskMaterialsSection
-        task={task}
-        taskType={taskType}
-        currentUser={profile}
-        isDeleted={isDeleted}
-        canEdit={canEditOperational}
-        onChanged={() => load(true)}
-        onFeedback={showTempMessage}
-      />
-
-      <TaskGallerySection
-        taskId={task.id}
-        title={taskType === 'installation' ? 'Fotos de la Instalación' : 'Fotografías'}
-        attachments={photoAttachments}
-        currentUser={profile}
-        isDeleted={isDeleted}
-        onChanged={() => load(true)}
-        onFeedback={showTempMessage}
-      />
-
-      {taskType === 'installation' && (
-        <PhysicalWorkOrderSection
-          task={task}
-          attachments={physicalWorkOrderAttachments}
-          currentUser={profile}
-          isDeleted={isDeleted}
-          onChanged={() => load(true)}
-          onFeedback={showTempMessage}
-        />
-      )}
-
-      <TaskClosureSection
-        task={task}
-        taskType={taskType}
-        isDeleted={isDeleted}
-        closeError={closeError}
-        generatingPdf={Boolean(generatingPdfVariant)}
-        onOpenSignature={() => setShowSignatureModal(true)}
-        onDownloadPdf={() => setShowPdfModal(true)}
-        onCloseTask={handleCloseTask}
-      />
-
-      <TaskHistorySection history={history} />
+          );
+        });
+      })()}
 
       {showEditModal && (
         <TaskEditModal

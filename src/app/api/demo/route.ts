@@ -6,6 +6,7 @@ import {
   sortTasksBySearchRelevance,
 } from '@/lib/search-helpers';
 import { validatePasswordStrength } from '@/lib/security';
+import { describeMaterialsDiff } from '@/lib/task-layout';
 import { canEditTaskOperationalSections } from '@/lib/task-notes';
 import {
   normalizeNotificationPreferences,
@@ -931,6 +932,7 @@ export async function POST(request: Request) {
         }
 
         const prevEntry = state.history[histIdx];
+        const prevNoteText = (prevEntry.note || '').trim();
         const updatedEntry = {
           ...prevEntry,
           note: trimmed,
@@ -942,6 +944,20 @@ export async function POST(request: Request) {
           },
         };
         state.history[histIdx] = updatedEntry;
+        state.history.push({
+          id: `hist-${Date.now()}-note-edit`,
+          task_id: taskId,
+          actor_id: actorId,
+          event_type: 'field_updated',
+          field_name: 'technical_notes',
+          old_value: prevNoteText || null,
+          new_value: trimmed,
+          note: prevNoteText
+            ? `Nota técnica modificada: "${prevNoteText.slice(0, 120)}" → "${trimmed.slice(0, 120)}"`
+            : `Nota técnica modificada: "${trimmed.slice(0, 160)}"`,
+          metadata: {},
+          created_at: nowIso,
+        });
         state.tasks[idx] = { ...task, updated_at: nowIso };
         saveServerDemoDb(state);
 
@@ -984,7 +1000,22 @@ export async function POST(request: Request) {
           );
         }
 
+        const deletedNoteText = (state.history[histIdx].note || '').trim() || null;
         state.history.splice(histIdx, 1);
+        state.history.push({
+          id: `hist-${Date.now()}-note-del`,
+          task_id: taskId,
+          actor_id: actorId,
+          event_type: 'field_updated',
+          field_name: 'technical_notes',
+          old_value: deletedNoteText,
+          new_value: null,
+          note: deletedNoteText
+            ? `Nota técnica eliminada: "${deletedNoteText.slice(0, 160)}"`
+            : 'Nota técnica eliminada',
+          metadata: {},
+          created_at: nowIso,
+        });
         state.tasks[idx] = { ...task, updated_at: nowIso };
         saveServerDemoDb(state);
 
@@ -1084,18 +1115,51 @@ export async function POST(request: Request) {
 
         if (
           normalizedPatch.resolution !== undefined &&
-          (next.resolution ?? null) !== (prev.resolution ?? null) &&
-          next.resolution
+          (next.resolution ?? null) !== (prev.resolution ?? null)
         ) {
+          const prevRes = prev.resolution?.trim() || null;
+          const nextRes = next.resolution?.trim() || null;
           state.history.push({
             id: `hist-${Date.now()}-res`,
             task_id: taskId,
             actor_id: actorId,
             event_type: 'field_updated',
             field_name: 'resolution',
-            old_value: prev.resolution ?? null,
-            new_value: next.resolution,
-            note: `Resolución registrada: ${next.resolution}`,
+            old_value: prevRes,
+            new_value: nextRes,
+            note: nextRes
+              ? prevRes
+                ? `Resolución modificada: "${prevRes.slice(0, 100)}" → "${nextRes.slice(0, 100)}"`
+                : `Resolución registrada: ${nextRes}`
+              : prevRes
+              ? `Resolución eliminada (anterior: "${prevRes.slice(0, 140)}")`
+              : 'Resolución eliminada',
+            metadata: {},
+            created_at: nowIso,
+          });
+        }
+
+        if (
+          normalizedPatch.resolution_notes !== undefined &&
+          (next.resolution_notes ?? null) !== (prev.resolution_notes ?? null)
+        ) {
+          const prevLegacy = prev.resolution_notes?.trim() || null;
+          const nextLegacy = next.resolution_notes?.trim() || null;
+          state.history.push({
+            id: `hist-${Date.now()}-legnote`,
+            task_id: taskId,
+            actor_id: actorId,
+            event_type: 'field_updated',
+            field_name: 'technical_notes',
+            old_value: prevLegacy,
+            new_value: nextLegacy,
+            note: nextLegacy
+              ? prevLegacy
+                ? `Nota técnica modificada: "${prevLegacy.slice(0, 120)}" → "${nextLegacy.slice(0, 120)}"`
+                : `Nota técnica modificada: "${nextLegacy.slice(0, 160)}"`
+              : prevLegacy
+              ? `Nota técnica eliminada: "${prevLegacy.slice(0, 160)}"`
+              : 'Nota técnica eliminada',
             metadata: {},
             created_at: nowIso,
           });
@@ -1166,9 +1230,9 @@ export async function POST(request: Request) {
             actor_id: actorId,
             event_type: 'field_updated',
             field_name: 'materials_used',
-            old_value: null,
+            old_value: `${(prev.materials_used || []).length} materiales`,
             new_value: `${patch.materials_used.length} materiales`,
-            note: `Lista de materiales actualizada (${patch.materials_used.length} ítem/s).`,
+            note: describeMaterialsDiff(prev.materials_used, patch.materials_used),
             metadata: {},
             created_at: nowIso,
           });

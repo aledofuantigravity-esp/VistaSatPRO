@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, FileText, PackagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { listPartsCatalog, updateTaskFields } from '@/lib/data-service';
+import { describeMaterialsDiff } from '@/lib/task-layout';
 import { useAppCache } from '@/store/app-cache';
 import type { MaterialItem, PartCatalogItem, Profile, Task, TaskType } from '@/types/database';
 
@@ -86,7 +87,9 @@ export function TaskMaterialsSection({
     const nextList = [...(task.materials_used || []), item];
     setShowSuggestions(false);
     try {
-      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser);
+      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser, {
+        materialsAuditNote: describeMaterialsDiff(task.materials_used, nextList),
+      });
       setMatName('');
       setMatRef('');
       setMatQty('1');
@@ -131,7 +134,9 @@ export function TaskMaterialsSection({
     const nextList = currentList.map((m, idx) => (idx === index ? updatedItem : m));
     setSavingEdit(true);
     try {
-      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser);
+      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser, {
+        materialsAuditNote: describeMaterialsDiff(currentList, nextList),
+      });
       handleCancelEdit();
       if (res.offlineQueued) {
         onFeedback('Sin conexión: actualización de material guardada en cola offline.');
@@ -150,7 +155,9 @@ export function TaskMaterialsSection({
     if (!allowModify) return;
     const nextList = (task.materials_used || []).filter((m) => m.id !== matId);
     try {
-      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser);
+      const res = await updateTaskFields(task.id, { materials_used: nextList }, currentUser, {
+        materialsAuditNote: describeMaterialsDiff(task.materials_used, nextList),
+      });
       handleCancelEdit();
       if (res.offlineQueued) {
         onFeedback('Sin conexión: cambio de materiales guardado en cola offline.');

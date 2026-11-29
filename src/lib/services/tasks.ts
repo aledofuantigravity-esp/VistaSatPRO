@@ -692,7 +692,7 @@ export async function updateTaskNote(
 
   const { data: existing, error: fetchError } = await supabase
     .from('task_history')
-    .select('id, metadata')
+    .select('id, note, metadata')
     .eq('id', noteId)
     .eq('task_id', taskId)
     .eq('event_type', 'note_added')
@@ -706,6 +706,7 @@ export async function updateTaskNote(
     throw new Error('No se encontró la nota técnica especificada.');
   }
 
+  const prevNote = (existing as { note?: string | null }).note?.trim() || '';
   const prevMetadata =
     existing.metadata && typeof existing.metadata === 'object'
       ? (existing.metadata as Record<string, unknown>)
@@ -736,6 +737,18 @@ export async function updateTaskNote(
     );
   }
 
+  await supabase.from('task_history').insert({
+    task_id: taskId,
+    actor_id: actor.id,
+    event_type: 'field_updated',
+    field_name: 'technical_notes',
+    old_value: prevNote || null,
+    new_value: trimmed,
+    note: prevNote
+      ? `Nota técnica modificada: "${prevNote.slice(0, 120)}" → "${trimmed.slice(0, 120)}"`
+      : `Nota técnica modificada: "${trimmed.slice(0, 160)}"`,
+  });
+
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
   return data as TaskHistoryItem;
@@ -764,6 +777,16 @@ export async function deleteTaskNote(
     return;
   }
 
+  const { data: existing } = await supabase
+    .from('task_history')
+    .select('id, note')
+    .eq('id', noteId)
+    .eq('task_id', taskId)
+    .eq('event_type', 'note_added')
+    .maybeSingle();
+
+  const prevNote = (existing as { note?: string | null } | null)?.note?.trim() || null;
+
   const { data, error } = await supabase
     .from('task_history')
     .delete()
@@ -781,6 +804,18 @@ export async function deleteTaskNote(
       'No se pudo eliminar la nota. Verifica tus permisos o ejecuta la migración SQL 0018_edit_delete_technical_notes.sql en Supabase.'
     );
   }
+
+  await supabase.from('task_history').insert({
+    task_id: taskId,
+    actor_id: actorId,
+    event_type: 'field_updated',
+    field_name: 'technical_notes',
+    old_value: prevNote,
+    new_value: null,
+    note: prevNote
+      ? `Nota técnica eliminada: "${prevNote.slice(0, 160)}"`
+      : 'Nota técnica eliminada',
+  });
 
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
@@ -817,7 +852,12 @@ export async function updateTaskFields(
     resolution_notes: string | null;
     resolution: string | null;
   }>,
-  actor: Profile
+  actor: Profile,
+  options?: {
+    materialsAuditNote?: string;
+    previousResolution?: string | null;
+    previousResolutionNotes?: string | null;
+  }
 ): Promise<{ offlineQueued?: boolean }> {
   if (
     patch.assigned_to !== undefined &&
@@ -960,7 +1000,44 @@ export async function updateTaskFields(
       actor_id: actor.id,
       event_type: 'field_updated',
       field_name: 'materials_used',
-      note: `Materiales actualizados (${patch.materials_used.length} ítem/s)`,
+      note:
+        options?.materialsAuditNote ||
+        `Materiales actualizados (${patch.materials_used.length} ítem/s)`,
+    });
+  }
+
+  if (normalizedPatch.resolution === null) {
+    const prevRes = options?.previousResolution?.trim() || null;
+    await supabase.from('task_history').insert({
+      task_id: taskId,
+      actor_id: actor.id,
+      event_type: 'field_updated',
+      field_name: 'resolution',
+      old_value: prevRes,
+      new_value: null,
+      note: prevRes
+        ? `Resolución eliminada (anterior: "${prevRes.slice(0, 140)}")`
+        : 'Resolución eliminada',
+    });
+  }
+
+  if (normalizedPatch.resolution_notes !== undefined) {
+    const prevLegacy = options?.previousResolutionNotes?.trim() || null;
+    const nextLegacy = normalizedPatch.resolution_notes?.trim() || null;
+    await supabase.from('task_history').insert({
+      task_id: taskId,
+      actor_id: actor.id,
+      event_type: 'field_updated',
+      field_name: 'technical_notes',
+      old_value: prevLegacy,
+      new_value: nextLegacy,
+      note: nextLegacy
+        ? prevLegacy
+          ? `Nota técnica modificada: "${prevLegacy.slice(0, 120)}" → "${nextLegacy.slice(0, 120)}"`
+          : `Nota técnica modificada: "${nextLegacy.slice(0, 160)}"`
+        : prevLegacy
+        ? `Nota técnica eliminada: "${prevLegacy.slice(0, 160)}"`
+        : 'Nota técnica eliminada',
     });
   }
 

@@ -271,6 +271,18 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText('Materiales / Piezas Empleadas')).toHaveCount(0);
     await expect(page.getByText('Usar Cámara')).toBeVisible();
     await expect(page.getByText('Subir de Galería')).toBeVisible();
+
+    // Orden en Instalación: Cotejo -> Fotos de la Instalación -> Finalización
+    const cotejoBox = await page.getByText('Checklist: Cotejo de Mercancía').boundingBox();
+    const instPhotosBox = await page
+      .getByRole('heading', { name: /Fotos de la Instalación/i })
+      .boundingBox();
+    const instClosureBox = await page
+      .getByRole('heading', { name: /Finalización de Instalación/i })
+      .boundingBox();
+    expect(cotejoBox && instPhotosBox && instClosureBox).toBeTruthy();
+    expect(cotejoBox!.y).toBeLessThan(instPhotosBox!.y);
+    expect(instPhotosBox!.y).toBeLessThan(instClosureBox!.y);
     await page.getByRole('button', { name: /Cotejo Realizado/i }).click();
     await expect(page.getByText('Realizado', { exact: true }).first()).toBeVisible();
 
@@ -363,6 +375,25 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page
       .getByLabel('Resolución del problema')
       .fill('Sustituido fusor y calibrado alimentador de papel CXC.');
+
+    // Orden en CXC: Contadores -> Repuestos CXC -> Resolución justo encima de Cierre CXC
+    const cxcMetersBox = await page
+      .getByRole('heading', { name: /Nº de Serie y Lectura de Copias/i })
+      .boundingBox();
+    const cxcPartsBox = await page
+      .getByRole('heading', { name: /Piezas a Utilizar \/ Repuestos CXC/i })
+      .boundingBox();
+    const cxcResolutionBox = await page
+      .getByRole('heading', { name: /^Resolución$/i })
+      .boundingBox();
+    const cxcClosureBox = await page
+      .getByRole('heading', { name: /Cierre de Incidencia CXC/i })
+      .boundingBox();
+    expect(cxcMetersBox && cxcPartsBox && cxcResolutionBox && cxcClosureBox).toBeTruthy();
+    expect(cxcMetersBox!.y).toBeLessThan(cxcPartsBox!.y);
+    expect(cxcPartsBox!.y).toBeLessThan(cxcResolutionBox!.y);
+    expect(cxcResolutionBox!.y).toBeLessThan(cxcClosureBox!.y);
+
     await page.getByRole('button', { name: /Cerrar Incidencia/i }).click();
     await expect(page.getByText('Completada').first()).toBeVisible();
 
@@ -1122,6 +1153,39 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText('Rodillo térmico E2E')).toBeVisible();
     await expect(page.getByText('Ref: REF-02')).toBeVisible();
     await expect(page.getByText('x3')).toBeVisible();
+
+    // Verificar orden RMA: Fotografías arriba -> Notas -> Materiales -> Resolución justo encima de Cierre
+    const rmaPhotosBox = await page
+      .getByRole('heading', { name: /^Fotografías \(\d+\)$/i })
+      .boundingBox();
+    const rmaNotesBox = await page
+      .getByRole('heading', { name: /Notas Técnicas e Incidencias/i })
+      .boundingBox();
+    const rmaMaterialsBox = await page
+      .getByRole('heading', { name: /Materiales \/ Piezas Empleadas/i })
+      .boundingBox();
+    const rmaResolutionBox = await page
+      .getByRole('heading', { name: /^Resolución$/i })
+      .boundingBox();
+    const rmaClosureBox = await page
+      .getByRole('heading', { name: /Conformidad, Cierre y Parte PDF/i })
+      .boundingBox();
+    expect(
+      rmaPhotosBox && rmaNotesBox && rmaMaterialsBox && rmaResolutionBox && rmaClosureBox
+    ).toBeTruthy();
+    expect(rmaPhotosBox!.y).toBeLessThan(rmaNotesBox!.y);
+    expect(rmaNotesBox!.y).toBeLessThan(rmaMaterialsBox!.y);
+    expect(rmaMaterialsBox!.y).toBeLessThan(rmaResolutionBox!.y);
+    expect(rmaResolutionBox!.y).toBeLessThan(rmaClosureBox!.y);
+
+    // Desplegar Historial de Auditoría y verificar registro completo con usuario y fecha/hora
+    await page.getByRole('button', { name: /Historial de Auditoría/i }).click();
+    const historySection = page.locator('#sec-history');
+    await expect(historySection).toContainText('Nota técnica modificada');
+    await expect(historySection).toContainText('Nota técnica eliminada');
+    await expect(historySection).toContainText('Resolución eliminada');
+    await expect(historySection).toContainText('Pieza modificada');
+    await expect(historySection).toContainText('Laura Navarro');
 
     // B) Parte de Instalación: admite notas ordenadas pero NO muestra ni exige Resolución
     await page.goto('/tasks/new?type=installation');
