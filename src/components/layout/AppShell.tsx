@@ -206,7 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Search size={16} className="flex-shrink-0 text-magenta" />
             {!sidebarCollapsed && (
               <>
-                <span className="truncate">Buscar...</span>
+                <span className="truncate">Buscar en todo...</span>
                 <kbd className="ml-auto text-[10px] px-1.5 py-0.5 bg-black/25 text-white/75 rounded-xs">
                   Ctrl+K
                 </kbd>
@@ -307,10 +307,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="p-2 text-white hover:bg-white/10 rounded-full"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold rounded-full transition-colors"
               aria-label="Búsqueda global"
             >
-              <Search size={19} />
+              <Search size={15} />
+              <span>Buscar</span>
             </button>
 
             <Link
@@ -332,6 +333,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
         </header>
+
+        {/* Cabecera superior escritorio con acceso directo visible a Búsqueda Global */}
+        <div className="hidden lg:flex sticky top-0 z-20 h-14 bg-white/95 backdrop-blur-xs border-b border-border px-6 items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="max-w-xl w-full flex items-center gap-2.5 px-3.5 py-2 bg-off-white hover:bg-bg-input border border-border rounded-md text-xs text-mid-grey transition-colors text-left"
+            aria-label="Abrir búsqueda global"
+          >
+            <Search size={15} className="text-magenta flex-shrink-0" />
+            <span className="truncate">
+              Buscar partes, albarán CRM, S/N, repuestos, notas o clientes...
+            </span>
+            <kbd className="ml-auto text-[10px] font-bold px-1.5 py-0.5 bg-white border border-border text-dark-grey rounded-xs flex-shrink-0">
+              Ctrl+K
+            </kbd>
+          </button>
+          <span className="text-xs font-semibold text-mid-grey truncate">
+            {profile.full_name} · {ROLE_LABELS[profile.role]}
+          </span>
+        </div>
 
         {/* Contenido */}
         <main className="flex-1 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">

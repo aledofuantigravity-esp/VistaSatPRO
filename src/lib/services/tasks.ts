@@ -8,13 +8,22 @@ import {
 } from '@/lib/offline-queue';
 import { useAppCache, type CachedTaskDetail } from '@/store/app-cache';
 import {
+  buildTaskSearchHaystack,
+  matchesAllTokens,
+  sanitizePostgrestPattern,
+  sortTasksBySearchRelevance,
+  tokenizeSearchQuery,
+} from '@/lib/search-helpers';
+import {
   getTaskStatusLabel,
   normalizeTaskStatus,
   TASK_PRIORITY_META,
   type Attachment,
+  type AttachmentKind,
   type Customer,
   type InstallationProductItem,
   type MaterialItem,
+  type PartCatalogItem,
   type Profile,
   type Task,
   type TaskComment,
@@ -1245,83 +1254,400 @@ export async function addTaskComment(
 
 // ─── BÚSQUEDA GLOBAL ─────────────────────────────────────────────────────────
 
+export interface GlobalSearchNoteHit {
+  id: string;
+  task_id: string;
+  task_code: string;
+  customer_name: string;
+  source: 'note' | 'comment';
+  author_name: string;
+  text: string;
+  created_at: string;
+}
+
+export interface GlobalSearchAttachmentHit {
+  id: string;
+  task_id: string;
+  task_code: string;
+  customer_name: string;
+  file_name: string;
+  caption: string | null;
+  attachment_kind: AttachmentKind;
+  created_at: string;
+}
+
 export interface GlobalSearchResults {
   tasks: Task[];
   customers: Customer[];
+  parts: PartCatalogItem[];
+  notes: GlobalSearchNoteHit[];
+  attachments: GlobalSearchAttachmentHit[];
   profiles: Profile[];
+}
+
+export const EMPTY_GLOBAL_SEARCH_RESULTS: GlobalSearchResults = {
+  tasks: [],
+  customers: [],
+  parts: [],
+  notes: [],
+  attachments: [],
+  profiles: [],
+};
+
+function isMissingSearchRpcError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const msg = (error.message || '').toLowerCase();
+  return (
+    error.code === '42883' ||
+    error.code === 'PGRST202' ||
+    msg.includes('search_tasks_extended') ||
+    msg.includes('does not exist')
+  );
+}
+
+interface JoinedTaskMeta {
+  id: string;
+  code: string;
+  deleted_at?: string | null;
+  customer?: { name?: string | null } | Array<{ name?: string | null }> | null;
+}
+
+function extractJoinedCustomerName(taskMeta?: JoinedTaskMeta | JoinedTaskMeta[] | null): string {
+  const t = Array.isArray(taskMeta) ? taskMeta[0] : taskMeta;
+  if (!t?.customer) return 'Cliente';
+  const cust = Array.isArray(t.customer) ? t.customer[0] : t.customer;
+  return cust?.name || 'Cliente';
+}
+
+function extractJoinedPersonName(
+  person?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null
+): string {
+  const p = Array.isArray(person) ? person[0] : person;
+  return p?.full_name || 'Usuario';
 }
 
 export async function globalSearch(
   query: string,
-  viewer: Profile
+  viewer: Profile,
+  options?: { includeDeleted?: boolean }
 ): Promise<GlobalSearchResults> {
   const clean = query.trim();
   if (clean.length < 2) {
-    return { tasks: [], customers: [], profiles: [] };
+    return EMPTY_GLOBAL_SEARCH_RESULTS;
   }
 
+  const includeDeleted = Boolean(options?.includeDeleted);
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     return demoGet<GlobalSearchResults>(
-      `resource=search&userId=${encodeURIComponent(viewer.id)}&q=${encodeURIComponent(clean)}`
+      `resource=search&userId=${encodeURIComponent(viewer.id)}&q=${encodeURIComponent(
+        clean
+      )}&includeDeleted=${includeDeleted ? '1' : '0'}`
     );
   }
 
-  const safePattern = `%${clean.replace(/[%_]/g, '')}%`;
+  const cleanTokens = tokenizeSearchQuery(clean);
+  const rawSanitized = sanitizePostgrestPattern(clean);
+  const longestToken =
+    [...cleanTokens].sort((a, b) => b.length - a.length)[0] ||
+    sanitizePostgrestPattern(cleanTokens[0] || '') ||
+    rawSanitized;
+  const searchToken = longestToken.length >= 2 ? longestToken : rawSanitized;
+
+  if (!searchToken || searchToken.length < 2) {
+    return EMPTY_GLOBAL_SEARCH_RESULTS;
+  }
+
+  const safePattern = `%${searchToken}%`;
   const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
 
-  const [tasksRes, custRes, profRes] = await Promise.all([
-    supabase
-      .from('tasks')
-      .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
-      .is('deleted_at', null)
-      .or(
-        `code.ilike.${safePattern},equipment_ref.ilike.${safePattern},equipment_sn.ilike.${safePattern},problem_desc.ilike.${safePattern},site_address.ilike.${safePattern},site_city.ilike.${safePattern}`
-      )
+  const runTasksSearch = async (matchedCustomers: Customer[]): Promise<Task[]> => {
+    const { data: rpcRows, error: rpcError } = await supabase.rpc('search_tasks_extended', {
+      p_query: clean,
+      p_include_deleted: includeDeleted,
+      p_limit: 12,
+    });
+
+    if (!rpcError && Array.isArray(rpcRows)) {
+      const ids = rpcRows
+        .map((r: { task_id?: string }) => r.task_id)
+        .filter((id): id is string => Boolean(id));
+      if (ids.length === 0) return [];
+      const { data: hydrated } = await supabase
+        .from('tasks')
+        .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
+        .in('id', ids);
+      return sortTasksBySearchRelevance((hydrated || []) as Task[], clean).slice(0, 10);
+    }
+
+    if (rpcError && !isMissingSearchRpcError(rpcError)) {
+      captureMonitoringError(rpcError, { scope: 'globalSearch:rpc' });
+    }
+
+    const baseSelect =
+      '*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)';
+    const extendedOr = [
+      `code.ilike.${safePattern}`,
+      `equipment_ref.ilike.${safePattern}`,
+      `equipment_sn.ilike.${safePattern}`,
+      `problem_desc.ilike.${safePattern}`,
+      `resolution.ilike.${safePattern}`,
+      `resolution_notes.ilike.${safePattern}`,
+      `crm_delivery_note.ilike.${safePattern}`,
+      `site_address.ilike.${safePattern}`,
+      `site_city.ilike.${safePattern}`,
+      `site_contact_name.ilike.${safePattern}`,
+      `site_contact_phone.ilike.${safePattern}`,
+      `signer_name.ilike.${safePattern}`,
+    ].join(',');
+
+    let taskQuery = supabase.from('tasks').select(baseSelect).or(extendedOr);
+    if (!includeDeleted) taskQuery = taskQuery.is('deleted_at', null);
+    let { data: fallbackRows, error: fallbackErr } = await taskQuery
       .order('created_at', { ascending: false })
-      .limit(8),
-    supabase
-      .from('customers')
-      .select('*')
-      .or(
-        `name.ilike.${safePattern},tax_id.ilike.${safePattern},city.ilike.${safePattern},contact_name.ilike.${safePattern}`
-      )
-      .order('name', { ascending: true })
-      .limit(6),
+      .limit(20);
+
+    if (fallbackErr && isMissingColumnError(fallbackErr, 'crm_delivery_note')) {
+      const coreOr = [
+        `code.ilike.${safePattern}`,
+        `equipment_ref.ilike.${safePattern}`,
+        `equipment_sn.ilike.${safePattern}`,
+        `problem_desc.ilike.${safePattern}`,
+        `resolution.ilike.${safePattern}`,
+        `resolution_notes.ilike.${safePattern}`,
+        `site_address.ilike.${safePattern}`,
+        `site_city.ilike.${safePattern}`,
+        `site_contact_name.ilike.${safePattern}`,
+        `site_contact_phone.ilike.${safePattern}`,
+        `signer_name.ilike.${safePattern}`,
+      ].join(',');
+      let retryQuery = supabase.from('tasks').select(baseSelect).or(coreOr);
+      if (!includeDeleted) retryQuery = retryQuery.is('deleted_at', null);
+      const retry = await retryQuery.order('created_at', { ascending: false }).limit(20);
+      fallbackRows = retry.data;
+      fallbackErr = retry.error;
+    }
+
+    const merged = [...((fallbackRows || []) as Task[])];
+    const seen = new Set(merged.map((t) => t.id));
+
+    if (matchedCustomers.length > 0) {
+      let byCustQuery = supabase
+        .from('tasks')
+        .select(baseSelect)
+        .in(
+          'customer_id',
+          matchedCustomers.map((c) => c.id)
+        );
+      if (!includeDeleted) byCustQuery = byCustQuery.is('deleted_at', null);
+      const { data: byCustomer } = await byCustQuery
+        .order('created_at', { ascending: false })
+        .limit(10);
+      for (const row of (byCustomer || []) as Task[]) {
+        if (!seen.has(row.id)) {
+          merged.push(row);
+          seen.add(row.id);
+        }
+      }
+    }
+
+    const tokenFiltered =
+      cleanTokens.length > 1
+        ? merged.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), clean))
+        : merged;
+
+    return sortTasksBySearchRelevance(tokenFiltered, clean).slice(0, 10);
+  };
+
+  const [custRes, partsRes, notesRes, commentsRes, attachmentsRes, profRes] = await Promise.all([
+    Promise.resolve(
+      supabase
+        .from('customers')
+        .select('*')
+        .or(
+          `name.ilike.${safePattern},tax_id.ilike.${safePattern},address.ilike.${safePattern},city.ilike.${safePattern},postal_code.ilike.${safePattern},contact_name.ilike.${safePattern},contact_phone.ilike.${safePattern},contact_email.ilike.${safePattern},notes.ilike.${safePattern}`
+        )
+        .order('name', { ascending: true })
+        .limit(16)
+    ).catch(() => ({ data: [] as Customer[], error: null })),
+    Promise.resolve(
+      supabase
+        .from('parts_catalog')
+        .select('*')
+        .or(
+          `name.ilike.${safePattern},ref.ilike.${safePattern},category.ilike.${safePattern},notes.ilike.${safePattern}`
+        )
+        .order('name', { ascending: true })
+        .limit(16)
+    ).catch(() => ({ data: [] as PartCatalogItem[], error: null })),
+    Promise.resolve(
+      supabase
+        .from('task_history')
+        .select(
+          'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+        )
+        .eq('event_type', 'note_added')
+        .ilike('note', safePattern)
+        .order('created_at', { ascending: false })
+        .limit(14)
+    ).catch(() => ({ data: null, error: null })),
+    Promise.resolve(
+      supabase
+        .from('task_comments')
+        .select(
+          'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+        )
+        .ilike('body', safePattern)
+        .order('created_at', { ascending: false })
+        .limit(14)
+    ).catch(() => ({ data: null, error: null })),
+    Promise.resolve(
+      supabase
+        .from('attachments')
+        .select(
+          'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+        )
+        .or(`file_name.ilike.${safePattern},caption.ilike.${safePattern}`)
+        .order('created_at', { ascending: false })
+        .limit(16)
+    ).catch(() => ({ data: null, error: null })),
     isCoord
-      ? supabase
-          .from('profiles')
-          .select('*')
-          .or(`full_name.ilike.${safePattern},email.ilike.${safePattern},phone.ilike.${safePattern}`)
-          .order('full_name', { ascending: true })
-          .limit(5)
+      ? Promise.resolve(
+          supabase
+            .from('profiles')
+            .select('*')
+            .or(
+              `full_name.ilike.${safePattern},email.ilike.${safePattern},phone.ilike.${safePattern}`
+            )
+            .order('full_name', { ascending: true })
+            .limit(8)
+        ).catch(() => ({ data: [] as Profile[], error: null }))
       : Promise.resolve({ data: [] as Profile[], error: null }),
   ]);
 
-  const resolvedTasks = (tasksRes.data || []) as Task[];
-  const matchedCustomers = (custRes.data || []) as Customer[];
+  const customers = ((custRes.data || []) as Customer[])
+    .filter((c) =>
+      matchesAllTokens(
+        [
+          c.name,
+          c.tax_id,
+          c.address,
+          c.city,
+          c.postal_code,
+          c.contact_name,
+          c.contact_phone,
+          c.contact_email,
+          c.notes,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        clean
+      )
+    )
+    .slice(0, 8);
 
-  if (matchedCustomers.length > 0 && resolvedTasks.length < 8) {
-    const custIds = matchedCustomers.map((c) => c.id);
-    const { data: byCustomer } = await supabase
-      .from('tasks')
-      .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
-      .in('customer_id', custIds)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .limit(5);
-    const seenIds = new Set(resolvedTasks.map((t) => t.id));
-    for (const row of (byCustomer || []) as Task[]) {
-      if (!seenIds.has(row.id)) {
-        resolvedTasks.push(row);
-        seenIds.add(row.id);
-      }
-    }
+  const tasks = await runTasksSearch(customers);
+
+  const parts = ((partsRes.data || []) as PartCatalogItem[])
+    .filter((p) =>
+      matchesAllTokens([p.name, p.ref, p.category, p.notes].filter(Boolean).join(' '), clean)
+    )
+    .slice(0, 8);
+
+  const rawNotes = (notesRes.data || []) as Array<{
+    id: string;
+    task_id: string;
+    note: string | null;
+    created_at: string;
+    actor?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null;
+    task?: JoinedTaskMeta | JoinedTaskMeta[] | null;
+  }>;
+
+  const rawComments = (commentsRes.data || []) as Array<{
+    id: string;
+    task_id: string;
+    body: string;
+    created_at: string;
+    author?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null;
+    task?: JoinedTaskMeta | JoinedTaskMeta[] | null;
+  }>;
+
+  const combinedNotes: GlobalSearchNoteHit[] = [];
+  for (const row of rawNotes) {
+    const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
+    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    const text = (row.note || '').trim();
+    if (!text || !matchesAllTokens(text, clean)) continue;
+    combinedNotes.push({
+      id: row.id,
+      task_id: row.task_id,
+      task_code: taskMeta.code,
+      customer_name: extractJoinedCustomerName(taskMeta),
+      source: 'note',
+      author_name: extractJoinedPersonName(row.actor),
+      text,
+      created_at: row.created_at,
+    });
   }
 
+  for (const row of rawComments) {
+    const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
+    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    const text = (row.body || '').trim();
+    if (!text || !matchesAllTokens(text, clean)) continue;
+    combinedNotes.push({
+      id: row.id,
+      task_id: row.task_id,
+      task_code: taskMeta.code,
+      customer_name: extractJoinedCustomerName(taskMeta),
+      source: 'comment',
+      author_name: extractJoinedPersonName(row.author),
+      text,
+      created_at: row.created_at,
+    });
+  }
+
+  combinedNotes.sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+  const rawAttachments = (attachmentsRes.data || []) as Array<{
+    id: string;
+    task_id: string;
+    file_name: string;
+    caption: string | null;
+    attachment_kind: AttachmentKind;
+    created_at: string;
+    task?: JoinedTaskMeta | JoinedTaskMeta[] | null;
+  }>;
+
+  const attachments: GlobalSearchAttachmentHit[] = [];
+  for (const row of rawAttachments) {
+    const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
+    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    if (!matchesAllTokens([row.file_name, row.caption].filter(Boolean).join(' '), clean)) {
+      continue;
+    }
+    attachments.push({
+      id: row.id,
+      task_id: row.task_id,
+      task_code: taskMeta.code,
+      customer_name: extractJoinedCustomerName(taskMeta),
+      file_name: row.file_name,
+      caption: row.caption,
+      attachment_kind: row.attachment_kind || 'photo',
+      created_at: row.created_at,
+    });
+  }
+
+  const profiles = ((profRes.data || []) as Profile[])
+    .filter((p) => matchesAllTokens([p.full_name, p.email, p.phone].filter(Boolean).join(' '), clean))
+    .slice(0, 6);
+
   return {
-    tasks: resolvedTasks.slice(0, 8),
-    customers: matchedCustomers,
-    profiles: (profRes.data || []) as Profile[],
+    tasks,
+    customers,
+    parts,
+    notes: combinedNotes.slice(0, 8),
+    attachments: attachments.slice(0, 8),
+    profiles,
   };
 }

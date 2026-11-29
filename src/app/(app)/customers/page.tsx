@@ -26,6 +26,7 @@ import {
   listTasksByCustomer,
   updateCustomer,
 } from '@/lib/data-service';
+import { matchesAllTokens } from '@/lib/search-helpers';
 import { useAppCache } from '@/store/app-cache';
 import type { Customer, Profile, Task } from '@/types/database';
 
@@ -156,12 +157,20 @@ function CustomersContent() {
       if (statusFilter === 'inactive' && c.is_active) return false;
       if (cityFilter !== 'all' && (c.city?.trim() || '') !== cityFilter) return false;
       if (deferredSearch.trim()) {
-        const q = deferredSearch.toLowerCase();
-        const text = [c.name, c.tax_id, c.city, c.contact_name, c.contact_email, c.address]
+        const text = [
+          c.name,
+          c.tax_id,
+          c.city,
+          c.postal_code,
+          c.contact_name,
+          c.contact_phone,
+          c.contact_email,
+          c.address,
+          c.notes,
+        ]
           .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!text.includes(q)) return false;
+          .join(' ');
+        if (!matchesAllTokens(text, deferredSearch)) return false;
       }
       return true;
     });

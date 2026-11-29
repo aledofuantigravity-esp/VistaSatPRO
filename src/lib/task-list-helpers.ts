@@ -1,4 +1,5 @@
 import { isOpenTask, PRIORITY_SORT_ORDER, type DashboardKpiFilter } from '@/lib/dashboard-helpers';
+import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
 import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
@@ -213,7 +214,7 @@ export function filterAndSortTasks(
   isCoord: boolean
 ): Task[] {
   const source = partitioned[filters.tab];
-  const q = filters.search.trim().toLowerCase();
+  const hasSearch = Boolean(filters.search.trim());
 
   const filtered = source.filter((t) => {
     const normalizedStatus = normalizeTaskStatus(t.status);
@@ -269,24 +270,10 @@ export function filterAndSortTasks(
       if (filters.dateTo && refDate > filters.dateTo) return false;
     }
 
-    if (q) {
-      const haystack = [
-        t.code,
-        t.customer?.name,
-        t.equipment_ref,
-        t.equipment_sn,
-        t.problem_desc,
-        t.site_address,
-        t.site_city,
-        t.customer?.city,
-        t.assignee?.full_name,
-        t.deleter?.full_name,
-        t.deletion_reason,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
+    if (hasSearch) {
+      if (!matchesAllTokens(buildTaskSearchHaystack(t), filters.search)) {
+        return false;
+      }
     }
 
     return true;

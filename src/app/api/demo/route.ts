@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { hydrateTasks } from '@/lib/demo-seed';
+import {
+  buildTaskSearchHaystack,
+  matchesAllTokens,
+  sortTasksBySearchRelevance,
+} from '@/lib/search-helpers';
 import { validatePasswordStrength } from '@/lib/security';
 import { canEditTaskOperationalSections } from '@/lib/task-notes';
 import {
@@ -140,66 +145,164 @@ export async function GET(request: Request) {
     }
 
     case 'search': {
-      const q = (searchParams.get('q') || '').trim().toLowerCase();
+      const rawQ = (searchParams.get('q') || '').trim();
+      const includeDeleted = searchParams.get('includeDeleted') === '1';
       const viewer = state.profiles.find((p) => p.id === userId);
-      if (!viewer || q.length < 2) {
-        return NextResponse.json({ tasks: [], customers: [], profiles: [] });
+      if (!viewer || rawQ.length < 2) {
+        return NextResponse.json({
+          tasks: [],
+          customers: [],
+          parts: [],
+          notes: [],
+          attachments: [],
+          profiles: [],
+        });
       }
       const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
       const visibleTasks = hydrateTasks(
         state,
         state.tasks.filter((t) => {
-          if (t.deleted_at) return false;
+          if (!includeDeleted && t.deleted_at) return false;
           if (isCoord) return true;
           return (
             t.assigned_to === viewer.id ||
             t.created_by === viewer.id ||
+            (includeDeleted && t.deleted_by === viewer.id) ||
             (!t.assigned_to && t.status === 'pending')
           );
         })
       );
 
-      const tasks = visibleTasks
-        .filter((t) =>
-          [
-            t.code,
-            t.customer?.name,
-            t.equipment_ref,
-            t.equipment_sn,
-            t.problem_desc,
-            t.site_address,
-            t.site_city,
-          ]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
-            .includes(q)
-        )
-        .slice(0, 8);
+      const visibleTaskMap = new Map(visibleTasks.map((t) => [t.id, t]));
+
+      const tasks = sortTasksBySearchRelevance(
+        visibleTasks.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), rawQ)),
+        rawQ
+      ).slice(0, 10);
 
       const customers = state.customers
         .filter((c) =>
-          [c.name, c.tax_id, c.city, c.contact_name, c.address]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase()
-            .includes(q)
+          matchesAllTokens(
+            [
+              c.name,
+              c.tax_id,
+              c.address,
+              c.city,
+              c.postal_code,
+              c.contact_name,
+              c.contact_phone,
+              c.contact_email,
+              c.notes,
+            ]
+              .filter(Boolean)
+              .join(' '),
+            rawQ
+          )
         )
-        .slice(0, 6);
+        .slice(0, 8);
+
+      const parts = (state.partsCatalog || [])
+        .filter((p) =>
+          matchesAllTokens(
+            [p.name, p.ref, p.category, p.notes].filter(Boolean).join(' '),
+            rawQ
+          )
+        )
+        .slice(0, 8);
+
+      const notes: Array<{
+        id: string;
+        task_id: string;
+        task_code: string;
+        customer_name: string;
+        source: 'note' | 'comment';
+        author_name: string;
+        text: string;
+        created_at: string;
+      }> = [];
+
+      for (const h of state.history) {
+        if (h.event_type !== 'note_added' || !h.note?.trim()) continue;
+        const t = visibleTaskMap.get(h.task_id);
+        if (!t) continue;
+        if (!matchesAllTokens(h.note, rawQ)) continue;
+        const actor = state.profiles.find((p) => p.id === h.actor_id);
+        notes.push({
+          id: h.id,
+          task_id: t.id,
+          task_code: t.code,
+          customer_name: t.customer?.name || 'Cliente',
+          source: 'note',
+          author_name: actor?.full_name || 'Usuario',
+          text: h.note.trim(),
+          created_at: h.created_at,
+        });
+      }
+
+      for (const c of state.comments || []) {
+        if (!c.body?.trim()) continue;
+        const t = visibleTaskMap.get(c.task_id);
+        if (!t) continue;
+        if (!matchesAllTokens(c.body, rawQ)) continue;
+        const author = state.profiles.find((p) => p.id === c.author_id);
+        notes.push({
+          id: c.id,
+          task_id: t.id,
+          task_code: t.code,
+          customer_name: t.customer?.name || 'Cliente',
+          source: 'comment',
+          author_name: author?.full_name || 'Usuario',
+          text: c.body.trim(),
+          created_at: c.created_at,
+        });
+      }
+
+      notes.sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+      const attachments = state.attachments
+        .filter((att) => {
+          const t = visibleTaskMap.get(att.task_id);
+          if (!t) return false;
+          return matchesAllTokens(
+            [att.file_name, att.caption].filter(Boolean).join(' '),
+            rawQ
+          );
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, 8)
+        .map((att) => {
+          const t = visibleTaskMap.get(att.task_id)!;
+          return {
+            id: att.id,
+            task_id: t.id,
+            task_code: t.code,
+            customer_name: t.customer?.name || 'Cliente',
+            file_name: att.file_name,
+            caption: att.caption || null,
+            attachment_kind: att.attachment_kind || 'photo',
+            created_at: att.created_at,
+          };
+        });
 
       const profiles = isCoord
         ? state.profiles
             .filter((p) =>
-              [p.full_name, p.email, p.phone]
-                .filter(Boolean)
-                .join(' ')
-                .toLowerCase()
-                .includes(q)
+              matchesAllTokens(
+                [p.full_name, p.email, p.phone].filter(Boolean).join(' '),
+                rawQ
+              )
             )
-            .slice(0, 5)
+            .slice(0, 6)
         : [];
 
-      return NextResponse.json({ tasks, customers, profiles });
+      return NextResponse.json({
+        tasks,
+        customers,
+        parts,
+        notes: notes.slice(0, 8),
+        attachments,
+        profiles,
+      });
     }
 
     case 'notifications': {

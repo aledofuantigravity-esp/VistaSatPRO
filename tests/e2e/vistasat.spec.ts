@@ -107,13 +107,25 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
   test('3. Búsqueda global (Ctrl+K), Clientes completo e Informes PDF', async ({ page }) => {
     await loginAsCoordinator(page);
 
-    // Búsqueda global
+    // Búsqueda global (partes, repuestos del catálogo, chips y búsquedas recientes)
     await page.keyboard.press('Control+k');
-    const searchInput = page.getByPlaceholder(/Buscar partes, clientes/i);
+    const dialog = page.getByRole('dialog', { name: 'Búsqueda global' });
+    const searchInput = dialog.getByPlaceholder(/Buscar partes, clientes/i);
     await expect(searchInput).toBeVisible();
     await searchInput.fill('Daikin');
-    await expect(page.getByText(/VS-2026-0001/i).first()).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(dialog.getByText(/VS-2026-0001/i).first()).toBeVisible();
+    await dialog.getByRole('button', { name: /VS-2026-0001/i }).first().click();
+    await expect(page).toHaveURL(/\/tasks\/task-/);
+
+    // Abrir de nuevo Ctrl+K: comprobar búsqueda reciente 'Daikin' y catálogo de repuestos
+    await page.keyboard.press('Control+k');
+    await expect(dialog.getByText('Búsquedas recientes')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Daikin' })).toBeVisible();
+    await dialog.getByPlaceholder(/Buscar partes, clientes/i).fill('D0BQ2040');
+    await expect(dialog.getByRole('button', { name: /^Repuestos \(1\)$/ })).toBeVisible();
+    await dialog.getByRole('button', { name: /D0BQ2040/i }).first().click();
+    await expect(page).toHaveURL(/\/parts\?q=/);
+    await expect(page.getByText('D0BQ2040').first()).toBeVisible();
 
     // Clientes: ficha detallada + filtro ciudad
     await page.goto('/customers');
@@ -320,6 +332,17 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Guardar albarán/i }).click();
     await page.reload();
     await expect(page.getByLabel('Nº de albarán de CRM')).toHaveValue('ALB-CRM-2026-999');
+
+    // Buscar en Búsqueda Global por el albarán CRM recién guardado y por documento adjunto de la instalación
+    await page.keyboard.press('Control+k');
+    const cxcSearchDialog = page.getByRole('dialog', { name: 'Búsqueda global' });
+    const globalInput = cxcSearchDialog.getByPlaceholder(/Buscar partes, clientes/i);
+    await globalInput.fill('ALB-CRM-2026-999');
+    await expect(cxcSearchDialog.getByText(/Albarán CRM:/i).first()).toBeVisible();
+    await globalInput.fill('plano-instalacion');
+    await expect(cxcSearchDialog.getByRole('button', { name: /^Documentos \(1\)$/ })).toBeVisible();
+    await expect(cxcSearchDialog.getByText('plano-instalacion.png').first()).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Intentar cerrar sin nº de serie debe bloquearlo
     await page.getByRole('button', { name: /Cerrar Incidencia/i }).click();

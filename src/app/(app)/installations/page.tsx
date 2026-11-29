@@ -35,6 +35,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { isOpenTask } from '@/lib/dashboard-helpers';
 import { listTasks, updateTaskFields } from '@/lib/data-service';
 import { detectInstallationConflicts, downloadInstallationIcs } from '@/lib/ics';
+import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
 import { dateInputToIso, formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
@@ -100,14 +101,7 @@ function InstallationsContent() {
 
   const searched = useMemo(() => {
     if (!deferredSearch.trim()) return tasks;
-    const q = deferredSearch.toLowerCase();
-    return tasks.filter((t) =>
-      [t.code, t.customer?.name, t.equipment_ref, t.site_city, t.problem_desc, t.assignee?.full_name]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-        .includes(q)
-    );
+    return tasks.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), deferredSearch));
   }, [tasks, deferredSearch]);
 
   const pendingDateList = useMemo(

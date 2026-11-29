@@ -13,12 +13,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  createPartCatalogItem,
-  deletePartCatalogItem,
-  listPartsCatalog,
-  updatePartCatalogItem,
-} from '@/lib/data-service';
+import { listPartsCatalog, createPartCatalogItem, deletePartCatalogItem, updatePartCatalogItem } from '@/lib/data-service';
+import { matchesAllTokens } from '@/lib/search-helpers';
 import { useAppCache } from '@/store/app-cache';
 import type { PartCatalogItem } from '@/types/database';
 
@@ -74,6 +70,14 @@ function PartsCatalogContent() {
     };
   }, [load]);
 
+  useEffect(() => {
+    const initialQ = new URLSearchParams(window.location.search).get('q');
+    if (initialQ) {
+      const t = setTimeout(() => setSearch(initialQ), 0);
+      return () => clearTimeout(t);
+    }
+  }, []);
+
   const categories = useMemo(() => {
     const set = new Set<string>();
     parts.forEach((p) => {
@@ -90,12 +94,8 @@ function PartsCatalogContent() {
         return false;
       }
       if (deferredSearch.trim()) {
-        const q = deferredSearch.toLowerCase();
-        const hay = [p.name, p.ref, p.category, p.notes]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
+        const hay = [p.name, p.ref, p.category, p.notes].filter(Boolean).join(' ');
+        if (!matchesAllTokens(hay, deferredSearch)) return false;
       }
       return true;
     });
