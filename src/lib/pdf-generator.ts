@@ -144,26 +144,42 @@ export function generateTaskPDF(
   const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
   const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
 
-  const drawContinuationHeader = () => {
-    setColorFill(COLOR.NAVY);
-    doc.rect(0, 0, pageWidth, 11, 'F');
-    setColorFill(COLOR.MAGENTA);
-    doc.rect(0, 11, pageWidth, 1.2, 'F');
+  const drawBrandWordmark = (wx: number, wy: number) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18.5);
+    setColorText(COLOR.NAVY);
+    doc.text('Vista', wx, wy);
+    const w1 = doc.getTextWidth('Vista');
+    setColorText(COLOR.MAGENTA);
+    doc.text('Sat', wx + w1, wy);
+    const w2 = doc.getTextWidth('Sat');
+    setColorText(COLOR.NAVY);
+    doc.text('PRO', wx + w1 + w2, wy);
+  };
 
+  const drawContinuationHeader = () => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    setColorText(COLOR.WHITE);
-    doc.text(sanitizePdfText(`VistaSatPRO · ${typeLabel}`), M, 7.2);
+    setColorText(COLOR.NAVY);
+    doc.text(sanitizePdfText(`VistaSatPRO · ${typeLabel}`), M, 7.6);
 
     doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    setColorText(COLOR.MID_GREY);
     doc.text(
       sanitizePdfText(
         `${task.code} · ${variant === 'client' ? 'Copia Cliente' : 'Uso Interno SAT'}`
       ),
       pageWidth - M,
-      7.2,
+      7.6,
       { align: 'right' }
     );
+
+    setColorDraw(COLOR.BORDER);
+    doc.setLineWidth(0.3);
+    doc.line(M, 11.2, pageWidth - M, 11.2);
+    setColorFill(COLOR.MAGENTA);
+    doc.rect(M, 10.6, 18, 0.8, 'F');
   };
 
   const addContinuationPage = () => {
@@ -217,17 +233,14 @@ export function generateTaskPDF(
     return pillW;
   };
 
-  // ─── 1. CABECERA PRINCIPAL (PÁGINA 1) ──────────────────────────────────────
-  setColorFill(COLOR.NAVY);
-  doc.rect(0, 0, pageWidth, 38, 'F');
-  setColorFill(COLOR.MAGENTA);
-  doc.rect(0, 38, pageWidth, 2.4, 'F');
-
+  // ─── 1. CABECERA PRINCIPAL (PÁGINA 1 SOBRE FONDO BLANCO LIMPIO) ───────────
   let brandX = M;
   if (logoDataUrl) {
     try {
       setColorFill(COLOR.WHITE);
-      doc.roundedRect(M, 7.5, 14, 14, 2.2, 2.2, 'F');
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.28);
+      doc.roundedRect(M, 7.5, 14, 14, 2.2, 2.2, 'FD');
       doc.addImage(logoDataUrl, 'PNG', M + 1.2, 8.7, 11.6, 11.6);
       brandX = M + 17.5;
     } catch {
@@ -235,13 +248,11 @@ export function generateTaskPDF(
     }
   }
 
-  setColorText(COLOR.WHITE);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18.5);
-  doc.text('VistaSatPRO', brandX, 14.5);
+  drawBrandWordmark(brandX, 14.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
+  setColorText(COLOR.MID_GREY);
   doc.text(sanitizePdfText(headerSubtitle), brandX, 21);
 
   // Píldora de edición (Copia Cliente vs Informe Interno SAT)
@@ -256,21 +267,23 @@ export function generateTaskPDF(
     false
   );
 
-  // Caja código del parte en derecha
-  setColorFill(COLOR.NAVY_DARK);
-  doc.setDrawColor(64, 86, 138);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(pageWidth - M - 48, 6.8, 48, 13.5, 1.8, 1.8, 'FD');
+  // Caja código del parte en derecha (fondo claro corporativo)
+  setColorFill(COLOR.SOFT_NAVY);
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(pageWidth - M - 48, 6.8, 48, 13.5, 1.5, 1.5, 'FD');
+  setColorFill(COLOR.NAVY);
+  doc.rect(pageWidth - M - 48, 6.8, 1.5, 13.5, 'F');
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.8);
-  doc.setTextColor(195, 208, 236);
-  doc.text('CÓDIGO DE PARTE', pageWidth - M - 24, 11.2, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.6);
+  setColorText(COLOR.MID_GREY);
+  doc.text('CÓDIGO DE PARTE', pageWidth - M - 23.5, 11.2, { align: 'center' });
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12.2);
-  setColorText(COLOR.WHITE);
-  doc.text(sanitizePdfText(task.code), pageWidth - M - 24, 17.6, { align: 'center' });
+  setColorText(COLOR.NAVY);
+  doc.text(sanitizePdfText(task.code), pageWidth - M - 23.5, 17.6, { align: 'center' });
 
   // Badges de Prioridad y Estado debajo del código
   const prioColors = getPriorityBadgeColors(task.priority);
@@ -292,7 +305,16 @@ export function generateTaskPDF(
     true
   );
 
-  y = 46;
+  // Separador inferior limpio dentro de márgenes
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.35);
+  doc.line(M, 38.2, pageWidth - M, 38.2);
+  setColorFill(COLOR.NAVY);
+  doc.rect(M, 37.6, 26, 1.1, 'F');
+  setColorFill(COLOR.MAGENTA);
+  doc.rect(M + 26, 37.6, 10, 1.1, 'F');
+
+  y = 45;
 
   // ─── 2. BANDA DE KPIs RÁPIDOS DEL PARTE ───────────────────────────────────
   const kpiGap = 3;

@@ -160,24 +160,40 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
   const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
 
-  const drawContinuationHeader = () => {
-    setColorFill(COLOR.NAVY);
-    doc.rect(0, 0, pageWidth, 11, 'F');
-    setColorFill(COLOR.MAGENTA);
-    doc.rect(0, 11, pageWidth, 1.2, 'F');
+  const drawBrandWordmark = (wx: number, wy: number) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18.5);
+    setColorText(COLOR.NAVY);
+    doc.text('Vista', wx, wy);
+    const w1 = doc.getTextWidth('Vista');
+    setColorText(COLOR.MAGENTA);
+    doc.text('Sat', wx + w1, wy);
+    const w2 = doc.getTextWidth('Sat');
+    setColorText(COLOR.NAVY);
+    doc.text('PRO', wx + w1 + w2, wy);
+  };
 
+  const drawContinuationHeader = () => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    setColorText(COLOR.WHITE);
-    doc.text('VistaSatPRO · Informe Operativo SAT', M, 7.2);
+    setColorText(COLOR.NAVY);
+    doc.text('VistaSatPRO · Informe Operativo SAT', M, 7.6);
 
     doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    setColorText(COLOR.MID_GREY);
     doc.text(
       variant === 'client' ? 'Informe de Servicio (Cliente)' : 'Informe Ejecutivo Interno',
       pageWidth - M,
-      7.2,
+      7.6,
       { align: 'right' }
     );
+
+    setColorDraw(COLOR.BORDER);
+    doc.setLineWidth(0.3);
+    doc.line(M, 11.2, pageWidth - M, 11.2);
+    setColorFill(COLOR.MAGENTA);
+    doc.rect(M, 10.6, 18, 0.8, 'F');
   };
 
   const addContinuationPage = () => {
@@ -229,41 +245,36 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     return pillW;
   };
 
-  // ─── 1. CABECERA PRINCIPAL CORPORATIVA ────────────────────────────────────
-  setColorFill(COLOR.NAVY);
-  doc.rect(0, 0, pageWidth, 38, 'F');
-  setColorFill(COLOR.MAGENTA);
-  doc.rect(0, 38, pageWidth, 2.4, 'F');
-
+  // ─── 1. CABECERA PRINCIPAL CORPORATIVA (SOBRE FONDO BLANCO LIMPIO) ────────
   let brandX = M;
   if (input.logoDataUrl) {
     try {
       setColorFill(COLOR.WHITE);
-      doc.roundedRect(M, 7.5, 14, 14, 2.2, 2.2, 'F');
-      doc.addImage(input.logoDataUrl, 'PNG', M + 1.2, 8.7, 11.6, 11.6);
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.28);
+      doc.roundedRect(M, 8, 14, 14, 2.2, 2.2, 'FD');
+      doc.addImage(input.logoDataUrl, 'PNG', M + 1.2, 9.2, 11.6, 11.6);
       brandX = M + 17.5;
     } catch {
       brandX = M;
     }
   }
 
-  setColorText(COLOR.WHITE);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18.5);
-  doc.text('VistaSatPRO', brandX, 14.2);
+  drawBrandWordmark(brandX, 14.8);
 
   const subtitle =
     variant === 'client' && input.filters.isSingleCustomer && input.filters.customerName
       ? `INFORME DE SERVICIO TÉCNICO — ${input.filters.customerName}`
       : 'INFORME OPERATIVO DE SERVICIO TÉCNICO (SAT)';
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
-  doc.text(sanitizePdfText(subtitle).slice(0, 62), brandX, 20.6);
+  doc.setFontSize(8.3);
+  setColorText(COLOR.MID_GREY);
+  doc.text(sanitizePdfText(subtitle).slice(0, 62), brandX, 21.2);
 
   drawBadge(
     variant === 'client' ? 'INFORME PARA CLIENTE' : 'INFORME EJECUTIVO INTERNO',
     brandX,
-    29.8,
+    30.2,
     variant === 'client' ? COLOR.SUCCESS_BG : COLOR.MAGENTA,
     variant === 'client' ? COLOR.SUCCESS : COLOR.WHITE
   );
@@ -271,28 +282,30 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   // Caja derecha: período + emisión + responsable
   const boxW = 58;
   const boxX = pageWidth - M - boxW;
-  setColorFill(COLOR.NAVY_DARK);
-  doc.setDrawColor(64, 86, 138);
-  doc.setLineWidth(0.35);
-  doc.roundedRect(boxX, 6.2, boxW, 25.5, 1.8, 1.8, 'FD');
+  setColorFill(COLOR.SOFT_NAVY);
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(boxX, 7.2, boxW, 25.5, 1.5, 1.5, 'FD');
+  setColorFill(COLOR.NAVY);
+  doc.rect(boxX, 7.2, 1.6, 25.5, 'F');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.6);
-  doc.setTextColor(195, 208, 236);
-  doc.text('PERÍODO ANALIZADO', boxX + 3, 10.6);
+  setColorText(COLOR.MID_GREY);
+  doc.text('PERÍODO ANALIZADO', boxX + 3.6, 11.6);
 
   const periodStr =
     input.filters.dateFrom || input.filters.dateTo
       ? `${input.filters.dateFrom || 'Inicio'} -> ${input.filters.dateTo || 'Hoy'}`
       : 'Histórico completo';
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8);
-  setColorText(COLOR.WHITE);
-  doc.text(sanitizePdfText(periodStr), boxX + 3, 15.2);
+  doc.setFontSize(8.2);
+  setColorText(COLOR.NAVY);
+  doc.text(sanitizePdfText(periodStr), boxX + 3.6, 16.4);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(6.8);
-  doc.setTextColor(210, 220, 240);
+  setColorText(COLOR.DARK_GREY);
   doc.text(
     sanitizePdfText(
       `Emitido: ${new Date().toLocaleString('es-ES', {
@@ -300,18 +313,27 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         timeStyle: 'short',
       })}`
     ),
-    boxX + 3,
-    21.8
+    boxX + 3.6,
+    22.8
   );
   if (input.generatedBy) {
     doc.text(
       sanitizePdfText(`Por: ${input.generatedBy}`).slice(0, 32),
-      boxX + 3,
-      26.4
+      boxX + 3.6,
+      27.4
     );
   }
 
-  y = 45.5;
+  // Separador corporativo inferior limpio dentro de márgenes
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.35);
+  doc.line(M, 38.2, pageWidth - M, 38.2);
+  setColorFill(COLOR.NAVY);
+  doc.rect(M, 37.6, 26, 1.1, 'F');
+  setColorFill(COLOR.MAGENTA);
+  doc.rect(M + 26, 37.6, 10, 1.1, 'F');
+
+  y = 44.5;
 
   // ─── 1.2 CHIPS DE ALCANCE Y FILTROS APLICADOS ─────────────────────────────
   const filterItems = [

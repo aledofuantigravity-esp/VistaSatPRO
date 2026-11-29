@@ -117,15 +117,23 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
   const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
 
-  const drawContinuationHeader = () => {
-    setColorFill(COLOR.NAVY);
-    doc.rect(0, 0, pageWidth, 11, 'F');
-    setColorFill(COLOR.MAGENTA);
-    doc.rect(0, 11, pageWidth, 1.2, 'F');
+  const drawBrandWordmark = (wx: number, wy: number) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18.5);
+    setColorText(COLOR.NAVY);
+    doc.text('Vista', wx, wy);
+    const w1 = doc.getTextWidth('Vista');
+    setColorText(COLOR.MAGENTA);
+    doc.text('Sat', wx + w1, wy);
+    const w2 = doc.getTextWidth('Sat');
+    setColorText(COLOR.NAVY);
+    doc.text('PRO', wx + w1 + w2, wy);
+  };
 
+  const drawContinuationHeader = () => {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    setColorText(COLOR.WHITE);
+    setColorText(COLOR.NAVY);
     doc.text(
       sanitizePdfText(
         data.scope === 'admin'
@@ -133,16 +141,23 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
           : `VistaSatPRO · Mis Tareas Abiertas (${data.ownerName})`
       ),
       M,
-      7.2
+      7.6
     );
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
+    setColorText(COLOR.MID_GREY);
     doc.text(
       sanitizePdfText(`Emitido: ${now.toLocaleString('es-ES')}`),
       pageWidth - M,
-      7.2,
+      7.6,
       { align: 'right' }
     );
+
+    setColorDraw(COLOR.BORDER);
+    doc.setLineWidth(0.3);
+    doc.line(M, 11.2, pageWidth - M, 11.2);
+    setColorFill(COLOR.MAGENTA);
+    doc.rect(M, 10.6, 18, 0.8, 'F');
     y = 18;
   };
 
@@ -193,17 +208,14 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     return pillW;
   };
 
-  // ─── 1. CABECERA PRINCIPAL CORPORATIVA ────────────────────────────────────
-  setColorFill(COLOR.NAVY);
-  doc.rect(0, 0, pageWidth, 38, 'F');
-  setColorFill(COLOR.MAGENTA);
-  doc.rect(0, 38, pageWidth, 2.4, 'F');
-
+  // ─── 1. CABECERA PRINCIPAL CORPORATIVA (SOBRE FONDO BLANCO LIMPIO) ────────
   let brandX = M;
   if (input.logoDataUrl) {
     try {
       setColorFill(COLOR.WHITE);
-      doc.roundedRect(M, 7.5, 14, 14, 2.2, 2.2, 'F');
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.28);
+      doc.roundedRect(M, 7.5, 14, 14, 2.2, 2.2, 'FD');
       doc.addImage(input.logoDataUrl, 'PNG', M + 1.2, 8.7, 11.6, 11.6);
       brandX = M + 17.5;
     } catch {
@@ -211,13 +223,11 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     }
   }
 
-  setColorText(COLOR.WHITE);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(18.5);
-  doc.text('VistaSatPRO', brandX, 14.2);
+  drawBrandWordmark(brandX, 14.2);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.4);
+  doc.setFontSize(8.3);
+  setColorText(COLOR.MID_GREY);
   doc.text(
     sanitizePdfText(
       data.scope === 'admin'
@@ -225,55 +235,79 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
         : 'HOJA DE RUTA — MIS TAREAS ABIERTAS'
     ),
     brandX,
-    20.6
+    20.2
   );
+
+  // Caja derecha clara (alcance + titular + fecha emisión)
+  const metaW = 60;
+  const metaX = pageWidth - M - metaW;
+  setColorFill(COLOR.SOFT_NAVY);
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.28);
+  doc.roundedRect(metaX, 6.5, metaW, 18.5, 1.4, 1.4, 'FD');
+  setColorFill(COLOR.NAVY);
+  doc.rect(metaX, 6.5, 1.5, 18.5, 'F');
 
   drawBadge(
     data.scope === 'admin' ? 'VISTA GLOBAL EQUIPO' : 'CARTERA DEL TECNICO',
-    pageWidth - M - 38,
-    13,
+    metaX + 3.5,
+    11.5,
     COLOR.MAGENTA,
     COLOR.WHITE,
-    7.1
+    6.5
   );
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  setColorText([220, 228, 245]);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  setColorText(COLOR.CHARCOAL);
   doc.text(
     sanitizePdfText(
       data.scope === 'admin'
-        ? `Generado por: ${data.ownerName}`
+        ? `Por: ${data.ownerName}`
         : `Técnico: ${data.ownerName}`
-    ),
-    pageWidth - M,
-    20.6,
-    { align: 'right' }
+    ).slice(0, 32),
+    metaX + 3.5,
+    17.6
   );
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(6.8);
+  setColorText(COLOR.MID_GREY);
   doc.text(
-    sanitizePdfText(`Fecha emisión: ${now.toLocaleString('es-ES')}`),
-    pageWidth - M,
-    25.4,
-    { align: 'right' }
+    sanitizePdfText(`Emitido: ${now.toLocaleString('es-ES')}`),
+    metaX + 3.5,
+    22.2
   );
 
-  // Banda de alcance en cabecera
-  setColorFill([15, 48, 122]);
-  doc.roundedRect(M, 27.5, CW, 7.6, 1.2, 1.2, 'F');
+  // Banda inferior de alcance en tono claro con acento izquierdo
+  setColorFill(COLOR.OFF_WHITE);
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(M, 27.5, CW, 7.6, 1.1, 1.1, 'FD');
+  setColorFill(COLOR.MAGENTA);
+  doc.rect(M, 27.5, 1.6, 7.6, 'F');
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.6);
-  setColorText(COLOR.WHITE);
+  setColorText(COLOR.NAVY);
   doc.text(
     sanitizePdfText(
       data.scope === 'admin'
         ? `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) de todo el equipo (sin cerrar)`
         : `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) asignado(s) a ${data.ownerName}`
     ),
-    M + 3,
+    M + 4,
     32.4
   );
 
-  y = 46;
+  // Separador fino inferior dentro de márgenes
+  setColorDraw(COLOR.BORDER);
+  doc.setLineWidth(0.32);
+  doc.line(M, 39.2, pageWidth - M, 39.2);
+  setColorFill(COLOR.NAVY);
+  doc.rect(M, 38.6, 26, 1.1, 'F');
+  setColorFill(COLOR.MAGENTA);
+  doc.rect(M + 26, 38.6, 10, 1.1, 'F');
+
+  y = 45;
 
   // ─── 2. RESUMEN DE CARTERA ABIERTA (4 TARJETAS KPI) ───────────────────────
   addSectionTitle('Resumen de Cartera Abierta', COLOR.MAGENTA);
