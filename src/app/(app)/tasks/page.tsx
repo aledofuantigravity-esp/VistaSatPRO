@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Download,
+  FileDown,
   Filter,
   LayoutGrid,
   Plus,
@@ -133,6 +134,7 @@ function TasksContent() {
 
   const [showFilters, setShowFilters] = useState(false);
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
@@ -668,6 +670,21 @@ function TasksContent() {
     });
   }
 
+  const handleDownloadTasksPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const { downloadTasksPDF } = await import('@/lib/tasks-pdf-generator');
+      await downloadTasksPDF({ tasks, viewer: profile });
+    } catch (err) {
+      setFeedbackBanner(
+        err instanceof Error ? err.message : 'No se pudo generar el PDF de partes abiertos.'
+      );
+      setTimeout(() => setFeedbackBanner(null), 4000);
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 space-y-4">
       {feedbackBanner && (
@@ -690,11 +707,15 @@ function TasksContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/customers">
-            <Button variant="secondary" size="sm">
-              Clientes
-            </Button>
-          </Link>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            isLoading={exportingPdf}
+            onClick={handleDownloadTasksPdf}
+          >
+            <FileDown size={15} /> {isCoord ? 'Todas las Tareas PDF' : 'Mis Tareas PDF'}
+          </Button>
           {isCoord && (
             <Button
               variant="secondary"

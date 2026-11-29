@@ -1158,9 +1158,15 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
     await expect(page).toHaveURL(/\/tasks\/task-/, { timeout: 15_000 });
 
-    // 2) En /tasks como Coordinador/Admin: 4 pestañas, Abiertas activa con orden Prioridad -> Más antigua
+    // 2) En /tasks como Coordinador/Admin: 4 pestañas, sin botón Clientes y descarga PDF Todas las Tareas
     await page.goto('/tasks');
     await expect(page.getByRole('heading', { name: 'Todas las Tareas' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: /^Clientes$/i })).toHaveCount(0);
+    const adminPdfPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Todas las Tareas PDF/i }).click();
+    const adminPdf = await adminPdfPromise;
+    expect(adminPdf.suggestedFilename()).toContain('VistaSatPRO_todas_las_tareas_abiertas_');
+
     await expect(page.getByRole('tab', { name: /^Abiertas/i })).toHaveAttribute(
       'aria-selected',
       'true'
@@ -1180,7 +1186,7 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByText(/Orden: Cierre más reciente/i)).toBeVisible();
     await expect(page.getByText('VS-2026-0005')).toBeVisible();
 
-    // 3) Técnico: Mis Tareas solo abiertas asignadas y sin tareas sin asignar
+    // 3) Técnico: Mis Tareas solo abiertas asignadas, sin Clientes y con Mis Tareas PDF
     await page.goto('/profile');
     await page
       .getByRole('main')
@@ -1193,6 +1199,16 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
 
     await page.goto('/tasks');
     await expect(page.getByRole('heading', { name: 'Mis Tareas' })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: /^Clientes$/i })).toHaveCount(0);
+    const techPdfPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Mis Tareas PDF/i }).click();
+    const techPdf = await techPdfPromise;
+    expect(techPdf.suggestedFilename()).toContain('VistaSatPRO_mis_tareas_javier_ruiz_');
+    const fs = await import('fs');
+    const techPdfPath = await techPdf.path();
+    expect(techPdfPath).toBeTruthy();
+    expect(fs.readFileSync(techPdfPath!).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
     await expect(page.getByRole('tab', { name: /^Abiertas/i })).toHaveAttribute(
       'aria-selected',
       'true'
