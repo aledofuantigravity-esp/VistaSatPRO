@@ -100,6 +100,7 @@ function NewTaskContent() {
   const [cxcPieces, setCxcPieces] = useState<DraftPieceRow[]>([
     { id: 'piece-1', name: '', ref: '', qty: '1' },
   ]);
+  const [crmDeliveryNote, setCrmDeliveryNote] = useState('');
 
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
@@ -358,6 +359,10 @@ function NewTaskContent() {
           meter_bw: parsedBw,
           meter_color: parsedColor,
           materials_used: taskType === 'cxc_incident' ? normalizedMaterials : undefined,
+          crm_delivery_note:
+            taskType === 'cxc_incident' && normalizedMaterials.length > 0
+              ? crmDeliveryNote.trim() || null
+              : undefined,
           installation_products:
             taskType === 'installation' ? normalizedInstallationProducts : undefined,
         },
@@ -1007,6 +1012,26 @@ function NewTaskContent() {
                       </div>
                     ))}
                   </div>
+
+                  {normalizedMaterials.length > 0 && (
+                    <div className="pt-2 border-t border-border/70">
+                      <label
+                        htmlFor="cxc-crm-delivery-note"
+                        className="block text-xs font-bold uppercase text-mid-grey mb-1"
+                      >
+                        Nº de albarán de CRM (opcional)
+                      </label>
+                      <input
+                        id="cxc-crm-delivery-note"
+                        type="text"
+                        value={crmDeliveryNote}
+                        onChange={(e) => setCrmDeliveryNote(e.target.value)}
+                        placeholder="Ej. ALB-CRM-2026-0045"
+                        aria-label="Nº de albarán de CRM"
+                        className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                      />
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -1215,6 +1240,11 @@ function NewTaskContent() {
                       ? normalizedMaterials.map((m) => `${m.name} (x${m.qty})`).join(', ')
                       : 'Ninguna añadida'}
                   </p>
+                  {normalizedMaterials.length > 0 && crmDeliveryNote.trim() && (
+                    <p>
+                      <strong>Nº de albarán de CRM:</strong> {crmDeliveryNote.trim()}
+                    </p>
+                  )}
                 </>
               )}
               <p>

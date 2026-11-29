@@ -535,6 +535,7 @@ export async function POST(request: Request) {
             meter_bw?: number | null;
             meter_color?: number | null;
             materials_used?: MaterialItem[];
+            crm_delivery_note?: string | null;
             installation_products?: InstallationProductItem[];
           };
           actorId: string;
@@ -585,6 +586,10 @@ export async function POST(request: Request) {
           resolution_updated_at: null,
           resolution_updated_by: null,
           materials_used: Array.isArray(payload.materials_used) ? payload.materials_used : [],
+          crm_delivery_note:
+            effectiveType === 'cxc_incident'
+              ? payload.crm_delivery_note?.trim() || null
+              : null,
           installation_products:
             effectiveType === 'installation' && Array.isArray(payload.installation_products)
               ? payload.installation_products
@@ -902,7 +907,8 @@ export async function POST(request: Request) {
         const touchesOperationalSection =
           patch.resolution !== undefined ||
           patch.resolution_notes !== undefined ||
-          patch.materials_used !== undefined;
+          patch.materials_used !== undefined ||
+          patch.crm_delivery_note !== undefined;
         if (touchesOperationalSection && !canEditTaskOperationalSections(prev, actor)) {
           return NextResponse.json(
             {
@@ -921,10 +927,16 @@ export async function POST(request: Request) {
             { status: 400 }
           );
         }
-        const normalizedPatch =
+        let normalizedPatch =
           patch.resolution !== undefined
             ? { ...patch, resolution: patch.resolution?.trim() || null }
             : patch;
+        if (patch.crm_delivery_note !== undefined) {
+          normalizedPatch = {
+            ...normalizedPatch,
+            crm_delivery_note: patch.crm_delivery_note?.trim() || null,
+          };
+        }
         const next: Task = { ...prev, ...normalizedPatch, updated_at: nowIso };
         if (
           next.status === 'completed' &&
@@ -981,6 +993,26 @@ export async function POST(request: Request) {
             old_value: prev.resolution ?? null,
             new_value: next.resolution,
             note: `Resolución registrada: ${next.resolution}`,
+            metadata: {},
+            created_at: nowIso,
+          });
+        }
+
+        if (
+          normalizedPatch.crm_delivery_note !== undefined &&
+          (next.crm_delivery_note ?? null) !== (prev.crm_delivery_note ?? null)
+        ) {
+          state.history.push({
+            id: `hist-${Date.now()}-crm`,
+            task_id: taskId,
+            actor_id: actorId,
+            event_type: 'field_updated',
+            field_name: 'crm_delivery_note',
+            old_value: prev.crm_delivery_note ?? null,
+            new_value: next.crm_delivery_note ?? null,
+            note: next.crm_delivery_note
+              ? `Nº de albarán CRM actualizado: ${next.crm_delivery_note}`
+              : 'Nº de albarán CRM eliminado',
             metadata: {},
             created_at: nowIso,
           });

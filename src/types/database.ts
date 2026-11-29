@@ -160,6 +160,7 @@ export interface Task {
   resolution_updated_at?: string | null;
   resolution_updated_by?: string | null;
   materials_used: MaterialItem[];
+  crm_delivery_note?: string | null;
   installation_products?: InstallationProductItem[];
   client_signature_url: string | null;
   signer_name: string | null;

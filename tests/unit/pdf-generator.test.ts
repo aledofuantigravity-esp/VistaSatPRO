@@ -238,4 +238,26 @@ describe('pdf-helpers y generateTaskPDF', () => {
       expect(otherInternal).not.toContain('PRODUCTOS A INSTALAR');
     }
   });
+
+  it('incluye el Nº de Albarán CRM en el PDF CXC cuando hay repuestos y albarán', async () => {
+    const cxcTask = makeTask('cxc_incident');
+    cxcTask.materials_used = [
+      { id: 'm1', name: 'Tambor negro CXC', ref: 'DR-300', qty: 1 },
+      { id: 'm2', name: 'Tóner amarillo CXC', ref: 'TN-Y', qty: 2 },
+    ];
+    cxcTask.crm_delivery_note = 'ALB-CRM-2026-777';
+
+    const blob = generateTaskPDF(cxcTask, sampleHistory, [], [], { variant: 'internal' });
+    const rawLatin1 = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    expect(rawLatin1).toContain('ALBAR');
+    expect(rawLatin1).toContain('ALB-CRM-2026-777');
+
+    // En RMA no debe mostrarse aunque tuviera un valor residual
+    const rmaTask = makeTask('rma_incident');
+    rmaTask.materials_used = [{ id: 'm1', name: 'Fusor RMA', qty: 1 }];
+    rmaTask.crm_delivery_note = 'ALB-NO-DEBE-SALIR';
+    const rmaBlob = generateTaskPDF(rmaTask, sampleHistory, [], [], { variant: 'internal' });
+    const rmaLatin1 = Buffer.from(await rmaBlob.arrayBuffer()).toString('latin1');
+    expect(rmaLatin1).not.toContain('ALB-NO-DEBE-SALIR');
+  });
 });

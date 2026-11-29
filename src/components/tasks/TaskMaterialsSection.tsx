@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, PackagePlus, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, FileText, PackagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { listPartsCatalog, updateTaskFields } from '@/lib/data-service';
 import { useAppCache } from '@/store/app-cache';
 import type { MaterialItem, PartCatalogItem, Profile, Task, TaskType } from '@/types/database';
@@ -38,7 +38,11 @@ export function TaskMaterialsSection({
   const [editQuantity, setEditQuantity] = useState('1');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  const [deliveryNoteDraft, setDeliveryNoteDraft] = useState<string | null>(null);
+  const [savingDeliveryNote, setSavingDeliveryNote] = useState(false);
+
   const allowModify = canEdit && !isDeleted;
+  const deliveryNote = deliveryNoteDraft ?? (task.crm_delivery_note || '');
 
   useEffect(() => {
     if (!allowModify || partsLoadedAt !== null) return;
@@ -158,7 +162,35 @@ export function TaskMaterialsSection({
     }
   };
 
+  const handleSaveDeliveryNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!allowModify || taskType !== 'cxc_incident') return;
+    const clean = deliveryNote.trim();
+    setSavingDeliveryNote(true);
+    try {
+      const res = await updateTaskFields(
+        task.id,
+        { crm_delivery_note: clean || null },
+        currentUser
+      );
+      if (res.offlineQueued) {
+        onFeedback('Sin conexión: nº de albarán CRM guardado en cola offline.');
+      } else {
+        await onChanged();
+        setDeliveryNoteDraft(null);
+        onFeedback(clean ? 'Nº de albarán de CRM guardado.' : 'Nº de albarán de CRM eliminado.');
+      }
+    } catch (err) {
+      onFeedback(
+        err instanceof Error ? err.message : 'No se pudo guardar el nº de albarán de CRM.'
+      );
+    } finally {
+      setSavingDeliveryNote(false);
+    }
+  };
+
   const materials = task.materials_used || [];
+  const deliveryNoteDirty = deliveryNote.trim() !== (task.crm_delivery_note || '').trim();
 
   return (
     <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
@@ -358,6 +390,44 @@ export function TaskMaterialsSection({
             </button>
           </div>
         </form>
+      )}
+
+      {taskType === 'cxc_incident' && materials.length > 0 && (
+        <div className="pt-3 border-t border-border space-y-2">
+          <label
+            htmlFor={`task-crm-delivery-note-${task.id}`}
+            className="text-xs font-bold uppercase text-navy flex items-center gap-1.5"
+          >
+            <FileText size={14} className="text-magenta" /> Nº de albarán de CRM
+          </label>
+          {allowModify ? (
+            <form
+              onSubmit={handleSaveDeliveryNote}
+              className="flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                id={`task-crm-delivery-note-${task.id}`}
+                type="text"
+                value={deliveryNote}
+                onChange={(e) => setDeliveryNoteDraft(e.target.value)}
+                placeholder="Ej. ALB-CRM-2026-0045"
+                aria-label="Nº de albarán de CRM"
+                className="flex-1 px-3 py-2 bg-bg-input border border-border text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+              <button
+                type="submit"
+                disabled={savingDeliveryNote || !deliveryNoteDirty}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-navy text-white text-xs font-bold uppercase tracking-wider disabled:opacity-40 hover:bg-navy-dark"
+              >
+                <Save size={14} /> Guardar albarán
+              </button>
+            </form>
+          ) : (
+            <p className="text-sm font-semibold text-charcoal bg-off-white px-3 py-2 border border-border rounded-xs">
+              {task.crm_delivery_note?.trim() || 'Sin nº de albarán de CRM registrado.'}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

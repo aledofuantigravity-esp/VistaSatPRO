@@ -54,13 +54,14 @@ function normalizeInstallationProducts(
     .filter((item) => item.name.length > 0);
 }
 
-function isMissingInstallationProductsColumnError(
-  error: { code?: string; message?: string } | null
+function isMissingColumnError(
+  error: { code?: string; message?: string } | null,
+  columnName: string
 ): boolean {
   if (!error) return false;
   const msg = (error.message || '').toLowerCase();
   return (
-    msg.includes('installation_products') &&
+    msg.includes(columnName.toLowerCase()) &&
     (error.code === '42703' ||
       error.code === 'PGRST204' ||
       msg.includes('column') ||
@@ -418,6 +419,7 @@ export async function createTask(
     meter_bw?: number | null;
     meter_color?: number | null;
     materials_used?: MaterialItem[];
+    crm_delivery_note?: string | null;
     installation_products?: InstallationProductItem[];
   },
   actor: Profile
@@ -448,14 +450,24 @@ export async function createTask(
     effectiveType === 'installation'
       ? normalizeInstallationProducts(input.installation_products)
       : [];
+  const normalizedCrmDeliveryNote =
+    effectiveType === 'cxc_incident' ? input.crm_delivery_note?.trim() || null : null;
 
-  const { installation_products: _ignoredProducts, ...restInput } = input;
+  const {
+    installation_products: _ignoredProducts,
+    crm_delivery_note: _ignoredDeliveryNote,
+    ...restInput
+  } = input;
   void _ignoredProducts;
+  void _ignoredDeliveryNote;
 
   const normalizedInput = {
     ...restInput,
     task_type: effectiveType,
     assigned_to: effectiveAssignedTo,
+    ...(effectiveType === 'cxc_incident' && normalizedCrmDeliveryNote
+      ? { crm_delivery_note: normalizedCrmDeliveryNote }
+      : {}),
     ...(effectiveType === 'installation' && normalizedProducts.length > 0
       ? { installation_products: normalizedProducts }
       : {}),
@@ -484,9 +496,14 @@ export async function createTask(
     .single();
 
   if (error) {
-    if (isMissingInstallationProductsColumnError(error)) {
+    if (isMissingColumnError(error, 'installation_products')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0016 (installation_products) en Supabase.'
+      );
+    }
+    if (isMissingColumnError(error, 'crm_delivery_note')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0019 (crm_delivery_note) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'createTask' });
@@ -784,6 +801,7 @@ export async function updateTaskFields(
     meter_bw: number | null;
     meter_color: number | null;
     materials_used: MaterialItem[];
+    crm_delivery_note: string | null;
     installation_products: InstallationProductItem[];
     client_signature_url: string | null;
     signer_name: string | null;
@@ -803,6 +821,12 @@ export async function updateTaskFields(
     patch.resolution !== undefined
       ? { ...patch, resolution: patch.resolution?.trim() || null }
       : patch;
+  if (patch.crm_delivery_note !== undefined) {
+    normalizedPatch = {
+      ...normalizedPatch,
+      crm_delivery_note: patch.crm_delivery_note?.trim() || null,
+    };
+  }
   if (normalizedPatch.installation_products !== undefined) {
     normalizedPatch = {
       ...normalizedPatch,
@@ -820,7 +844,7 @@ export async function updateTaskFields(
     const onlyInstallationProducts =
       keys.length === 1 && keys[0] === 'installation_products';
     const isCxcUpdate = keys.every((k) =>
-      ['equipment_sn', 'meter_bw', 'meter_color'].includes(k)
+      ['equipment_sn', 'meter_bw', 'meter_color', 'crm_delivery_note'].includes(k)
     );
 
     if (onlyResolution) {
@@ -874,6 +898,7 @@ export async function updateTaskFields(
             equipment_sn: normalizedPatch.equipment_sn,
             meter_bw: normalizedPatch.meter_bw,
             meter_color: normalizedPatch.meter_color,
+            crm_delivery_note: normalizedPatch.crm_delivery_note,
           },
         },
       });
@@ -906,9 +931,14 @@ export async function updateTaskFields(
     .single();
 
   if (error || !data) {
-    if (isMissingInstallationProductsColumnError(error)) {
+    if (isMissingColumnError(error, 'installation_products')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0016 (installation_products) en Supabase.'
+      );
+    }
+    if (isMissingColumnError(error, 'crm_delivery_note')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0019 (crm_delivery_note) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });
@@ -922,6 +952,19 @@ export async function updateTaskFields(
       event_type: 'field_updated',
       field_name: 'materials_used',
       note: `Materiales actualizados (${patch.materials_used.length} ítem/s)`,
+    });
+  }
+
+  if (normalizedPatch.crm_delivery_note !== undefined) {
+    await supabase.from('task_history').insert({
+      task_id: taskId,
+      actor_id: actor.id,
+      event_type: 'field_updated',
+      field_name: 'crm_delivery_note',
+      new_value: normalizedPatch.crm_delivery_note,
+      note: normalizedPatch.crm_delivery_note
+        ? `Nº de albarán CRM actualizado: ${normalizedPatch.crm_delivery_note}`
+        : 'Nº de albarán CRM eliminado',
     });
   }
 

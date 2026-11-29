@@ -61,10 +61,11 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await page.getByRole('button', { name: /Enviar/i }).click();
     await expect(page.getByText('Mensaje de coordinación E2E')).toBeVisible();
 
-    // Añadir material
+    // Añadir material (en RMA no debe aparecer el Nº de albarán de CRM)
     await page.getByPlaceholder(/Pieza o material/i).fill('Válvula gas E2E');
     await page.getByRole('button', { name: 'Añadir material' }).click();
     await expect(page.getByText('Válvula gas E2E')).toBeVisible();
+    await expect(page.getByLabel('Nº de albarán de CRM')).toHaveCount(0);
 
     // Capturar firma digital en canvas
     await page.getByRole('button', { name: /Firma Cliente/i }).click();
@@ -286,11 +287,21 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
 
     await page.getByPlaceholder('Ej. 45200').fill('12500');
     await page.getByPlaceholder('Ej. 18400').fill('4300');
+
+    // Sin piezas añadidas NO debe mostrarse la casilla de Nº de albarán de CRM
+    await expect(page.getByLabel('Nº de albarán de CRM')).toHaveCount(0);
+
     await page.getByPlaceholder('Pieza 1').fill('Tambor negro CXC');
     await page.getByRole('button', { name: /Añadir pieza/i }).first().click();
     await page.getByPlaceholder('Pieza 2').fill('Tóner amarillo CXC');
 
+    // Con 1 o más piezas aparece una única casilla manual para Nº de albarán de CRM
+    const deliveryNoteInput = page.getByLabel('Nº de albarán de CRM');
+    await expect(deliveryNoteInput).toHaveCount(1);
+    await deliveryNoteInput.fill('ALB-CRM-2026-001');
+
     await page.getByRole('button', { name: /Siguiente/i }).click();
+    await expect(page.getByText(/ALB-CRM-2026-001/i)).toBeVisible();
     await page.getByLabel(/Asignar a Técnico/i).selectOption({ index: 1 });
     await page.getByRole('button', { name: /Crear Tarea/i }).click();
 
@@ -300,6 +311,15 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(page.getByTestId('task-elapsed-duration')).toHaveText(/\d+\s+días?,\s+\d+\s+horas?/i);
     await expect(page.getByText('Tambor negro CXC')).toBeVisible();
     await expect(page.getByText('Tóner amarillo CXC')).toBeVisible();
+
+    // Comprobar casilla única en ficha CXC, editar albarán y verificar persistencia
+    const detailDeliveryInput = page.getByLabel('Nº de albarán de CRM');
+    await expect(detailDeliveryInput).toHaveCount(1);
+    await expect(detailDeliveryInput).toHaveValue('ALB-CRM-2026-001');
+    await detailDeliveryInput.fill('ALB-CRM-2026-999');
+    await page.getByRole('button', { name: /Guardar albarán/i }).click();
+    await page.reload();
+    await expect(page.getByLabel('Nº de albarán de CRM')).toHaveValue('ALB-CRM-2026-999');
 
     // Intentar cerrar sin nº de serie debe bloquearlo
     await page.getByRole('button', { name: /Cerrar Incidencia/i }).click();

@@ -30,6 +30,7 @@ export interface OfflineAction {
       equipment_sn?: string | null;
       meter_bw?: number | null;
       meter_color?: number | null;
+      crm_delivery_note?: string | null;
     };
     commentBody?: string;
     signature?: {

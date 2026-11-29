@@ -1175,7 +1175,26 @@ export function generateTaskPDF(
     );
     doc.text(`${totalUnits} ud.`, pageWidth - M - 3, y + 4.7, { align: 'right' });
 
-    y += 12;
+    if (taskType === 'cxc_incident' && task.crm_delivery_note?.trim()) {
+      y += 8.5;
+      ensureSpace(9);
+      setColorFill(COLOR.OFF_WHITE);
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.22);
+      doc.rect(M, y, CW, 7.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      setColorText(COLOR.NAVY);
+      const labelTxt = 'Nº DE ALBARÁN CRM:';
+      doc.text(labelTxt, M + 3, y + 4.9);
+      const labelW = doc.getTextWidth(labelTxt);
+      doc.setFont('helvetica', 'normal');
+      setColorText(COLOR.CHARCOAL);
+      doc.text(sanitizePdfText(task.crm_delivery_note.trim()), M + 5 + labelW, y + 4.9);
+      y += 9.5;
+    } else {
+      y += 12;
+    }
   }
 
   // ─── 7. HISTORIAL DE ACTUACIONES / AUDIT TRAIL (SOLO INFORME INTERNO) ──────
