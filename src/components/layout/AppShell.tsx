@@ -160,6 +160,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       : pathname === href || pathname.startsWith(`${href}/`);
 
   const isMoreActive = moreLinks.some((item) => isActive(item.href));
+  const isTaskDetailRoute = /^\/tasks\/[^/]+$/.test(pathname) && pathname !== '/tasks/new';
 
   return (
     <div className="min-h-dvh bg-off-white flex flex-col lg:flex-row">
@@ -361,62 +362,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* ─── TAB BAR INFERIOR MÓVIL (Fija) ───────────────────────────────── */}
-      <nav
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-border shadow-nav grid"
-        style={{
-          gridTemplateColumns: `repeat(${mobileTabs.length + 1}, minmax(0, 1fr))`,
-          paddingBottom: 'var(--safe-bottom)',
-        }}
-      >
-        {mobileTabs.map((tab) => {
-          const Icon = tab.icon;
-          const active = isActive(tab.href);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              onClick={() => setMoreMenuOpen(false)}
-              className={`flex flex-col items-center justify-center py-2 min-h-[60px] relative transition-colors ${
-                active ? 'text-navy font-bold' : 'text-mid-grey font-medium'
-              }`}
-            >
-              {active && (
-                <span className="absolute top-0 left-3 right-3 h-0.5 bg-magenta" />
-              )}
-              <Icon size={21} strokeWidth={active ? 2.4 : 1.9} />
-              <span className="text-[11px] mt-1 leading-none">{tab.label}</span>
-            </Link>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => setMoreMenuOpen((prev) => !prev)}
-          className={`flex flex-col items-center justify-center py-2 min-h-[60px] relative transition-colors ${
-            moreMenuOpen || isMoreActive
-              ? 'text-navy font-bold'
-              : 'text-mid-grey font-medium'
-          }`}
-          aria-label="Más opciones"
+      {/* ─── TAB BAR INFERIOR MÓVIL (Fija; en ficha del parte se reemplaza por acciones de cierre) ─ */}
+      {!isTaskDetailRoute && (
+        <nav
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-border shadow-nav grid"
+          style={{
+            gridTemplateColumns: `repeat(${mobileTabs.length + 1}, minmax(0, 1fr))`,
+            paddingBottom: 'var(--safe-bottom)',
+          }}
         >
-          {(moreMenuOpen || isMoreActive) && (
-            <span className="absolute top-0 left-3 right-3 h-0.5 bg-magenta" />
-          )}
-          <div className="relative">
-            {moreMenuOpen ? <X size={21} strokeWidth={2.4} /> : <Menu size={21} strokeWidth={1.9} />}
-            {unreadCount > 0 && (
-              <UnreadPulseBadge
-                count={unreadCount}
-                cap={9}
-                compact
-                className="absolute -top-1.5 -right-2.5"
-              />
+          {mobileTabs.map((tab) => {
+            const Icon = tab.icon;
+            const active = isActive(tab.href);
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                onClick={() => setMoreMenuOpen(false)}
+                className={`flex flex-col items-center justify-center py-2 min-h-[60px] relative transition-colors ${
+                  active ? 'text-navy font-bold' : 'text-mid-grey font-medium'
+                }`}
+              >
+                {active && (
+                  <span className="absolute top-0 left-3 right-3 h-0.5 bg-magenta" />
+                )}
+                <Icon size={21} strokeWidth={active ? 2.4 : 1.9} />
+                <span className="text-[11px] mt-1 leading-none">{tab.label}</span>
+              </Link>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center py-2 min-h-[60px] relative transition-colors ${
+              moreMenuOpen || isMoreActive
+                ? 'text-navy font-bold'
+                : 'text-mid-grey font-medium'
+            }`}
+            aria-label="Más opciones"
+          >
+            {(moreMenuOpen || isMoreActive) && (
+              <span className="absolute top-0 left-3 right-3 h-0.5 bg-magenta" />
             )}
-          </div>
-          <span className="text-[11px] mt-1 leading-none">Más</span>
-        </button>
-      </nav>
+            <div className="relative">
+              {moreMenuOpen ? <X size={21} strokeWidth={2.4} /> : <Menu size={21} strokeWidth={1.9} />}
+              {unreadCount > 0 && (
+                <UnreadPulseBadge
+                  count={unreadCount}
+                  cap={9}
+                  compact
+                  className="absolute -top-1.5 -right-2.5"
+                />
+              )}
+            </div>
+            <span className="text-[11px] mt-1 leading-none">Más</span>
+          </button>
+        </nav>
+      )}
 
       {/* Menú "Más" móvil con todas las tarjetas restantes */}
       {moreMenuOpen && (

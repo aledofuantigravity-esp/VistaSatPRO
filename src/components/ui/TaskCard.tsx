@@ -22,6 +22,7 @@ interface TaskCardProps {
   selected?: boolean;
   onToggleSelect?: () => void;
   dateContext?: TaskListTab;
+  compactMobile?: boolean;
 }
 
 export const TaskCard = memo(function TaskCard({
@@ -30,6 +31,7 @@ export const TaskCard = memo(function TaskCard({
   selected = false,
   onToggleSelect,
   dateContext = 'open',
+  compactMobile = false,
 }: TaskCardProps) {
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -88,12 +90,14 @@ export const TaskCard = memo(function TaskCard({
       onMouseEnter={schedulePrefetch}
       onMouseLeave={cancelPrefetch}
       onFocus={schedulePrefetch}
-      className={`bg-white rounded-md shadow-card border overflow-hidden transition-transform active:scale-[0.99] ${
+      className={`bg-white shadow-card border overflow-hidden transition-transform active:scale-[0.99] ${
+        compactMobile ? 'rounded-xl sm:rounded-md' : 'rounded-md'
+      } ${
         selected ? 'border-magenta ring-2 ring-magenta/40' : 'border-border/60'
       }`}
       style={{ borderLeftWidth: '5px', borderLeftColor: statusColor }}
     >
-      <div className="p-4">
+      <div className={compactMobile ? 'p-3 sm:p-4' : 'p-4'}>
         <div className="flex items-start justify-between gap-2 mb-2">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             {selectable && (
@@ -165,19 +169,27 @@ export const TaskCard = memo(function TaskCard({
             </div>
           )}
 
-          <p className="text-sm text-dark-grey line-clamp-2 mb-3 leading-snug">
+          <p
+            className={`${
+              compactMobile ? 'hidden sm:block ' : ''
+            }text-sm text-dark-grey line-clamp-2 mb-3 leading-snug`}
+          >
             {task.problem_desc}
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/70">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               <StatusBadge status={task.status} />
-              <span className="text-[11px] font-semibold text-mid-grey">
+              <span className="text-[11px] font-semibold text-mid-grey truncate">
                 {contextDateBadge}
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-mid-grey">
+            <div
+              className={`${
+                compactMobile ? 'hidden sm:flex' : 'flex'
+              } items-center gap-3 text-xs text-mid-grey`}
+            >
               <span className="inline-flex items-center gap-1">
                 <User size={13} />
                 {task.assignee ? task.assignee.full_name : 'Sin asignar'}
@@ -186,11 +198,50 @@ export const TaskCard = memo(function TaskCard({
             </div>
           </div>
         </Link>
+
+        {compactMobile && (mapsUrl || phone) && (
+          <div className="sm:hidden flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-border/40 text-[11px] text-mid-grey">
+            <span className="inline-flex items-center gap-1 truncate">
+              <User size={12} className="flex-shrink-0" />
+              <span className="truncate">
+                {task.assignee ? task.assignee.full_name : 'Sin asignar'}
+              </span>
+            </span>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {mapsUrl && (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Abrir Maps"
+                  title="Abrir Maps"
+                  className="w-8 h-8 rounded-full bg-off-white border border-border text-magenta flex items-center justify-center hover:bg-navy/5"
+                >
+                  <MapPin size={14} />
+                </a>
+              )}
+              {phone && (
+                <a
+                  href={`tel:${phone.replace(/\s+/g, '')}`}
+                  aria-label="Llamar por teléfono"
+                  title="Llamar por teléfono"
+                  className="w-8 h-8 rounded-full bg-off-white border border-border text-petrol flex items-center justify-center hover:bg-navy/5"
+                >
+                  <Phone size={14} />
+                </a>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Acciones rápidas en campo (1 toque) */}
       {(mapsUrl || phone) && (
-        <div className="grid grid-cols-2 border-t border-border/70 bg-off-white/70 divide-x divide-border/70">
+        <div
+          className={`${
+            compactMobile ? 'hidden sm:grid' : 'grid'
+          } grid-cols-2 border-t border-border/70 bg-off-white/70 divide-x divide-border/70`}
+        >
           {mapsUrl ? (
             <a
               href={mapsUrl}

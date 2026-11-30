@@ -13,9 +13,11 @@ import {
   FileDown,
   Filter,
   LayoutGrid,
+  MoreVertical,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Table as TableIcon,
   Trash2,
   X,
@@ -77,6 +79,7 @@ interface SavedFilterPreset {
 }
 
 const SAVED_PRESETS_KEY = 'vistasat_tasks_saved_filters_v1';
+const MOBILE_DENSITY_KEY = 'vistasat_mobile_task_density_v1';
 const PAGE_SIZE = 30;
 
 const KPI_PRESET_LABELS: Record<DashboardKpiFilter, string> = {
@@ -133,6 +136,9 @@ function TasksContent() {
   const [kpiPreset, setKpiPreset] = useState<DashboardKpiFilter | null>(null);
 
   const [showFilters, setShowFilters] = useState(false);
+  const [mobileFilterSheetOpen, setMobileFilterSheetOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileDensity, setMobileDensity] = useState<'compact' | 'detailed'>('compact');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [exportingPdf, setExportingPdf] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
@@ -161,6 +167,10 @@ function TasksContent() {
         const rawPresets = localStorage.getItem(SAVED_PRESETS_KEY);
         if (rawPresets) {
           setPresets(JSON.parse(rawPresets) as SavedFilterPreset[]);
+        }
+        const savedDensity = localStorage.getItem(MOBILE_DENSITY_KEY);
+        if (savedDensity === 'compact' || savedDensity === 'detailed') {
+          setMobileDensity(savedDensity);
         }
       } catch {
         // Silencioso
@@ -685,8 +695,25 @@ function TasksContent() {
     }
   };
 
+  const toggleMobileDensity = () => {
+    const next = mobileDensity === 'compact' ? 'detailed' : 'compact';
+    setMobileDensity(next);
+    setMobileMenuOpen(false);
+    try {
+      localStorage.setItem(MOBILE_DENSITY_KEY, next);
+    } catch {
+      // Silencioso
+    }
+  };
+
+  const mobileFilterCount =
+    advancedFilterCount +
+    (typeFilter !== 'all' ? 1 : 0) +
+    (tab === 'open' && statusFilter !== 'all' ? 1 : 0) +
+    (kpiPreset ? 1 : 0);
+
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="p-3 sm:p-6 space-y-3 sm:space-y-4">
       {feedbackBanner && (
         <div className="p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card">
           {feedbackBanner}
@@ -694,19 +721,110 @@ function TasksContent() {
       )}
 
       {/* Cabecera */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-charcoal">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl font-bold text-charcoal truncate">
             {isCoord ? 'Todas las Tareas' : 'Mis Tareas'}
           </h1>
-          <p className="text-xs text-mid-grey mt-0.5">
+          <p className="text-[11px] sm:text-xs text-mid-grey mt-0.5 truncate">
             {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} mostrado
             {filteredTasks.length === 1 ? '' : 's'} ·{' '}
             {isCoord ? 'Todos los usuarios' : 'Solo mis partes asignados'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Acciones compactas móvil (⋮ + Nueva) */}
+        <div className="flex sm:hidden items-center gap-1.5 relative flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label="Más acciones de tareas"
+            aria-expanded={mobileMenuOpen}
+            className="relative z-50 w-9 h-9 rounded-lg bg-white border border-border text-charcoal flex items-center justify-center hover:bg-off-white"
+          >
+            <MoreVertical size={17} />
+          </button>
+          <Link href="/tasks/new">
+            <Button variant="accent" size="sm" className="rounded-lg">
+              <Plus size={15} /> Nueva
+            </Button>
+          </Link>
+
+          {mobileMenuOpen && (
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-hidden="true"
+            />
+          )}
+          {mobileMenuOpen && (
+            <div className="absolute right-0 top-11 z-50 w-56 bg-white border border-border rounded-xl shadow-elevated py-1.5 text-xs">
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  void handleDownloadTasksPdf();
+                }}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-navy flex items-center gap-2 disabled:opacity-50"
+              >
+                <FileDown size={14} className="text-magenta" />
+                {isCoord ? 'Todas las Tareas PDF' : 'Mis Tareas PDF'}
+              </button>
+              {isCoord && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    exportTasksCsv(filteredTasks);
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-semibold text-charcoal flex items-center gap-2"
+                >
+                  <Download size={14} className="text-navy" /> Exportar CSV
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setSavingPreset((prev) => !prev);
+                }}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-semibold text-charcoal flex items-center gap-2"
+              >
+                <BookmarkPlus size={14} className="text-navy" /> Guardar vista actual
+              </button>
+              {canBulkAct && paginatedTasks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    toggleSelectVisible();
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-semibold text-charcoal flex items-center gap-2"
+                >
+                  <CheckSquare size={14} className="text-magenta" />
+                  {paginatedTasks.every((t) => selectedIds.has(t.id))
+                    ? 'Deseleccionar lote'
+                    : 'Seleccionar lote'}
+                </button>
+              )}
+              <div className="my-1 border-t border-border/60" />
+              <button
+                type="button"
+                onClick={toggleMobileDensity}
+                className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-semibold text-petrol flex items-center gap-2"
+              >
+                <SlidersHorizontal size={14} />
+                {mobileDensity === 'compact'
+                  ? 'Cambiar a vista detallada'
+                  : 'Cambiar a vista compacta'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Acciones completas escritorio */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -734,7 +852,7 @@ function TasksContent() {
       </div>
 
       {/* Etiquetas principales: Abiertas, Cerradas, Canceladas y Papelera */}
-      <div className="flex items-center justify-between gap-2 border-b border-border pb-2 overflow-x-auto">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-2 overflow-x-auto no-scrollbar">
         <div className="flex gap-2" role="tablist" aria-label="Categorías de partes">
           <button
             type="button"
@@ -814,8 +932,8 @@ function TasksContent() {
       </div>
 
       {/* Buscador + Botón Filtros + Guardar vista + Selección lote */}
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1 min-w-[210px]">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
           <Search
             size={17}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey"
@@ -828,7 +946,7 @@ function TasksContent() {
               setVisibleCount(PAGE_SIZE);
             }}
             placeholder="Buscar código, cliente, equipo, S/N, ciudad..."
-            className="w-full pl-10 pr-9 py-2.5 bg-white border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+            className="w-full pl-10 pr-9 py-2.5 bg-white border border-border rounded-lg sm:rounded-none text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
           />
           {search && (
             <button
@@ -845,10 +963,30 @@ function TasksContent() {
           )}
         </div>
 
+        {/* Botón Filtros móvil -> Bottom Sheet */}
+        <button
+          type="button"
+          onClick={() => setMobileFilterSheetOpen(true)}
+          className={`sm:hidden px-3.5 py-2.5 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 min-h-[44px] flex-shrink-0 ${
+            mobileFilterCount > 0
+              ? 'bg-navy text-white border-navy'
+              : 'bg-white text-navy border-border'
+          }`}
+        >
+          <Filter size={15} />
+          <span>Filtros</span>
+          {mobileFilterCount > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-magenta text-white text-[10px] leading-none">
+              {mobileFilterCount}
+            </span>
+          )}
+        </button>
+
+        {/* Botones escritorio */}
         <button
           type="button"
           onClick={() => setShowFilters(!showFilters)}
-          className={`px-4 py-2.5 border text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 min-h-[44px] ${
+          className={`hidden sm:inline-flex px-4 py-2.5 border text-xs font-bold uppercase tracking-wider items-center gap-1.5 min-h-[44px] ${
             showFilters || advancedFilterCount > 0
               ? 'bg-navy text-white border-navy'
               : 'bg-white text-charcoal border-border'
@@ -860,7 +998,7 @@ function TasksContent() {
         <button
           type="button"
           onClick={() => setSavingPreset(!savingPreset)}
-          className="px-3 py-2.5 border border-border bg-white text-xs font-bold text-navy inline-flex items-center gap-1.5 min-h-[44px] hover:bg-off-white"
+          className="hidden sm:inline-flex px-3 py-2.5 border border-border bg-white text-xs font-bold text-navy items-center gap-1.5 min-h-[44px] hover:bg-off-white"
           title="Guardar filtro actual como favorito"
         >
           <BookmarkPlus size={15} /> Guardar vista
@@ -870,7 +1008,7 @@ function TasksContent() {
           <button
             type="button"
             onClick={toggleSelectVisible}
-            className="px-3 py-2.5 border border-border bg-white text-xs font-bold text-charcoal inline-flex items-center gap-1.5 min-h-[44px] hover:bg-off-white"
+            className="hidden sm:inline-flex px-3 py-2.5 border border-border bg-white text-xs font-bold text-charcoal items-center gap-1.5 min-h-[44px] hover:bg-off-white"
           >
             <CheckSquare size={15} className="text-magenta" />
             {paginatedTasks.every((t) => selectedIds.has(t.id))
@@ -880,8 +1018,8 @@ function TasksContent() {
         )}
       </div>
 
-      {/* Chips rápidos en 1 clic: Tipo + Estados/Alertas en Abiertas */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* Chips rápidos en 1 clic: visibles solo en escritorio (en móvil van en el Bottom Sheet) */}
+      <div className="hidden sm:flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           onClick={() => {
@@ -1306,8 +1444,8 @@ function TasksContent() {
       )}
 
       {/* Barra informativa de orden activo + chips removibles + favoritos */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-navy/5 border border-navy/20 text-navy text-xs font-bold rounded-full">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-navy/5 border border-navy/20 text-navy text-xs font-bold rounded-full">
           <ArrowUpDown size={12} /> Orden: {currentSortLabel}
         </span>
 
@@ -1531,11 +1669,15 @@ function TasksContent() {
           </table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
           {paginatedTasks.map((t) =>
             tab === 'trash' ? (
               <div key={t.id} className="space-y-0">
-                <TaskCard task={t} dateContext="trash" />
+                <TaskCard
+                  task={t}
+                  dateContext="trash"
+                  compactMobile={mobileDensity === 'compact'}
+                />
                 <div className="bg-danger/10 border border-t-0 border-danger/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs rounded-b-md">
                   <div className="min-w-0">
                     <p className="font-bold text-danger">
@@ -1564,6 +1706,7 @@ function TasksContent() {
                 key={t.id}
                 task={t}
                 dateContext={tab}
+                compactMobile={mobileDensity === 'compact'}
                 selectable={canBulkAct}
                 selected={selectedIds.has(t.id)}
                 onToggleSelect={() => toggleSelect(t.id)}
@@ -1584,6 +1727,316 @@ function TasksContent() {
           >
             Cargar más partes ({remainingCount} restante{remainingCount === 1 ? '' : 's'})
           </Button>
+        </div>
+      )}
+
+      {/* Bottom Sheet de filtros en móvil */}
+      {mobileFilterSheetOpen && (
+        <div
+          className="sm:hidden fixed inset-0 z-50 bg-charcoal/70 flex items-end"
+          onClick={() => setMobileFilterSheetOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Filtros de partes"
+        >
+          <div
+            className="w-full bg-white rounded-t-2xl shadow-elevated max-h-[85dvh] flex flex-col"
+            style={{ paddingBottom: 'max(var(--safe-bottom), 16px)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 pt-3 pb-2.5 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Filter size={16} className="text-magenta" />
+                <h2 className="text-sm font-extrabold text-navy uppercase tracking-wide">
+                  Filtrar y ordenar
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileFilterSheetOpen(false)}
+                className="p-1.5 text-mid-grey hover:text-charcoal"
+                aria-label="Cerrar filtros"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-4 text-xs">
+              <div>
+                <p className="text-[11px] font-bold uppercase text-mid-grey mb-1.5">Tipo de parte</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTypeFilter('all');
+                      resetPaginationAndSelection();
+                    }}
+                    className={`px-3 py-1.5 rounded-full font-bold border ${
+                      typeFilter === 'all'
+                        ? 'bg-navy text-white border-navy'
+                        : 'bg-off-white text-dark-grey border-border'
+                    }`}
+                  >
+                    Todos
+                  </button>
+                  {(Object.keys(TASK_TYPE_META) as TaskType[]).map((key) => {
+                    const active = typeFilter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter(active ? 'all' : key);
+                          resetPaginationAndSelection();
+                        }}
+                        className={`px-3 py-1.5 rounded-full font-bold border ${
+                          active
+                            ? 'bg-navy text-white border-navy'
+                            : 'bg-off-white text-dark-grey border-border'
+                        }`}
+                      >
+                        {TASK_TYPE_META[key].shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {tab === 'open' && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase text-mid-grey mb-1.5">Estado rápido</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKpiPreset(null);
+                        setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending');
+                        resetPaginationAndSelection();
+                      }}
+                      className={`px-3 py-1.5 rounded-full font-bold border ${
+                        statusFilter === 'pending'
+                          ? 'bg-charcoal text-white border-charcoal'
+                          : 'bg-off-white text-dark-grey border-border'
+                      }`}
+                    >
+                      Pendiente ({openQuickCounts.pending})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKpiPreset(null);
+                        setStatusFilter(statusFilter === 'in_progress' ? 'all' : 'in_progress');
+                        resetPaginationAndSelection();
+                      }}
+                      className={`px-3 py-1.5 rounded-full font-bold border ${
+                        statusFilter === 'in_progress'
+                          ? 'bg-petrol text-white border-petrol'
+                          : 'bg-off-white text-petrol border-border'
+                      }`}
+                    >
+                      En Proceso ({openQuickCounts.inProgress})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setKpiPreset((prev) => (prev === 'urgent_high' ? null : 'urgent_high'));
+                        resetPaginationAndSelection();
+                      }}
+                      className={`px-3 py-1.5 rounded-full font-bold border ${
+                        kpiPreset === 'urgent_high'
+                          ? 'bg-magenta text-white border-magenta'
+                          : 'bg-off-white text-magenta border-border'
+                      }`}
+                    >
+                      Urgente / Alta ({openQuickCounts.urgentHigh})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                    Prioridad
+                  </label>
+                  <select
+                    value={priorityFilter}
+                    onChange={(e) => {
+                      setPriorityFilter(e.target.value as TaskPriority | 'all');
+                      resetPaginationAndSelection();
+                    }}
+                    className="w-full px-2.5 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  >
+                    <option value="all">Todas</option>
+                    {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {tab === 'open' && (
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                      Estado SLA
+                    </label>
+                    <select
+                      value={slaFilter}
+                      onChange={(e) => {
+                        setSlaFilter(e.target.value as TaskSlaFilter);
+                        resetPaginationAndSelection();
+                      }}
+                      className="w-full px-2.5 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                    >
+                      <option value="all">Todos</option>
+                      <option value="overdue">Vencidos</option>
+                      <option value="due_today">Vencen hoy</option>
+                      <option value="on_track">En plazo</option>
+                      <option value="none">Sin fecha SLA</option>
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                  Cliente
+                </label>
+                <select
+                  value={customerFilter}
+                  onChange={(e) => {
+                    setCustomerFilter(e.target.value);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-2.5 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  <option value="all">Todos ({tabCustomerOptions.length})</option>
+                  {tabCustomerOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {isCoord && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                    Técnico asignado
+                  </label>
+                  <select
+                    value={techFilter}
+                    onChange={(e) => {
+                      setTechFilter(e.target.value);
+                      resetPaginationAndSelection();
+                    }}
+                    className="w-full px-2.5 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  >
+                    <option value="all">Todos los técnicos</option>
+                    {technicians.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                  Ordenación
+                </label>
+                <select
+                  value={sortOption}
+                  onChange={(e) => {
+                    setSortOption(e.target.value as TaskSortOption);
+                    resetPaginationAndSelection();
+                  }}
+                  className="w-full px-2.5 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  <option value="default">
+                    Predeterminado ({DEFAULT_TAB_SORT_LABEL[tab]})
+                  </option>
+                  {tab === 'open' && (
+                    <>
+                      <option value="priority_oldest">Prioridad → Más antigua</option>
+                      <option value="oldest_created">Apertura: más antigua</option>
+                      <option value="newest_created">Apertura: más reciente</option>
+                    </>
+                  )}
+                  {tab === 'closed' && (
+                    <>
+                      <option value="newest_closed">Cierre más reciente</option>
+                      <option value="newest_created">Apertura: más reciente</option>
+                    </>
+                  )}
+                  {tab === 'cancelled' && (
+                    <option value="newest_updated">Cancelación más reciente</option>
+                  )}
+                  {tab === 'trash' && (
+                    <option value="newest_deleted">Eliminación más reciente</option>
+                  )}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                    Desde
+                  </label>
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => {
+                      setDateFrom(e.target.value);
+                      resetPaginationAndSelection();
+                    }}
+                    className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                    Hasta
+                  </label>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => {
+                      setDateTo(e.target.value);
+                      resetPaginationAndSelection();
+                    }}
+                    className="w-full px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-4 pt-3 border-t border-border flex items-center gap-2">
+              {hasActiveFilterCriteria && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    clearFilters();
+                    setMobileFilterSheetOpen(false);
+                  }}
+                >
+                  Limpiar
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                className="flex-1"
+                onClick={() => setMobileFilterSheetOpen(false)}
+              >
+                Ver {filteredTasks.length} resultado{filteredTasks.length === 1 ? '' : 's'}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

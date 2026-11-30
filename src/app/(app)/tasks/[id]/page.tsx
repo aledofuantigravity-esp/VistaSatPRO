@@ -5,7 +5,17 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Camera,
+  CheckCircle2,
+  ClipboardList,
+  FileCheck2,
+  FileDown,
+  FileText,
+  Gauge,
+  MessageSquare,
+  PackagePlus,
   Pencil,
+  PenTool,
   RotateCcw,
   Wrench,
 } from 'lucide-react';
@@ -15,6 +25,7 @@ import {
   isInstallationOrderAttachment,
   isInterestDocumentAttachment,
 } from '@/components/tasks/InstallationWorkflowSection';
+import { MobileCollapsibleSection } from '@/components/tasks/MobileCollapsibleSection';
 import {
   isPhysicalWorkOrderAttachment,
   PhysicalWorkOrderSection,
@@ -83,6 +94,7 @@ import {
 } from '@/lib/task-layout';
 import {
   canEditTaskOperationalSections,
+  extractTechnicalNotes,
   isResolutionRequiredForClosure,
   validateTaskClosureRequirements,
   type TechnicalNoteEntry,
@@ -148,6 +160,9 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingTask, setDeletingTask] = useState(false);
   const [restoringTask, setRestoringTask] = useState(false);
+  const [mobileSectionOverrides, setMobileSectionOverrides] = useState<
+    Partial<Record<TaskDetailSectionKey, boolean>>
+  >({});
   const suppressReloadRef = useRef(false);
 
   const profileId = profile?.id;
@@ -268,14 +283,19 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     const validationMsg = validateTaskClosureRequirements(task, resolutionDraft);
     if (validationMsg) {
       setCloseError(validationMsg);
-      if (
+      if (taskType === 'cxc_incident' && !task.equipment_sn?.trim()) {
+        setMobileSectionOverrides((prev) => ({ ...prev, cxc_meters: true }));
+      } else if (
         isResolutionRequiredForClosure(taskType) &&
         !resolutionDraft.trim() &&
         !task.resolution?.trim()
       ) {
+        setMobileSectionOverrides((prev) => ({ ...prev, resolution: true }));
         setResolutionError(validationMsg);
-        resolutionTextareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        resolutionTextareaRef.current?.focus();
+        setTimeout(() => {
+          resolutionTextareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          resolutionTextareaRef.current?.focus();
+        }, 40);
       }
       showTempMessage(validationMsg);
       return false;
@@ -660,8 +680,40 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     }
   };
 
+  const isSectionOpenOnMobile = (key: TaskDetailSectionKey): boolean => {
+    if (key in mobileSectionOverrides) {
+      return Boolean(mobileSectionOverrides[key]);
+    }
+    if (key === 'description') return true;
+    if (taskType === 'rma_incident' && key === 'gallery') return true;
+    if (taskType === 'cxc_incident' && key === 'cxc_meters') return true;
+    if (taskType === 'installation' && key === 'installation_workflow') return true;
+    if (taskType === 'task' && key === 'technical_notes') return true;
+    return false;
+  };
+
+  const toggleSectionOnMobile = (key: TaskDetailSectionKey) => {
+    const currentlyOpen = isSectionOpenOnMobile(key);
+    setMobileSectionOverrides((prev) => ({ ...prev, [key]: !currentlyOpen }));
+  };
+
+  const jumpToSection = (key: TaskDetailSectionKey, anchorId: string) => {
+    setMobileSectionOverrides((prev) => ({ ...prev, [key]: true }));
+    setTimeout(() => {
+      document
+        .getElementById(anchorId)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
+
+  const technicalNotesCount = extractTechnicalNotes(
+    task,
+    history,
+    pendingOfflineNotes
+  ).length;
+
   return (
-    <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-5">
+    <div className="p-3 sm:p-6 max-w-4xl mx-auto space-y-3 sm:space-y-5">
       {feedbackBanner && (
         <div
           role="status"
@@ -726,21 +778,17 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
       <TaskDatesSummarySection task={task} />
 
-      {/* Índice rápido clicable por tipo de parte */}
+      {/* Índice rápido clicable: 1 fila deslizable en móvil, envolvente en escritorio */}
       <nav
         aria-label="Acceso rápido a secciones del parte"
-        className="flex flex-wrap items-center gap-1.5 px-1"
+        className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar pb-0.5"
       >
         {getTaskQuickNavItems(taskType).map((item) => (
           <button
             key={item.key}
             type="button"
-            onClick={() =>
-              document
-                .getElementById(item.anchorId)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }
-            className="px-2.5 py-1 bg-white hover:bg-navy hover:text-white border border-border rounded-full text-[11px] font-bold text-navy transition-colors"
+            onClick={() => jumpToSection(item.key, item.anchorId)}
+            className="px-3 py-1 bg-white hover:bg-navy hover:text-white border border-border rounded-full text-[11px] font-bold text-navy transition-colors whitespace-nowrap flex-shrink-0"
           >
             {item.label}
           </button>
@@ -754,7 +802,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
           switch (sectionKey) {
             case 'description':
               return (
-                <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
+                <div className="bg-white rounded-xl sm:rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
                       <Wrench size={16} className="text-magenta" />{' '}
@@ -817,97 +865,157 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             case 'cxc_meters':
               if (taskType !== 'cxc_incident') return null;
               return (
-                <CxcMetersSection
-                  task={task}
-                  currentUser={profile}
-                  isDeleted={isDeleted}
-                  onChanged={() => load(true)}
-                  onFeedback={showTempMessage}
-                />
+                <MobileCollapsibleSection
+                  title="Nº de Serie y Copias CXC"
+                  badge={task.equipment_sn ? 'OK' : 'Oblig.'}
+                  icon={<Gauge size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('cxc_meters')}
+                  onToggle={() => toggleSectionOnMobile('cxc_meters')}
+                >
+                  <CxcMetersSection
+                    task={task}
+                    currentUser={profile}
+                    isDeleted={isDeleted}
+                    onChanged={() => load(true)}
+                    onFeedback={showTempMessage}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'gallery':
               return (
-                <TaskGallerySection
-                  taskId={task.id}
+                <MobileCollapsibleSection
                   title={galleryMeta.title}
-                  subtitle={galleryMeta.subtitle}
-                  attachments={photoAttachments}
-                  currentUser={profile}
-                  isDeleted={isDeleted}
-                  onChanged={() => load(true)}
-                  onFeedback={showTempMessage}
-                />
+                  badge={photoAttachments.length}
+                  icon={<Camera size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('gallery')}
+                  onToggle={() => toggleSectionOnMobile('gallery')}
+                >
+                  <TaskGallerySection
+                    taskId={task.id}
+                    title={galleryMeta.title}
+                    subtitle={galleryMeta.subtitle}
+                    attachments={photoAttachments}
+                    currentUser={profile}
+                    isDeleted={isDeleted}
+                    onChanged={() => load(true)}
+                    onFeedback={showTempMessage}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'technical_notes':
               return (
-                <TaskTechnicalNotesSection
-                  task={task}
-                  taskType={taskType}
-                  history={history}
-                  pendingOfflineNotes={pendingOfflineNotes}
-                  isDeleted={isDeleted}
-                  canEdit={canEditOperational}
-                  onAddNote={handleAddTechnicalNote}
-                  onEditNote={handleEditTechnicalNote}
-                  onDeleteNote={handleDeleteTechnicalNote}
-                />
+                <MobileCollapsibleSection
+                  title="Notas Técnicas e Incidencias"
+                  badge={technicalNotesCount}
+                  icon={<ClipboardList size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('technical_notes')}
+                  onToggle={() => toggleSectionOnMobile('technical_notes')}
+                >
+                  <TaskTechnicalNotesSection
+                    task={task}
+                    taskType={taskType}
+                    history={history}
+                    pendingOfflineNotes={pendingOfflineNotes}
+                    isDeleted={isDeleted}
+                    canEdit={canEditOperational}
+                    onAddNote={handleAddTechnicalNote}
+                    onEditNote={handleEditTechnicalNote}
+                    onDeleteNote={handleDeleteTechnicalNote}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'materials':
               if (taskType === 'task' || taskType === 'installation') return null;
               return (
-                <TaskMaterialsSection
-                  task={task}
-                  taskType={taskType}
-                  currentUser={profile}
-                  isDeleted={isDeleted}
-                  canEdit={canEditOperational}
-                  onChanged={() => load(true)}
-                  onFeedback={showTempMessage}
-                />
+                <MobileCollapsibleSection
+                  title={
+                    taskType === 'cxc_incident'
+                      ? 'Repuestos CXC y Albarán'
+                      : 'Materiales / Piezas'
+                  }
+                  badge={(task.materials_used || []).length}
+                  icon={<PackagePlus size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('materials')}
+                  onToggle={() => toggleSectionOnMobile('materials')}
+                >
+                  <TaskMaterialsSection
+                    task={task}
+                    taskType={taskType}
+                    currentUser={profile}
+                    isDeleted={isDeleted}
+                    canEdit={canEditOperational}
+                    onChanged={() => load(true)}
+                    onFeedback={showTempMessage}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'comments':
               return (
-                <TaskCommentsSection
-                  taskId={task.id}
-                  initialComments={comments}
-                  currentUser={profile}
-                  isDeleted={isDeleted}
-                />
+                <MobileCollapsibleSection
+                  title="Chat Interno"
+                  badge={comments.length}
+                  icon={<MessageSquare size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('comments')}
+                  onToggle={() => toggleSectionOnMobile('comments')}
+                >
+                  <TaskCommentsSection
+                    taskId={task.id}
+                    initialComments={comments}
+                    currentUser={profile}
+                    isDeleted={isDeleted}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'physical_work_order':
               if (taskType !== 'installation') return null;
               return (
-                <PhysicalWorkOrderSection
-                  task={task}
-                  attachments={physicalWorkOrderAttachments}
-                  currentUser={profile}
-                  isDeleted={isDeleted}
-                  onChanged={() => load(true)}
-                  onFeedback={showTempMessage}
-                />
+                <MobileCollapsibleSection
+                  title="Parte de Trabajo Físico"
+                  badge={physicalWorkOrderAttachments.length}
+                  icon={<FileText size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('physical_work_order')}
+                  onToggle={() => toggleSectionOnMobile('physical_work_order')}
+                >
+                  <PhysicalWorkOrderSection
+                    task={task}
+                    attachments={physicalWorkOrderAttachments}
+                    currentUser={profile}
+                    isDeleted={isDeleted}
+                    onChanged={() => load(true)}
+                    onFeedback={showTempMessage}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'resolution':
               if (!isResolutionRequiredForClosure(taskType)) return null;
               return (
-                <TaskResolutionSection
-                  task={task}
-                  history={history}
-                  draftValue={resolutionDraft}
-                  saving={savingResolution}
-                  error={resolutionError}
-                  isDeleted={isDeleted}
-                  canEdit={canEditOperational}
-                  isCompleted={normalizeTaskStatus(task.status) === 'completed'}
-                  textareaRef={resolutionTextareaRef}
-                  onChangeDraft={(val) => {
-                    resolutionDirtyRef.current = true;
-                    setResolutionDraft(val);
-                    if (resolutionError && val.trim()) setResolutionError(null);
-                  }}
-                  onSave={handleSaveResolution}
-                  onDiscard={handleDiscardResolution}
-                  onClear={handleClearResolution}
-                />
+                <MobileCollapsibleSection
+                  title="Resolución"
+                  badge={task.resolution?.trim() ? 'Lista' : 'Obligatoria'}
+                  icon={<FileCheck2 size={15} className="text-magenta" />}
+                  isOpen={isSectionOpenOnMobile('resolution')}
+                  onToggle={() => toggleSectionOnMobile('resolution')}
+                >
+                  <TaskResolutionSection
+                    task={task}
+                    history={history}
+                    draftValue={resolutionDraft}
+                    saving={savingResolution}
+                    error={resolutionError}
+                    isDeleted={isDeleted}
+                    canEdit={canEditOperational}
+                    isCompleted={normalizeTaskStatus(task.status) === 'completed'}
+                    textareaRef={resolutionTextareaRef}
+                    onChangeDraft={(val) => {
+                      resolutionDirtyRef.current = true;
+                      setResolutionDraft(val);
+                      if (resolutionError && val.trim()) setResolutionError(null);
+                    }}
+                    onSave={handleSaveResolution}
+                    onDiscard={handleDiscardResolution}
+                    onClear={handleClearResolution}
+                  />
+                </MobileCollapsibleSection>
               );
             case 'closure':
               return (
@@ -941,6 +1049,56 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
           );
         });
       })()}
+
+      {/* Barra inferior contextual fija en móvil (sustituye la tab bar global dentro de la ficha) */}
+      {!isDeleted && (
+        <div
+          className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-border shadow-nav px-3 pt-2.5 flex items-center gap-2"
+          style={{ paddingBottom: 'max(0.625rem, var(--safe-bottom))' }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowSignatureModal(true)}
+            className="px-3 py-2.5 rounded-lg border border-border bg-off-white text-navy text-xs font-bold inline-flex items-center gap-1.5 min-h-[42px]"
+          >
+            <PenTool size={14} />
+            <span>{task.client_signature_url ? 'Firma ✓' : 'Firma'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={Boolean(generatingPdfVariant)}
+            onClick={() => setShowPdfModal(true)}
+            className="px-3 py-2.5 rounded-lg border border-navy text-navy bg-white text-xs font-bold inline-flex items-center gap-1.5 min-h-[42px] disabled:opacity-50"
+          >
+            <FileDown size={14} />
+            <span>PDF</span>
+          </button>
+
+          {task.status !== 'completed' ? (
+            <button
+              type="button"
+              onClick={() => void handleCloseTask()}
+              className="flex-1 py-2.5 px-3 rounded-lg bg-magenta hover:bg-magenta-dark text-white text-xs font-extrabold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 min-h-[42px]"
+            >
+              <CheckCircle2 size={15} />
+              <span className="truncate">
+                {taskType === 'installation'
+                  ? 'Finalizar Inst.'
+                  : taskType === 'cxc_incident'
+                  ? 'Cerrar CXC'
+                  : taskType === 'task'
+                  ? 'Finalizar'
+                  : 'Cerrar Parte'}
+              </span>
+            </button>
+          ) : (
+            <div className="flex-1 py-2.5 px-3 rounded-lg bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-extrabold uppercase tracking-wide inline-flex items-center justify-center gap-1.5 min-h-[42px]">
+              <CheckCircle2 size={15} /> Completada
+            </div>
+          )}
+        </div>
+      )}
 
       {showEditModal && (
         <TaskEditModal

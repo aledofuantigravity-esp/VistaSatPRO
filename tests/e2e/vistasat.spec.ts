@@ -745,12 +745,17 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
       page.getByRole('heading', { name: 'Instalaciones Pendientes de Fecha' })
     ).toBeVisible();
 
-    // Comprobar en smartphone (390x844) cero scroll horizontal en Admin
+    // Comprobar en smartphone (390x844) cero scroll horizontal en Admin y pestañas Operativa / Gráficas
     await page.setViewportSize({ width: 390, height: 844 });
+    const mobileDashTabs = page.getByRole('tablist', { name: /Vista móvil del panel general/i });
+    await expect(mobileDashTabs).toBeVisible();
+    await mobileDashTabs.getByRole('tab', { name: /Gráficas/i }).click();
+    await expect(page.getByText('Tiempo Medio de Cierre por Tipo de Parte')).toBeVisible();
     const adminNoOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
     );
     expect(adminNoOverflow).toBe(true);
+    await mobileDashTabs.getByRole('tab', { name: /Operativa/i }).click();
 
     // 2. Vista Técnico (Javier Ruiz)
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -1000,6 +1005,16 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     expect(cbMob).not.toBeNull();
     expect(prMob).not.toBeNull();
     expect(boxesOverlap(cbMob!, prMob!)).toBe(false);
+    // Comprobar hoja inferior de filtros y menú ⋮ con cambio de densidad en smartphone
+    await page.getByRole('button', { name: /^Filtros/i }).click();
+    const mobileFiltersDialog = page.getByRole('dialog', { name: /Filtros de partes/i });
+    await expect(mobileFiltersDialog).toBeVisible();
+    await mobileFiltersDialog.getByRole('button', { name: /Aplicar|Ver|Cerrar/i }).first().click();
+    await expect(mobileFiltersDialog).toHaveCount(0);
+    const moreTasksBtn = page.getByRole('button', { name: /Más acciones de tareas/i });
+    await moreTasksBtn.click();
+    await expect(page.getByRole('button', { name: /Cambiar a vista detallada/i })).toBeVisible();
+    await moreTasksBtn.click();
     const hasHorizOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth
     );
@@ -1186,6 +1201,18 @@ test.describe('VistaSatPRO — Flujos críticos E2E', () => {
     await expect(historySection).toContainText('Resolución eliminada');
     await expect(historySection).toContainText('Pieza modificada');
     await expect(historySection).toContainText('Laura Navarro');
+
+    // Comprobar vista móvil (390x844) en ficha del parte: barra contextual sin "Más opciones", fechas compactas y acordeón
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('button', { name: /Más opciones/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Ver fechas/i })).toBeVisible();
+    await page.getByRole('button', { name: /Notas Técnicas e Incidencias/i }).click();
+    await expect(page.getByTestId('technical-note-item').getByText('Segunda nota corregida E2E')).toBeVisible();
+    const detailMobileNoOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    );
+    expect(detailMobileNoOverflow).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     // B) Parte de Instalación: admite notas ordenadas pero NO muestra ni exige Resolución
     await page.goto('/tasks/new?type=installation');

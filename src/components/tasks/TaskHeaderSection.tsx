@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
   Clock,
   MapPin,
+  MoreVertical,
   Pencil,
   Phone,
   Trash2,
@@ -52,39 +54,88 @@ export function TaskHeaderSection({
   onChangeAssignee,
   onChangePriority,
 }: TaskHeaderSectionProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   return (
-    <div className="bg-white rounded-md shadow-card p-5 border border-border/60">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-3">
+    <div className="bg-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 border border-border/60">
+      <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3 mb-2.5 sm:mb-3">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <Link
             href="/tasks"
-            className="p-2 bg-off-white border border-border text-navy hover:bg-navy/5"
+            className="p-2 bg-off-white border border-border rounded-lg sm:rounded-none text-navy hover:bg-navy/5 flex-shrink-0"
+            aria-label="Volver a tareas"
           >
             <ArrowLeft size={18} />
           </Link>
-          <div>
-            <span className="text-xs font-extrabold tracking-widest text-navy uppercase">
+          <div className="min-w-0">
+            <span className="text-[11px] sm:text-xs font-extrabold tracking-widest text-navy uppercase block">
               {task.code}
             </span>
-            <h1 className="text-lg sm:text-xl font-bold text-charcoal leading-tight">
+            <h1 className="text-base sm:text-xl font-bold text-charcoal leading-tight truncate">
               {task.customer?.name || 'Cliente'}
             </h1>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Menú compacto Editar / Eliminar en móvil */}
+        {!isDeleted && (
+          <div className="sm:hidden relative flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Acciones del parte"
+              aria-expanded={mobileMenuOpen}
+              className="w-9 h-9 rounded-lg bg-off-white border border-border text-charcoal flex items-center justify-center hover:bg-navy/5"
+            >
+              <MoreVertical size={17} />
+            </button>
+            {mobileMenuOpen && (
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-hidden="true"
+              />
+            )}
+            {mobileMenuOpen && (
+              <div className="absolute right-0 top-10 z-50 w-44 bg-white border border-border rounded-xl shadow-elevated py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenEdit();
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-navy flex items-center gap-2"
+                >
+                  <Pencil size={13} /> Editar datos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenDelete();
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-danger flex items-center gap-2"
+                >
+                  <Trash2 size={13} /> Eliminar parte
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
           <TaskTypeBadge taskType={taskType} />
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
           {sla && (
             <span
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-xs font-bold uppercase tracking-wide ${sla.badgeClass}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-sm text-[11px] sm:text-xs font-bold uppercase tracking-wide ${sla.badgeClass}`}
             >
               <Clock size={12} /> {sla.label}
             </span>
           )}
           {!isDeleted && (
-            <>
+            <div className="hidden sm:flex items-center gap-2">
               <button
                 type="button"
                 onClick={onOpenEdit}
@@ -99,49 +150,57 @@ export function TaskHeaderSection({
               >
                 <Trash2 size={13} /> Eliminar
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>
 
-      {/* Acciones directas de campo */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-border">
-        {mapsUrl && (
+      {/* Acciones directas de campo: en móvil 1 fila compacta de hasta 3 columnas */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 pt-2.5 sm:pt-3 border-t border-border">
+        {mapsUrl ? (
           <a
             href={mapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 py-2.5 px-3 bg-off-white border border-border text-xs font-bold text-navy hover:bg-navy/5 min-h-[44px]"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 bg-off-white border border-border rounded-lg sm:rounded-none text-[11px] sm:text-xs font-bold text-navy hover:bg-navy/5 min-h-[40px] sm:min-h-[44px]"
           >
-            <MapPin size={16} className="text-magenta" />
-            <span className="truncate">{fullAddress}</span>
+            <MapPin size={15} className="text-magenta flex-shrink-0" />
+            <span className="sm:hidden">Maps</span>
+            <span className="hidden sm:inline truncate">{fullAddress}</span>
           </a>
+        ) : (
+          <span className="sm:hidden" />
         )}
-        {phone && (
+        {phone ? (
           <a
             href={`tel:${phone.replace(/\s+/g, '')}`}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 bg-off-white border border-border text-xs font-bold text-navy hover:bg-navy/5 min-h-[44px]"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 bg-off-white border border-border rounded-lg sm:rounded-none text-[11px] sm:text-xs font-bold text-navy hover:bg-navy/5 min-h-[40px] sm:min-h-[44px]"
           >
-            <Phone size={16} className="text-petrol" />
-            <span>{phone}</span>
+            <Phone size={15} className="text-petrol flex-shrink-0" />
+            <span className="sm:hidden">Llamar</span>
+            <span className="hidden sm:inline truncate">{phone}</span>
           </a>
+        ) : (
+          <span className="sm:hidden" />
         )}
         {!isDeleted && (
           <button
             type="button"
             onClick={onOpenStatusSheet}
-            className="flex items-center justify-center gap-2 py-2.5 px-3 bg-navy text-white text-xs font-bold uppercase tracking-wider hover:bg-navy-dark min-h-[44px]"
+            className="flex items-center justify-center gap-1.5 sm:gap-2 py-2 sm:py-2.5 px-2 sm:px-3 bg-navy text-white rounded-lg sm:rounded-none text-[11px] sm:text-xs font-bold uppercase tracking-wider hover:bg-navy-dark min-h-[40px] sm:min-h-[44px]"
           >
-            <Clock size={16} /> Cambiar Estado
+            <Clock size={15} className="flex-shrink-0" />
+            <span className="sm:hidden">Estado</span>
+            <span className="hidden sm:inline">Cambiar Estado</span>
           </button>
         )}
       </div>
 
-      {/* Controles de coordinación (el select de Técnico debe ser el primer <select> del detalle) */}
+      {/* Controles de coordinación (2 columnas incluso en móvil; el select de Técnico debe ser el primer <select> del detalle) */}
       {!isDeleted && isCoord && (
-        <div className="mt-4 pt-3 border-t border-border grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="mt-3 sm:mt-4 pt-2.5 sm:pt-3 border-t border-border grid grid-cols-2 gap-2 sm:gap-3">
           <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+            <label className="block text-[10px] sm:text-[11px] font-bold uppercase text-mid-grey mb-1 truncate">
               Técnico asignado
             </label>
             <select
@@ -149,11 +208,11 @@ export function TaskHeaderSection({
               onChange={(e) => {
                 if (e.target.value) onChangeAssignee(e.target.value);
               }}
-              className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              className="w-full px-2 sm:px-3 py-2 bg-bg-input border border-border rounded-lg sm:rounded-none text-xs sm:text-sm text-charcoal"
             >
               {!task.assigned_to && (
                 <option value="" disabled>
-                  Sin asignar (selecciona técnico...)
+                  Sin asignar...
                 </option>
               )}
               {technicians.map((t) => (
@@ -164,13 +223,13 @@ export function TaskHeaderSection({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+            <label className="block text-[10px] sm:text-[11px] font-bold uppercase text-mid-grey mb-1">
               Prioridad
             </label>
             <select
               value={task.priority}
               onChange={(e) => onChangePriority(e.target.value as TaskPriority)}
-              className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              className="w-full px-2 sm:px-3 py-2 bg-bg-input border border-border rounded-lg sm:rounded-none text-xs sm:text-sm text-charcoal"
             >
               {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
                 <option key={k} value={k}>

@@ -54,6 +54,7 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [loading, setLoading] = useState(!tasksLoadedAt);
   const [activeKpi, setActiveKpi] = useState<DashboardKpiFilter | null>(null);
+  const [mobileDashTab, setMobileDashTab] = useState<'ops' | 'charts'>('ops');
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -158,9 +159,9 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-7xl mx-auto overflow-x-hidden">
+    <div className="p-3 sm:p-6 space-y-3.5 sm:space-y-5 max-w-7xl mx-auto overflow-x-hidden">
       {/* Cabecera Ejecutiva / Operativa */}
-      <div className="bg-gradient-to-r from-navy to-petrol text-white rounded-md shadow-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 min-w-0">
+      <div className="bg-gradient-to-r from-navy to-petrol text-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/80">
             <span className="px-2 py-0.5 bg-magenta text-white rounded-xs">
@@ -168,7 +169,7 @@ export default function DashboardPage() {
             </span>
             <span className="capitalize">{todayFormatted}</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white leading-tight truncate">
+          <h1 className="text-lg sm:text-2xl font-bold text-white leading-tight truncate">
             Hola, {profile.full_name}
           </h1>
           <p className="text-xs text-white/80">
@@ -187,8 +188,8 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           {isCoord ? (
             <>
-              {notificationsHeaderButton}
-              <Link href="/reports">
+              <span className="hidden sm:inline-flex">{notificationsHeaderButton}</span>
+              <Link href="/reports" className="hidden sm:inline-flex">
                 <Button
                   variant="secondary"
                   size="sm"
@@ -224,15 +225,57 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Bloque destacado de Notificaciones para todos los perfiles */}
-      <DashboardNotificationsWidget isCoord={isCoord} />
+      {/* Selector segmentado móvil: Operativa | Gráficas (solo Coordinador/Admin) */}
+      {isCoord && (
+        <div
+          className="sm:hidden grid grid-cols-2 p-1 bg-white rounded-xl border border-border shadow-card text-xs font-bold"
+          role="tablist"
+          aria-label="Vista móvil del panel general"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileDashTab === 'ops'}
+            onClick={() => setMobileDashTab('ops')}
+            className={`py-2 rounded-lg transition-colors ${
+              mobileDashTab === 'ops'
+                ? 'bg-navy text-white'
+                : 'text-mid-grey hover:text-charcoal'
+            }`}
+          >
+            Operativa
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileDashTab === 'charts'}
+            onClick={() => setMobileDashTab('charts')}
+            className={`py-2 rounded-lg transition-colors ${
+              mobileDashTab === 'charts'
+                ? 'bg-navy text-white'
+                : 'text-mid-grey hover:text-charcoal'
+            }`}
+          >
+            Gráficas
+          </button>
+        </div>
+      )}
 
-      {/* Tarjetas KPI interactivas */}
+      {/* Bloque Operativa (Notificaciones + KPIs + Listas prioritarias) */}
       <div
-        className={`grid gap-3 ${
-          isCoord ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'
-        }`}
+        className={`${
+          isCoord && mobileDashTab !== 'ops' ? 'hidden sm:block' : 'block'
+        } space-y-3.5 sm:space-y-5`}
       >
+        {/* Bloque destacado de Notificaciones para todos los perfiles */}
+        <DashboardNotificationsWidget isCoord={isCoord} />
+
+        {/* Tarjetas KPI interactivas */}
+        <div
+          className={`grid gap-2.5 sm:gap-3 ${
+            isCoord ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'
+          }`}
+        >
         <KPICard
           label={isCoord ? 'Pendientes' : 'Mis Pendientes'}
           sublabel="Por iniciar"
@@ -346,10 +389,6 @@ export default function DashboardPage() {
         />
       )}
 
-      {isCoord && !loading && (
-        <DashboardCharts tasks={scopedTasks} />
-      )}
-
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
@@ -363,6 +402,14 @@ export default function DashboardPage() {
           unscheduledInstallations={unscheduledInstallations}
           isCoord={isCoord}
         />
+      )}
+      </div>
+
+      {/* Bloque Gráficas (siempre visible en escritorio, pestaña dedicada en móvil) */}
+      {isCoord && !loading && (
+        <div className={mobileDashTab !== 'charts' ? 'hidden sm:block' : 'block'}>
+          <DashboardCharts tasks={scopedTasks} />
+        </div>
       )}
     </div>
   );
@@ -392,7 +439,7 @@ function KPICard({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`text-left bg-white rounded-md shadow-card p-3.5 sm:p-4 border-2 transition-all cursor-pointer min-w-0 flex flex-col justify-between gap-2 ${
+      className={`text-left bg-white rounded-xl sm:rounded-md shadow-card p-3 sm:p-4 border-2 transition-all cursor-pointer min-w-0 flex flex-col justify-between gap-2 ${
         active
           ? 'border-navy ring-2 ring-navy/20'
           : 'border-border/50 hover:border-navy/40'
@@ -424,7 +471,7 @@ function KPICard({
         <div className="text-xs font-bold text-charcoal mt-1.5 leading-snug truncate">
           {label}
         </div>
-        <div className="text-[11px] text-mid-grey mt-0.5 truncate">{sublabel}</div>
+        <div className="hidden sm:block text-[11px] text-mid-grey mt-0.5 truncate">{sublabel}</div>
       </div>
     </button>
   );

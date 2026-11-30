@@ -48,7 +48,11 @@ export function TaskClosureSection({
   };
 
   return (
-    <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-4">
+    <div
+      className={`${
+        !isDeleted && !signatureUrl && !closeError ? 'hidden sm:block' : ''
+      } bg-white rounded-xl sm:rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-4`}
+    >
       <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
         <PenTool size={16} className="text-magenta" />{' '}
         {taskType === 'installation'
@@ -81,7 +85,7 @@ export function TaskClosureSection({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className={`${!isDeleted ? 'hidden sm:grid' : 'grid'} grid-cols-1 sm:grid-cols-3 gap-3`}>
         {!isDeleted && (
           <Button type="button" variant="secondary" onClick={onOpenSignature}>
             <PenTool size={16} />{' '}
