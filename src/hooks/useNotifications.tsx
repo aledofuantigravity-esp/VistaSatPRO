@@ -43,7 +43,6 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const [isLoading, setIsLoading] = useState(false);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const hasInitializedRef = useRef(false);
-  const revisionRef = useRef<number | null>(null);
   const isRealtimeSubscribedRef = useRef(false);
 
   const load = useCallback(async (silent = false) => {
@@ -116,38 +115,12 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     };
   }, [userId, load]);
 
-  // Suscripción en tiempo real (Supabase Realtime + respaldo ligero o servidor simulado)
+  // Suscripción en tiempo real (Supabase Realtime + respaldo ligero de reconexión)
   useEffect(() => {
     if (!userId) return;
 
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      const handleDemo = () => void load(true);
-      window.addEventListener('vistasat:demo-updated', handleDemo);
-
-      const interval = setInterval(async () => {
-        if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-        try {
-          const res = await fetch('/api/demo?resource=revision', { cache: 'no-store' });
-          const data = (await res.json()) as { revision?: number };
-          if (typeof data.revision === 'number') {
-            if (revisionRef.current !== null && revisionRef.current !== data.revision) {
-              revisionRef.current = data.revision;
-              window.dispatchEvent(new CustomEvent('vistasat:demo-updated'));
-            } else {
-              revisionRef.current = data.revision;
-            }
-          }
-        } catch {
-          // Silencioso si no hay conexión momentánea
-        }
-      }, 4000);
-
-      return () => {
-        clearInterval(interval);
-        window.removeEventListener('vistasat:demo-updated', handleDemo);
-      };
-    }
+    if (!supabase) return;
 
     isRealtimeSubscribedRef.current = false;
     const channelName = `notifications:${userId}:${instanceId}`;

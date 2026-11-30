@@ -33,31 +33,22 @@ export function getPushSupportStatus(): PushSupportStatus {
 }
 
 async function resolveVapidPublicKey(): Promise<string | null> {
-  if (isSupabaseConfigured()) {
-    try {
-      const res = await fetch('/api/push/vapid-key', { cache: 'no-store' });
-      if (res.ok) {
-        const data = (await res.json()) as { publicKey?: string | null };
-        if (data.publicKey && data.publicKey.trim().length > 20) {
-          return data.publicKey.trim();
-        }
-      }
-    } catch {
-      // Fallback a la variable compilada si el endpoint no responde
-    }
-    if (isVapidConfigured() && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()) {
-      return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY.trim();
-    }
-    return null;
-  }
-
+  if (!isSupabaseConfigured()) return null;
   try {
-    const res = await fetch('/api/demo?resource=vapid_public_key', { cache: 'no-store' });
-    const data = (await res.json()) as { publicKey?: string };
-    return data.publicKey || null;
+    const res = await fetch('/api/push/vapid-key', { cache: 'no-store' });
+    if (res.ok) {
+      const data = (await res.json()) as { publicKey?: string | null };
+      if (data.publicKey && data.publicKey.trim().length > 20) {
+        return data.publicKey.trim();
+      }
+    }
   } catch {
-    return null;
+    // Fallback a la variable compilada si el endpoint no responde
   }
+  if (isVapidConfigured() && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()) {
+    return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY.trim();
+  }
+  return null;
 }
 
 export function detectDeviceLabel(): string {
@@ -154,13 +145,6 @@ export async function subscribeToBrowserPush(options?: {
 
   const vapidPublicKey = await resolveVapidPublicKey();
   if (!vapidPublicKey) {
-    if (!isSupabaseConfigured()) {
-      return {
-        endpoint: `local-demo://device/${navigator.userAgent.slice(0, 24)}/${Date.now()}`,
-        p256dh: 'demo-p256dh-key',
-        auth: 'demo-auth-secret',
-      };
-    }
     throw new Error(
       'Falta configurar la clave pública VAPID (NEXT_PUBLIC_VAPID_PUBLIC_KEY) en el servidor para enviar notificaciones Push con la app cerrada.'
     );
@@ -204,13 +188,6 @@ export async function subscribeToBrowserPush(options?: {
       auth: json.keys.auth,
     };
   } catch (err) {
-    if (!isSupabaseConfigured()) {
-      return {
-        endpoint: `local-demo://device/${navigator.userAgent.slice(0, 24)}/${Date.now()}`,
-        p256dh: 'demo-p256dh-key',
-        auth: 'demo-auth-secret',
-      };
-    }
     throw new Error(
       err instanceof Error
         ? err.message

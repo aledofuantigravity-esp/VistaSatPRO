@@ -1,6 +1,5 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { loadDemoState } from '@/lib/demo-store';
 import {
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
@@ -12,7 +11,6 @@ import type {
   PushSubscriptionRecord,
   UserRole,
 } from '@/types/database';
-import { demoGet, demoPost } from './shared';
 
 const PROFILES_CACHE_TTL_MS = 45_000;
 let inFlightProfiles: Promise<Profile[]> | null = null;
@@ -32,17 +30,7 @@ export async function listProfiles(options?: { force?: boolean }): Promise<Profi
 
   const run = (async (): Promise<Profile[]> => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      try {
-        const data = await demoGet<{ profiles: Profile[] }>('resource=profiles');
-        useAppCache.getState().setProfiles(data.profiles);
-        return data.profiles;
-      } catch {
-        const fallback = loadDemoState().profiles;
-        useAppCache.getState().setProfiles(fallback);
-        return fallback;
-      }
-    }
+    if (!supabase) return [];
 
     const { data, error } = await supabase
       .from('profiles')
@@ -76,13 +64,7 @@ export async function updateProfile(
 ): Promise<Profile> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const data = await demoPost<{ profile: Profile }>({
-      action: 'update_profile',
-      profileId,
-      patch,
-    });
-    useAppCache.getState().upsertProfile(data.profile);
-    return data.profile;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   if (patch.role !== undefined || patch.is_active !== undefined) {
@@ -132,13 +114,7 @@ export async function adminUpdateUserProfile(
 ): Promise<Profile> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const data = await demoPost<{ profile: Profile }>({
-      action: 'update_profile',
-      profileId: targetUserId,
-      patch,
-    });
-    useAppCache.getState().upsertProfile(data.profile);
-    return data.profile;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}`, {
@@ -158,12 +134,7 @@ export async function adminListUserPushSubscriptions(
   targetUserId: string
 ): Promise<PushSubscriptionRecord[]> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    const res = await demoGet<{ subscriptions?: PushSubscriptionRecord[] }>(
-      `resource=push_subscriptions&userId=${encodeURIComponent(targetUserId)}`
-    );
-    return res.subscriptions || [];
-  }
+  if (!supabase) return [];
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/push`, {
     cache: 'no-store',
   });
@@ -177,11 +148,7 @@ export async function adminSendTestPushToUser(
 ): Promise<{ sent: number }> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const res = await demoPost<{ sent: number }>({
-      action: 'test_push',
-      userId: targetUserId,
-    });
-    return { sent: res.sent || 0 };
+    throw new Error('Servicio de base de datos no disponible.');
   }
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/push`, {
     method: 'POST',
@@ -199,8 +166,7 @@ export async function adminRevokeUserPushSubscription(
 ): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({ action: 'remove_push_subscription', subId });
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/push`, {
     method: 'DELETE',
@@ -225,13 +191,7 @@ export async function changeOwnPassword(
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({
-      action: 'change_password',
-      userId: profile.id,
-      currentPassword,
-      newPassword,
-    });
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { error: verifyErr } = await supabase.auth.signInWithPassword({
@@ -249,26 +209,14 @@ export async function changeOwnPassword(
 }
 
 export async function sendPresenceHeartbeat(
-  userId: string,
+  _userId: string,
   isOnlineNow: boolean,
   useBeacon = false
 ): Promise<void> {
+  void _userId;
   if (typeof window === 'undefined' || !navigator.onLine) return;
 
-  if (!isSupabaseConfigured()) {
-    const body = JSON.stringify({ action: 'heartbeat', userId, isOnline: isOnlineNow });
-    if (useBeacon && 'sendBeacon' in navigator) {
-      navigator.sendBeacon('/api/demo', new Blob([body], { type: 'application/json' }));
-      return;
-    }
-    await fetch('/api/demo', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
-      keepalive: true,
-    }).catch(() => {});
-    return;
-  }
+  if (!isSupabaseConfigured()) return;
 
   const body = JSON.stringify({ is_online: isOnlineNow });
   if (useBeacon && 'sendBeacon' in navigator) {
@@ -292,8 +240,7 @@ export async function createUserAccount(input: {
 }): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({ action: 'create_user', payload: input });
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const res = await fetch('/api/admin/users', {

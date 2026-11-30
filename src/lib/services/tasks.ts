@@ -1,12 +1,11 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { loadDemoState, saveDemoState } from '@/lib/demo-store';
 import { captureMonitoringError } from '@/lib/monitoring';
 import {
   enqueueOfflineAction,
   loadOfflineSnapshot,
   saveOfflineSnapshot,
 } from '@/lib/offline-queue';
-import { useAppCache, type CachedTaskDetail } from '@/store/app-cache';
+import { useAppCache } from '@/store/app-cache';
 import {
   buildTaskSearchHaystack,
   matchesAllTokens,
@@ -32,7 +31,7 @@ import {
   type TaskStatus,
   type TaskType,
 } from '@/types/database';
-import { demoGet, demoPost, isOnline, triggerPushEndpoint } from './shared';
+import { isOnline, triggerPushEndpoint } from './shared';
 
 const TASKS_CACHE_TTL_MS = 30_000;
 const TASK_DETAIL_TTL_MS = 20_000;
@@ -129,38 +128,7 @@ export async function listTasks(
 
   const run = (async (): Promise<Task[]> => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      try {
-        const data = await demoGet<{ tasks: Task[] }>(
-          `resource=tasks&userId=${encodeURIComponent(viewer.id)}${
-            includeDeleted ? '&includeDeleted=1' : ''
-          }`
-        );
-        if (includeDeleted) {
-          const local = loadDemoState();
-          local.tasks = data.tasks;
-          saveDemoState(local, false);
-        }
-        useAppCache.getState().setTasks(data.tasks, viewerKey, includeDeleted);
-        void saveOfflineSnapshot(snapshotKey, data.tasks);
-        return data.tasks;
-      } catch {
-        const local = loadDemoState();
-        const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
-        const fallback = local.tasks.filter((t) => {
-          if (!includeDeleted && t.deleted_at) return false;
-          if (isCoord) return true;
-          return (
-            t.assigned_to === viewer.id ||
-            t.created_by === viewer.id ||
-            t.deleted_by === viewer.id ||
-            (!t.assigned_to && t.status === 'pending')
-          );
-        });
-        useAppCache.getState().setTasks(fallback, viewerKey, includeDeleted);
-        return fallback;
-      }
-    }
+    if (!supabase) return [];
 
     const mapRows = (
       rows: Array<Task & { attachments?: Array<{ id: string }> }> | null
@@ -283,23 +251,7 @@ export async function getTaskDetail(
   const run = (async (): Promise<TaskDetailResult> => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      const res = await demoGet<{
-        task: Task | null;
-        history: TaskHistoryItem[];
-        attachments: Attachment[];
-        comments?: TaskComment[];
-      }>(`resource=task_detail&taskId=${encodeURIComponent(taskId)}`);
-      const result: TaskDetailResult = {
-        task: res.task ? { ...res.task, status: normalizeTaskStatus(res.task.status) } : null,
-        history: res.history,
-        attachments: res.attachments,
-        comments: res.comments || [],
-      };
-      if (result.task) {
-        useAppCache.getState().setTaskDetail(taskId, result as Omit<CachedTaskDetail, 'loadedAt'>);
-        void saveOfflineSnapshot(detailSnapshotKey, result);
-      }
-      return result;
+      return { task: null, history: [], attachments: [], comments: [] };
     }
 
     const [taskRes, histRes, attRes, commentsRes] = await Promise.all([
@@ -337,15 +289,14 @@ export async function getTaskDetail(
     const signaturePath =
       taskData.client_signature_url &&
       !taskData.client_signature_url.startsWith('data:') &&
-      !taskData.client_signature_url.startsWith('http') &&
-      !taskData.client_signature_url.startsWith('demo/')
+      !taskData.client_signature_url.startsWith('http')
         ? taskData.client_signature_url
         : null;
 
     const rawPaths = [
       ...rawAttachments
         .map((att) => att.storage_path)
-        .filter((p): p is string => Boolean(p && !p.startsWith('demo/'))),
+        .filter((p): p is string => Boolean(p)),
       ...(signaturePath ? [signaturePath] : []),
     ];
     const uniquePaths = Array.from(new Set(rawPaths));
@@ -483,13 +434,7 @@ export async function createTask(
   };
 
   if (!supabase) {
-    const data = await demoPost<{ task: Task }>({
-      action: 'create_task',
-      payload: normalizedInput,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTasks();
-    return data.task;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -560,15 +505,7 @@ export async function updateTaskStatus(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost({
-      action: 'update_task_status',
-      taskId,
-      status: newStatus,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return {};
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const patch: Record<string, unknown> = { status: newStatus };
@@ -617,15 +554,7 @@ export async function addTaskNote(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost({
-      action: 'add_task_note',
-      taskId,
-      note: cleanNote,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return {};
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { error: histError } = await supabase.from('task_history').insert({
@@ -678,16 +607,7 @@ export async function updateTaskNote(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    const res = await demoPost<{ item: TaskHistoryItem }>({
-      action: 'update_task_note',
-      taskId,
-      noteId,
-      note: trimmed,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return res.item;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data: existing, error: fetchError } = await supabase
@@ -766,15 +686,7 @@ export async function deleteTaskNote(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost<{ ok: boolean }>({
-      action: 'delete_task_note',
-      taskId,
-      noteId,
-      actorId,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data: existing } = await supabase
@@ -961,15 +873,7 @@ export async function updateTaskFields(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost({
-      action: 'update_task_fields',
-      taskId,
-      patch: normalizedPatch,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return {};
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -1101,14 +1005,7 @@ export async function bulkUpdateTasks(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    const res = await demoPost<{ updatedCount?: number }>({
-      action: 'bulk_update_tasks',
-      taskIds,
-      patch,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTasks();
-    return res.updatedCount ?? taskIds.length;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const updatePayload: Record<string, unknown> = { ...patch };
@@ -1161,15 +1058,7 @@ export async function softDeleteTask(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost({
-      action: 'soft_delete_task',
-      taskId,
-      reason: cleanReason,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -1205,14 +1094,7 @@ export async function restoreTask(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    await demoPost({
-      action: 'restore_task',
-      taskId,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -1243,12 +1125,7 @@ export async function restoreTask(
 
 export async function listTaskComments(taskId: string): Promise<TaskComment[]> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    const res = await demoGet<{ comments?: TaskComment[] }>(
-      `resource=task_detail&taskId=${encodeURIComponent(taskId)}`
-    );
-    return res.comments || [];
-  }
+  if (!supabase) return [];
 
   const { data, error } = await supabase
     .from('task_comments')
@@ -1288,13 +1165,7 @@ export async function addTaskComment(
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const res = await demoPost<{ comment: TaskComment }>({
-      action: 'add_task_comment',
-      taskId,
-      body: cleanBody,
-      actorId: actor.id,
-    });
-    return res.comment;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -1416,11 +1287,7 @@ export async function globalSearch(
   const includeDeleted = Boolean(options?.includeDeleted);
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    return demoGet<GlobalSearchResults>(
-      `resource=search&userId=${encodeURIComponent(viewer.id)}&q=${encodeURIComponent(
-        clean
-      )}&includeDeleted=${includeDeleted ? '1' : '0'}`
-    );
+    return EMPTY_GLOBAL_SEARCH_RESULTS;
   }
 
   const cleanTokens = tokenizeSearchQuery(clean);

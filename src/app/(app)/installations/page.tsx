@@ -86,12 +86,7 @@ function InstallationsContent() {
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
-    const handler = () => void load(true);
-    window.addEventListener('vistasat:demo-updated', handler);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener('vistasat:demo-updated', handler);
-    };
+    return () => clearTimeout(t);
   }, [load]);
 
   const tasks = useMemo(

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     }
 
     if (!isSupabaseConfigured()) {
-      return NextResponse.json({ ok: true, mode: 'demo' });
+      return NextResponse.json({ error: 'Servicio de base de datos no configurado.' }, { status: 503 });
     }
 
     const supabaseServer = await getSupabaseServerClient();

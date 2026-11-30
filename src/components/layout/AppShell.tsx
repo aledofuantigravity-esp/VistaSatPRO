@@ -70,7 +70,7 @@ function UnreadPulseBadge({
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { profile, isLoading, isDemoMode, signOut } = useAuth();
+  const { profile, isLoading, signOut } = useAuth();
   const { unreadCount, latestToast, dismissToast } = useNotifications();
   const pathname = usePathname();
   const router = useRouter();
@@ -189,13 +189,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Badge Demo si aplica */}
-        {isDemoMode && !sidebarCollapsed && (
-          <div className="mx-3 mt-3 px-3 py-1.5 bg-magenta/20 border border-magenta/40 text-xs font-semibold text-white">
-            Modo Prueba (Servidor)
-          </div>
-        )}
-
         {/* Botón Búsqueda Global (Ctrl+K) */}
         <div className="px-2 pt-3">
           <button
@@ -287,11 +280,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="text-lg font-bold tracking-tight">
               Vista<span className="text-magenta">Sat</span>PRO
             </Link>
-            {isDemoMode && (
-              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-magenta text-white rounded-sm">
-                Prueba
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5">

@@ -9,11 +9,7 @@ import {
 } from 'react';
 import { useRouter } from 'next/navigation';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { isDemoModeAllowed, isSupabaseConfigured } from '@/lib/supabase/config';
-import {
-  getDemoSessionUserId,
-  setDemoSessionUserId,
-} from '@/lib/demo-store';
+import { isSupabaseConfigured } from '@/lib/supabase/config';
 import {
   sendPresenceHeartbeat,
   syncOfflineActions,
@@ -53,10 +49,8 @@ function writeProfileHint(prof: Profile | null) {
 interface AuthContextValue {
   profile: Profile | null;
   isLoading: boolean;
-  isDemoMode: boolean;
   onlineUserIds: string[];
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
-  signInDemoUser: (userId: string) => Promise<void>;
   signOut: () => Promise<void>;
   signOutAllDevices: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -93,53 +87,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   const router = useRouter();
-  const isDemoMode = isDemoModeAllowed();
 
   const loadCurrentUser = useCallback(async () => {
     await Promise.resolve();
     const supabase = getSupabaseBrowserClient();
 
     if (!supabase) {
-      if (!isDemoModeAllowed()) {
-        setProfile(null);
-        setIsLoading(false);
-        return;
-      }
-      const uid = getDemoSessionUserId();
-      if (!uid) {
-        setProfile(null);
-        setIsLoading(false);
-        return;
-      }
-      try {
-        const res = await fetch(
-          `/api/demo?resource=profile&userId=${encodeURIComponent(uid)}`,
-          { cache: 'no-store' }
-        );
-        const data = (await res.json()) as { profile: Profile | null };
-        if (data.profile && !data.profile.is_active) {
-          setDemoSessionUserId(null);
-          setProfile(null);
-          return;
-        }
-        setProfile((prev) => {
-          if (
-            prev &&
-            data.profile &&
-            prev.id === data.profile.id &&
-            prev.updated_at === data.profile.updated_at &&
-            prev.role === data.profile.role &&
-            prev.notification_level === data.profile.notification_level
-          ) {
-            return prev;
-          }
-          return data.profile;
-        });
-      } catch {
-        // Mantener perfil en memoria si falla puntualmente una petición
-      } finally {
-        setIsLoading(false);
-      }
+      writeProfileHint(null);
+      setProfile(null);
+      setIsLoading(false);
       return;
     }
 
@@ -206,11 +162,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      const handleUpdate = () => void loadCurrentUser();
-      window.addEventListener('vistasat:demo-updated', handleUpdate);
       return () => {
         active = false;
-        window.removeEventListener('vistasat:demo-updated', handleUpdate);
       };
     }
 
@@ -314,26 +267,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = async (email: string, password: string) => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      if (!isDemoModeAllowed()) {
-        return { error: 'El modo prueba está deshabilitado en producción.' };
-      }
-      try {
-        const res = await fetch('/api/demo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'login', email, password }),
-        });
-        const data = (await res.json()) as { profile?: Profile; error?: string };
-        if (!res.ok || !data.profile) {
-          return { error: data.error || 'Credenciales incorrectas o cuenta inactiva.' };
-        }
-        setDemoSessionUserId(data.profile.id);
-        setProfile(data.profile);
-        router.push('/dashboard');
-        return {};
-      } catch {
-        return { error: 'No se pudo conectar con el servidor de prueba.' };
-      }
+      return {
+        error:
+          'El servicio de autenticación no está disponible en este momento. Contacta con el administrador.',
+      };
     }
 
     const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -345,19 +282,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return {};
   };
 
-  const signInDemoUser = async (userId: string) => {
-    if (!isDemoModeAllowed()) return;
-    const res = await fetch(
-      `/api/demo?resource=profile&userId=${encodeURIComponent(userId)}`,
-      { cache: 'no-store' }
-    );
-    const data = (await res.json()) as { profile: Profile | null };
-    if (!data.profile) return;
-    setDemoSessionUserId(data.profile.id);
-    setProfile(data.profile);
-    router.push('/dashboard');
-  };
-
   const signOut = async () => {
     if (profile?.id) {
       await sendPresenceHeartbeat(profile.id, false);
@@ -365,13 +289,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await purgeClientSessionData();
 
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setDemoSessionUserId(null);
-      setProfile(null);
-      router.push('/login');
-      return;
+    if (supabase) {
+      await supabase.auth.signOut();
     }
-    await supabase.auth.signOut();
     setProfile(null);
     router.push('/login');
   };
@@ -383,13 +303,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await purgeClientSessionData();
 
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setDemoSessionUserId(null);
-      setProfile(null);
-      router.push('/login');
-      return;
+    if (supabase) {
+      await supabase.auth.signOut({ scope: 'global' });
     }
-    await supabase.auth.signOut({ scope: 'global' });
     setProfile(null);
     router.push('/login');
   };
@@ -399,10 +315,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         profile,
         isLoading,
-        isDemoMode,
         onlineUserIds,
         signIn,
-        signInDemoUser,
         signOut,
         signOutAllDevices,
         refreshProfile: loadCurrentUser,

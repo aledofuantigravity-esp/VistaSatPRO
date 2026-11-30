@@ -131,11 +131,8 @@ function UsersContent() {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      const handleDemo = () => void load(true);
-      window.addEventListener('vistasat:demo-updated', handleDemo);
       return () => {
         clearInterval(interval);
-        window.removeEventListener('vistasat:demo-updated', handleDemo);
       };
     }
 

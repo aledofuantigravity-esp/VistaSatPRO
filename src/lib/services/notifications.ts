@@ -1,16 +1,10 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import type { AppNotification, PushSubscriptionRecord } from '@/types/database';
-import { demoGet, demoPost } from './shared';
 
 export async function listNotifications(userId: string): Promise<AppNotification[]> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    const data = await demoGet<{ notifications: AppNotification[] }>(
-      `resource=notifications&userId=${encodeURIComponent(userId)}`
-    );
-    return data.notifications;
-  }
+  if (!supabase) return [];
 
   const { data, error } = await supabase
     .from('notifications')
@@ -24,10 +18,7 @@ export async function listNotifications(userId: string): Promise<AppNotification
 
 export async function markNotificationRead(id: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    await demoPost({ action: 'mark_notification_read', id });
-    return;
-  }
+  if (!supabase) return;
   await supabase
     .from('notifications')
     .update({ is_read: true, read_at: new Date().toISOString() })
@@ -36,10 +27,7 @@ export async function markNotificationRead(id: string): Promise<void> {
 
 export async function markAllNotificationsRead(userId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    await demoPost({ action: 'mark_all_notifications_read', userId });
-    return;
-  }
+  if (!supabase) return;
   await supabase
     .from('notifications')
     .update({ is_read: true, read_at: new Date().toISOString() })
@@ -50,8 +38,7 @@ export async function markAllNotificationsRead(userId: string): Promise<void> {
 export async function deleteNotification(id: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({ action: 'delete_notification', id });
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
   const { data, error } = await supabase
     .from('notifications')
@@ -69,12 +56,7 @@ export async function deleteNotification(id: string): Promise<void> {
 
 export async function listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]> {
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    const data = await demoGet<{ subscriptions: PushSubscriptionRecord[] }>(
-      `resource=push_subscriptions&userId=${encodeURIComponent(userId)}`
-    );
-    return data.subscriptions;
-  }
+  if (!supabase) return [];
   const { data } = await supabase
     .from('push_subscriptions')
     .select('*')
@@ -91,14 +73,7 @@ export async function savePushSubscription(
   const supabase = getSupabaseBrowserClient();
   const nowIso = new Date().toISOString();
   if (!supabase) {
-    const data = await demoPost<{ subscription: PushSubscriptionRecord }>({
-      action: 'save_push_subscription',
-      userId,
-      sub,
-      deviceLabel,
-      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
-    });
-    return data.subscription;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -125,19 +100,15 @@ export async function savePushSubscription(
 export async function removePushSubscription(subId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({ action: 'remove_push_subscription', subId });
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
   await supabase.from('push_subscriptions').delete().eq('id', subId);
 }
 
-export async function sendServerTestPush(userId: string): Promise<number> {
+export async function sendServerTestPush(_userId?: string): Promise<number> {
+  void _userId;
   if (!isSupabaseConfigured()) {
-    const data = await demoPost<{ sent: number }>({
-      action: 'test_push',
-      userId,
-    });
-    return data.sent || 0;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const res = await fetch('/api/push/send', {
@@ -147,9 +118,4 @@ export async function sendServerTestPush(userId: string): Promise<number> {
   });
   const json = (await res.json()) as { pushCount?: number };
   return json.pushCount || 0;
-}
-
-export async function resetServerDemoData(): Promise<void> {
-  if (isSupabaseConfigured()) return;
-  await demoPost({ action: 'reset_demo' });
 }

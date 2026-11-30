@@ -1,7 +1,6 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useAppCache } from '@/store/app-cache';
 import type { PartCatalogItem } from '@/types/database';
-import { demoGet, demoPost } from './shared';
 
 const PARTS_CACHE_TTL_MS = 60_000;
 let inFlightParts: Promise<{ parts: PartCatalogItem[]; migrationPending?: boolean }> | null = null;
@@ -26,11 +25,7 @@ export async function listPartsCatalog(options?: {
 
   const run = (async (): Promise<{ parts: PartCatalogItem[]; migrationPending?: boolean }> => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      const res = await demoGet<{ parts: PartCatalogItem[] }>('resource=parts_catalog');
-      useAppCache.getState().setPartsCatalog(res.parts);
-      return { parts: res.parts };
-    }
+    if (!supabase) return { parts: [] };
 
     const { data, error } = await supabase
       .from('parts_catalog')
@@ -65,15 +60,7 @@ export async function createPartCatalogItem(input: {
 }): Promise<PartCatalogItem> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const res = await demoPost<{ part: PartCatalogItem }>({
-      action: 'create_part_catalog',
-      payload: input,
-    });
-    const current = useAppCache.getState().partsCatalog;
-    useAppCache.getState().setPartsCatalog(
-      [...current, res.part].sort((a, b) => a.name.localeCompare(b.name))
-    );
-    return res.part;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -114,16 +101,7 @@ export async function updatePartCatalogItem(
 ): Promise<PartCatalogItem> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const res = await demoPost<{ part: PartCatalogItem }>({
-      action: 'update_part_catalog',
-      partId,
-      patch,
-    });
-    const current = useAppCache.getState().partsCatalog;
-    useAppCache.getState().setPartsCatalog(
-      current.map((p) => (p.id === partId ? res.part : p))
-    );
-    return res.part;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -145,10 +123,7 @@ export async function updatePartCatalogItem(
 export async function deletePartCatalogItem(partId: string): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({ action: 'delete_part_catalog', partId });
-    const current = useAppCache.getState().partsCatalog;
-    useAppCache.getState().setPartsCatalog(current.filter((p) => p.id !== partId));
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { error } = await supabase.from('parts_catalog').delete().eq('id', partId);

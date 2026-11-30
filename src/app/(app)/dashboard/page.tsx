@@ -79,12 +79,10 @@ export default function DashboardPage() {
   useEffect(() => {
     const t = setTimeout(() => void loadData(), 0);
     const handler = () => void loadData(true);
-    window.addEventListener('vistasat:demo-updated', handler);
     window.addEventListener('vistasat:notification-received', handler);
     window.addEventListener('vistasat:offline-synced', handler);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('vistasat:demo-updated', handler);
       window.removeEventListener('vistasat:notification-received', handler);
       window.removeEventListener('vistasat:offline-synced', handler);
     };

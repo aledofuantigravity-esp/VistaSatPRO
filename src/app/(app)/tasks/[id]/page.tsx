@@ -201,9 +201,6 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   useEffect(() => {
     resolutionDirtyRef.current = false;
     const t = setTimeout(() => void load(), 0);
-    const handler = () => {
-      if (!suppressReloadRef.current) void load(true);
-    };
     const offlineSyncedHandler = () => {
       setPendingOfflineNotes([]);
       if (!suppressReloadRef.current) void load(true);
@@ -215,12 +212,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         void load(true);
       }
     };
-    window.addEventListener('vistasat:demo-updated', handler);
     window.addEventListener('vistasat:notification-received', notifHandler);
     window.addEventListener('vistasat:offline-synced', offlineSyncedHandler);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('vistasat:demo-updated', handler);
       window.removeEventListener('vistasat:notification-received', notifHandler);
       window.removeEventListener('vistasat:offline-synced', offlineSyncedHandler);
     };

@@ -26,13 +26,5 @@ export default defineConfig({
     url: `${BASE_URL}/api/health`,
     reuseExistingServer: false,
     timeout: 120_000,
-    // Forzar modo demo determinista aunque exista .env.local en el equipo
-    env: {
-      NEXT_PUBLIC_SUPABASE_URL: '',
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: '',
-      SUPABASE_SERVICE_ROLE_KEY: '',
-      NEXT_PUBLIC_SENTRY_DSN: '',
-      SENTRY_DSN: '',
-    },
   },
 });

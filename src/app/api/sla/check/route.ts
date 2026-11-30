@@ -37,7 +37,7 @@ async function runSlaCheck(request: Request) {
 
     const supabaseAdmin = getSupabaseAdminClient();
     if (!supabaseAdmin) {
-      return NextResponse.json({ ok: true, mode: 'demo', notified: 0 });
+      return NextResponse.json({ error: 'Servicio de base de datos no configurado.' }, { status: 503 });
     }
 
     const now = new Date();

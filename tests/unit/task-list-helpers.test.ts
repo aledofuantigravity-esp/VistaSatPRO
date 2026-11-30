@@ -44,7 +44,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     deletion_reason: overrides.deletion_reason ?? null,
     customer: {
       id: overrides.customer_id || 'cust-1',
-      name: overrides.customer?.name || 'Cliente Demo',
+      name: overrides.customer?.name || 'Cliente Test',
       tax_id: null,
       address: null,
       city: 'Madrid',

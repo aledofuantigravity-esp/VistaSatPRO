@@ -1,8 +1,6 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { loadDemoState } from '@/lib/demo-store';
 import { useAppCache } from '@/store/app-cache';
 import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
-import { demoGet, demoPost } from './shared';
 
 const CUSTOMERS_CACHE_TTL_MS = 45_000;
 let inFlightCustomers: Promise<Customer[]> | null = null;
@@ -23,17 +21,7 @@ export async function listCustomers(options?: { force?: boolean }): Promise<Cust
 
   const run = (async (): Promise<Customer[]> => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      try {
-        const data = await demoGet<{ customers: Customer[] }>('resource=customers');
-        useAppCache.getState().setCustomers(data.customers);
-        return data.customers;
-      } catch {
-        const fallback = loadDemoState().customers.sort((a, b) => a.name.localeCompare(b.name));
-        useAppCache.getState().setCustomers(fallback);
-        return fallback;
-      }
-    }
+    if (!supabase) return [];
 
     const { data, error } = await supabase
       .from('customers')
@@ -72,27 +60,7 @@ export async function listCustomerTaskCounts(options?: {
 
   const run = (async (): Promise<Record<string, { total: number; active: number }>> => {
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      try {
-        const data = await demoGet<{
-          counts: Record<string, { total: number; active: number }>;
-        }>('resource=customer_task_counts');
-        useAppCache.getState().setCustomerCounts(data.counts);
-        return data.counts;
-      } catch {
-        const fallback: Record<string, { total: number; active: number }> = {};
-        for (const t of loadDemoState().tasks) {
-          if (t.deleted_at) continue;
-          const entry = fallback[t.customer_id] || { total: 0, active: 0 };
-          entry.total += 1;
-          const st = normalizeTaskStatus(t.status);
-          if (st !== 'completed' && st !== 'cancelled') entry.active += 1;
-          fallback[t.customer_id] = entry;
-        }
-        useAppCache.getState().setCustomerCounts(fallback);
-        return fallback;
-      }
-    }
+    if (!supabase) return {};
 
     const { data, error } = await supabase
       .from('tasks')
@@ -127,17 +95,11 @@ export async function listCustomerTaskCounts(options?: {
  */
 export async function listTasksByCustomer(
   customerId: string,
-  viewer: Profile
+  _viewer?: Profile
 ): Promise<Task[]> {
+  void _viewer;
   const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    const res = await demoGet<{ tasks: Task[] }>(
-      `resource=tasks&userId=${encodeURIComponent(viewer.id)}`
-    );
-    return res.tasks
-      .filter((t) => t.customer_id === customerId && !t.deleted_at)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  }
+  if (!supabase) return [];
 
   const { data, error } = await supabase
     .from('tasks')
@@ -162,15 +124,7 @@ export async function createCustomer(
 ): Promise<Customer> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const data = await demoPost<{ customer: Customer }>({
-      action: 'create_customer',
-      payload: input,
-    });
-    const current = useAppCache.getState().customers;
-    useAppCache.getState().setCustomers(
-      [...current, data.customer].sort((a, b) => a.name.localeCompare(b.name))
-    );
-    return data.customer;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase
@@ -193,16 +147,7 @@ export async function updateCustomer(
 ): Promise<Customer> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    const data = await demoPost<{ customer: Customer }>({
-      action: 'update_customer',
-      customerId,
-      patch,
-    });
-    const current = useAppCache.getState().customers;
-    useAppCache.getState().setCustomers(
-      current.map((c) => (c.id === customerId ? data.customer : c))
-    );
-    return data.customer;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const { data, error } = await supabase

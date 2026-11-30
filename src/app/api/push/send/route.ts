@@ -48,8 +48,8 @@ export async function POST(request: Request) {
 
     if (!supabaseAdmin || !supabaseServer) {
       return NextResponse.json(
-        { ok: true, mode: 'demo', message: 'Supabase no configurado; notificaciones manejadas en modo prueba.' },
-        { status: 200 }
+        { error: 'Servicio de base de datos no configurado.' },
+        { status: 503 }
       );
     }
 

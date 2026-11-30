@@ -9,16 +9,7 @@ import { captureMonitoringError } from '@/lib/monitoring';
 import { enqueueOfflineAction } from '@/lib/offline-queue';
 import { useAppCache } from '@/store/app-cache';
 import type { Attachment, AttachmentKind, Profile, Task } from '@/types/database';
-import { demoPost, isOnline, triggerPushEndpoint } from './shared';
-
-async function fileToDataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
+import { isOnline, triggerPushEndpoint } from './shared';
 
 const MAX_RAW_IMAGE_INPUT_BYTES = 25 * 1024 * 1024; // 25 MB previos antes de comprimir
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB imágenes comprimidas
@@ -41,7 +32,7 @@ export function extractTaskAttachmentPath(pathOrUrl: string | null | undefined):
   if (!pathOrUrl) return null;
   if (pathOrUrl.startsWith('data:') || pathOrUrl.startsWith('blob:')) return null;
   if (!pathOrUrl.startsWith('http')) {
-    return pathOrUrl.startsWith('demo/') ? null : pathOrUrl;
+    return pathOrUrl;
   }
   const marker = '/storage/v1/object/sign/task-attachments/';
   const idx = pathOrUrl.indexOf(marker);
@@ -155,15 +146,7 @@ export async function saveTaskSignature(
 
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({
-      action: 'update_task_fields',
-      taskId,
-      patch: { client_signature_url: dataUrl, signer_name: cleanSigner },
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return {};
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const path = `${taskId}/signature-${Date.now()}.png`;
@@ -286,21 +269,7 @@ export async function uploadTaskAttachment(
   const supabase = getSupabaseBrowserClient();
 
   if (!supabase) {
-    const dataUrl = await fileToDataUrl(processedFile);
-    const data = await demoPost<{ attachment: Attachment }>({
-      action: 'upload_attachment',
-      taskId,
-      fileName: processedFile.name,
-      fileSize: processedFile.size,
-      mimeType: effectiveMime,
-      publicUrl: dataUrl,
-      caption,
-      kind,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return data.attachment;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   const ext =
@@ -429,15 +398,7 @@ export async function deleteTaskAttachment(
 ): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
-    await demoPost({
-      action: 'delete_attachment',
-      taskId,
-      attachmentId: attachment.id,
-      actorId: actor.id,
-    });
-    useAppCache.getState().invalidateTaskDetail(taskId);
-    useAppCache.getState().invalidateTasks();
-    return;
+    throw new Error('Servicio de base de datos no disponible.');
   }
 
   // Verificar primero borrado del registro en BD para respetar RLS antes de borrar el objeto
@@ -451,7 +412,7 @@ export async function deleteTaskAttachment(
     throw new Error(dbError.message);
   }
 
-  if (attachment.storage_path && !attachment.storage_path.startsWith('demo/')) {
+  if (attachment.storage_path) {
     const { error: storageError } = await supabase.storage
       .from('task-attachments')
       .remove([attachment.storage_path]);

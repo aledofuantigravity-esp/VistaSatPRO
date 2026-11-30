@@ -228,11 +228,9 @@ function TasksContent() {
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
     const handler = () => void load(true);
-    window.addEventListener('vistasat:demo-updated', handler);
     window.addEventListener('vistasat:offline-synced', handler);
     return () => {
       clearTimeout(t);
-      window.removeEventListener('vistasat:demo-updated', handler);
       window.removeEventListener('vistasat:offline-synced', handler);
     };
   }, [load]);

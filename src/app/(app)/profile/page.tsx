@@ -5,11 +5,12 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Bell,
   BellRing,
+  BookOpen,
   Check,
   Download,
+  ExternalLink,
   KeyRound,
   LogOut,
-  RotateCcw,
   Send,
   Shield,
   Smartphone,
@@ -24,7 +25,6 @@ import {
   changeOwnPassword,
   listPushSubscriptions,
   removePushSubscription,
-  resetServerDemoData,
   savePushSubscription,
   sendServerTestPush,
   updateProfile,
@@ -34,7 +34,6 @@ import {
   detectDeviceLabel,
   getCurrentDevicePushEndpoint,
   getPushSupportStatus,
-  showLocalBrowserNotification,
   subscribeToBrowserPush,
 } from '@/lib/push-client';
 import { validatePasswordStrength } from '@/lib/security';
@@ -49,13 +48,12 @@ export default function ProfilePage() {
 }
 
 function ProfileContent() {
-  const { profile, isDemoMode, signOut, signOutAllDevices, refreshProfile } = useAuth();
+  const { profile, signOut, signOutAllDevices, refreshProfile } = useAuth();
   if (!profile) return null;
   return (
     <ProfileContentInner
       key={`${profile.id}-${profile.updated_at}`}
       profile={profile}
-      isDemoMode={isDemoMode}
       signOut={signOut}
       signOutAllDevices={signOutAllDevices}
       refreshProfile={refreshProfile}
@@ -65,13 +63,11 @@ function ProfileContent() {
 
 function ProfileContentInner({
   profile,
-  isDemoMode,
   signOut,
   signOutAllDevices,
   refreshProfile,
 }: {
   profile: NonNullable<ReturnType<typeof useAuth>['profile']>;
-  isDemoMode: boolean;
   signOut: () => Promise<void>;
   signOutAllDevices: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -120,7 +116,6 @@ function ProfileContentInner({
     return () => clearTimeout(t);
   }, [loadSubs]);
 
-  const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
   const isAdmin = profile.role === 'admin';
   const isCurrentDeviceLinked = Boolean(
     currentEndpoint && subs.some((s) => s.endpoint === currentEndpoint)
@@ -161,15 +156,6 @@ function ProfileContentInner({
         setPushFeedback({
           type: 'ok',
           text: `Notificación Push real enviada a ${count} dispositivo(s) vinculados.`,
-        });
-      } else if (isDemoMode) {
-        await showLocalBrowserNotification(
-          'VistaSatPRO — Prueba Local',
-          'Notificación verificada en modo prueba.'
-        );
-        setPushFeedback({
-          type: 'ok',
-          text: 'Prueba local mostrada (entorno demo).',
         });
       } else {
         await loadSubs();
@@ -219,12 +205,6 @@ function ProfileContentInner({
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleResetDemo = async () => {
-    await resetServerDemoData();
-    await refreshProfile();
-    setSavedMsg('Datos de prueba restablecidos en el servidor.');
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -551,6 +531,36 @@ function ProfileContentInner({
         )}
       </div>
 
+      {/* Manual de Usuario oficial (PDF) */}
+      <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
+        <div className="flex items-center gap-2 border-b border-border pb-3">
+          <BookOpen size={18} className="text-navy" />
+          <div>
+            <h2 className="text-base font-bold text-charcoal">Manual de Usuario (PDF)</h2>
+            <p className="text-xs text-mid-grey">
+              Guía completa con todos los apartados, campos, roles, flujos y modo offline.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/docs/Manual_Usuario_VistaSatPRO.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold bg-navy text-white hover:bg-navy-dark rounded-sm min-h-[38px] transition-colors"
+          >
+            <ExternalLink size={14} /> Abrir Manual (PDF)
+          </a>
+          <a
+            href="/docs/Manual_Usuario_VistaSatPRO.pdf"
+            download="Manual_Usuario_VistaSatPRO.pdf"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold border-2 border-navy text-navy hover:bg-navy hover:text-white rounded-sm min-h-[38px] transition-colors"
+          >
+            <Download size={14} /> Descargar PDF
+          </a>
+        </div>
+      </div>
+
       {/* Estado PWA */}
       <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
         <div className="flex items-center justify-between">
@@ -571,24 +581,6 @@ function ProfileContentInner({
           )}
         </div>
       </div>
-
-      {/* Controles del Entorno de Prueba Simulado */}
-      {isDemoMode && isCoord && (
-        <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-magenta/30">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-navy">Entorno de Prueba Simulado</h2>
-              <p className="text-xs text-mid-grey mt-0.5">
-                Los cambios están compartidos en el servidor. Puedes restaurar los datos
-                iniciales en cualquier momento.
-              </p>
-            </div>
-            <Button size="sm" variant="secondary" onClick={handleResetDemo}>
-              <RotateCcw size={15} /> Restablecer datos
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* Cerrar sesión */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

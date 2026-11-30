@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Lock, ShieldCheck, UserCheck, Wrench } from 'lucide-react';
+import { Eye, EyeOff, Lock } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { InstallBanner } from '@/components/pwa/InstallBanner';
@@ -10,7 +10,7 @@ import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
 import { Button } from '@/components/ui/Button';
 
 export default function LoginPage() {
-  const { profile, isLoading: authLoading, isDemoMode, signIn, signInDemoUser } = useAuth();
+  const { profile, isLoading: authLoading, signIn } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -143,82 +143,16 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            {/* Aviso cuando el entorno productivo no tiene backend configurado */}
-            {!isSupabaseConfigured() && !isDemoMode && (
+            {/* Aviso cuando el backend no tiene credenciales configuradas */}
+            {!isSupabaseConfigured() && (
               <div className="mt-6 p-4 bg-warning/10 border-l-4 border-warning text-xs text-charcoal space-y-1">
                 <p className="font-bold text-navy flex items-center gap-1.5">
-                  <Lock size={14} /> Entorno privado en mantenimiento
+                  <Lock size={14} /> Servicio en mantenimiento
                 </p>
                 <p className="text-mid-grey leading-relaxed">
-                  El acceso rápido de pruebas está deshabilitado en producción por seguridad.
-                  Contacta con el administrador si necesitas activar las credenciales de servicio.
+                  No hay conexión configurada con el servidor de autenticación en este momento.
+                  Contacta con el administrador del sistema para habilitar el acceso.
                 </p>
-              </div>
-            )}
-
-            {/* Acceso rápido Demo cuando no hay credenciales Supabase configuradas */}
-            {isDemoMode && (
-              <div className="mt-7 p-4 bg-white border border-border rounded-md shadow-card">
-                <div className="flex items-center gap-2 mb-2">
-                  <Wrench size={15} className="text-magenta" />
-                  <span className="text-xs font-extrabold text-navy uppercase tracking-wider">
-                    Acceso rápido — Entorno de Prueba en Servidor
-                  </span>
-                </div>
-                <p className="text-xs text-mid-grey mb-3 leading-relaxed">
-                  Sin base de datos externa: todos los cambios y avisos se comparten en el
-                  servidor entre dispositivos (clave manual: <code>demo1234</code>):
-                </p>
-
-                <div className="grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={() => signInDemoUser('user-tech-1')}
-                    className="flex items-center justify-between px-3 py-2.5 bg-off-white hover:bg-navy/5 border border-border text-left transition-colors min-h-[46px] disabled:opacity-60"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Wrench size={16} className="text-petrol" />
-                      <div>
-                        <p className="text-xs font-bold text-charcoal">Javier Ruiz (Técnico)</p>
-                        <p className="text-[11px] text-mid-grey">tecnico@vistalegre.com</p>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-navy">Entrar →</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={() => signInDemoUser('user-coord-1')}
-                    className="flex items-center justify-between px-3 py-2.5 bg-off-white hover:bg-navy/5 border border-border text-left transition-colors min-h-[46px] disabled:opacity-60"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <UserCheck size={16} className="text-magenta" />
-                      <div>
-                        <p className="text-xs font-bold text-charcoal">Laura Navarro (Coordinadora)</p>
-                        <p className="text-[11px] text-mid-grey">coordinador@vistalegre.com</p>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-navy">Entrar →</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={authLoading}
-                    onClick={() => signInDemoUser('user-admin-1')}
-                    className="flex items-center justify-between px-3 py-2.5 bg-off-white hover:bg-navy/5 border border-border text-left transition-colors min-h-[46px] disabled:opacity-60"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <ShieldCheck size={16} className="text-navy" />
-                      <div>
-                        <p className="text-xs font-bold text-charcoal">Carlos Mendoza (Admin)</p>
-                        <p className="text-[11px] text-mid-grey">admin@vistalegre.com</p>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-navy">Entrar →</span>
-                  </button>
-                </div>
               </div>
             )}
 
