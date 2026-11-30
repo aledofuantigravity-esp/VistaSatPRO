@@ -230,7 +230,7 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
               Tiempo Medio de Cierre por Tipo de Parte
             </h2>
             <p className="text-xs text-mid-grey mt-0.5">
-              Promedio real desde la apertura hasta el cierre en partes completados
+              Promedio real desde la apertura hasta el cierre en partes completados (sin fines de semana)
             </p>
           </div>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-off-white border border-border rounded-sm self-start sm:self-auto">

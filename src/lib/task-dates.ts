@@ -72,21 +72,136 @@ export function getEffectiveClosedAt(
   return null;
 }
 
+const MADRID_WEEKDAY_PARTS_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Madrid',
+  weekday: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+interface MadridLocalParts {
+  weekday: string;
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+function getMadridLocalParts(utcMs: number): MadridLocalParts {
+  const parts = MADRID_WEEKDAY_PARTS_FORMATTER.formatToParts(new Date(utcMs));
+  let weekday = '';
+  let year = 1970;
+  let month = 1;
+  let day = 1;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+
+  for (const part of parts) {
+    if (part.type === 'weekday') weekday = part.value;
+    else if (part.type === 'year') year = Number(part.value);
+    else if (part.type === 'month') month = Number(part.value);
+    else if (part.type === 'day') day = Number(part.value);
+    else if (part.type === 'hour') hour = Number(part.value);
+    else if (part.type === 'minute') minute = Number(part.value);
+    else if (part.type === 'second') second = Number(part.value);
+  }
+
+  return { weekday, year, month, day, hour, minute, second };
+}
+
+function getMadridMidnightUtcMs(year: number, month: number, day: number): number {
+  const targetUtc = Date.UTC(year, month - 1, day, 0, 0, 0);
+  let candidate = targetUtc;
+  // Dos pasadas ajustan con exactitud cambios CET/CEST incluso en días de transición DST
+  for (let i = 0; i < 2; i++) {
+    const p = getMadridLocalParts(candidate);
+    const localAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    candidate += targetUtc - localAsUtc;
+  }
+  return candidate;
+}
+
 /**
- * Calcula los días y horas transcurridos entre apertura y cierre (o momento actual).
+ * Calcula los milisegundos transcurridos entre apertura y cierre (o momento actual)
+ * excluyendo sábados y domingos completos en zona horaria Europe/Madrid.
+ */
+export function calculateBusinessDurationMs(
+  startIso: string,
+  endIso?: string | null,
+  nowMs?: number
+): number {
+  const startMs = Date.parse(startIso);
+  const resolvedEndMs = endIso ? Date.parse(endIso) : nowMs ?? Date.now();
+  if (!Number.isFinite(startMs) || !Number.isFinite(resolvedEndMs) || resolvedEndMs <= startMs) {
+    return 0;
+  }
+
+  let businessMs = 0;
+  let cursor = startMs;
+
+  while (cursor < resolvedEndMs) {
+    const p = getMadridLocalParts(cursor);
+    const nextCal = new Date(Date.UTC(p.year, p.month - 1, p.day + 1));
+    let nextMidnight = getMadridMidnightUtcMs(
+      nextCal.getUTCFullYear(),
+      nextCal.getUTCMonth() + 1,
+      nextCal.getUTCDate()
+    );
+    if (nextMidnight <= cursor) {
+      nextMidnight = cursor + 24 * 3_600_000;
+    }
+
+    const segmentEnd = Math.min(resolvedEndMs, nextMidnight);
+    const isWeekend = p.weekday === 'Sat' || p.weekday === 'Sun';
+    if (!isWeekend) {
+      businessMs += segmentEnd - cursor;
+    }
+    cursor = segmentEnd;
+  }
+
+  return businessMs;
+}
+
+/**
+ * Devuelve las horas transcurridas excluyendo fines de semana.
+ * Si el intervalo cae íntegramente en fin de semana o no es positivo, devuelve 0.
+ */
+export function calculateBusinessHours(
+  startIso: string,
+  endIso?: string | null,
+  minHours = 0,
+  nowMs?: number
+): number {
+  const businessMs = calculateBusinessDurationMs(startIso, endIso, nowMs);
+  if (businessMs <= 0) {
+    return 0;
+  }
+  return Math.max(minHours, businessMs / 3_600_000);
+}
+
+/**
+ * Calcula los días y horas transcurridos entre apertura y cierre (o momento actual),
+ * excluyendo los fines de semana (sábados y domingos en Europe/Madrid).
  */
 export function calculateElapsedDaysAndHours(
   startIso: string,
   endIso?: string | null,
   nowMs?: number
 ): { days: number; hours: number; minutes: number; formatted: string } {
-  const startMs = Date.parse(startIso);
-  const resolvedEndMs = endIso ? Date.parse(endIso) : nowMs ?? Date.now();
-  if (!Number.isFinite(startMs) || !Number.isFinite(resolvedEndMs) || resolvedEndMs <= startMs) {
+  const businessMs = calculateBusinessDurationMs(startIso, endIso, nowMs);
+  if (businessMs <= 0) {
     return { days: 0, hours: 0, minutes: 0, formatted: '0 días, 0 horas' };
   }
 
-  const totalMinutes = Math.floor((resolvedEndMs - startMs) / 60_000);
+  const totalMinutes = Math.floor(businessMs / 60_000);
   const days = Math.floor(totalMinutes / (24 * 60));
   const hours = Math.floor((totalMinutes % (24 * 60)) / 60);
   const minutes = totalMinutes % 60;

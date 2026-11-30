@@ -1,3 +1,4 @@
+import { calculateBusinessDurationMs } from '@/lib/task-dates';
 import {
   getTaskStatusLabel,
   resolveTaskType,
@@ -37,15 +38,15 @@ export function buildPdfFilename(task: Task, variant: PdfVariant): string {
 }
 
 /**
- * Calcula y formatea la duración transcurrida desde apertura hasta cierre (o momento actual).
+ * Calcula y formatea la duración transcurrida desde apertura hasta cierre (o momento actual),
+ * excluyendo sábados y domingos.
  */
 export function formatDurationLabel(startIso: string, endIso?: string | null): string {
-  const startMs = Date.parse(startIso);
-  const endMs = endIso ? Date.parse(endIso) : Date.now();
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+  const businessMs = calculateBusinessDurationMs(startIso, endIso);
+  if (businessMs <= 0) {
     return '0 min';
   }
-  const totalMinutes = Math.max(1, Math.round((endMs - startMs) / 60_000));
+  const totalMinutes = Math.max(1, Math.round(businessMs / 60_000));
   if (totalMinutes < 60) {
     return `${totalMinutes} min`;
   }

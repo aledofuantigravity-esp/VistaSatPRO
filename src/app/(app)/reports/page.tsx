@@ -9,6 +9,7 @@ import { downloadCsv } from '@/lib/csv';
 import { computeResolutionStatsByType } from '@/lib/dashboard-helpers';
 import { listCustomers, listPartsCatalog, listProfiles, listTasks } from '@/lib/data-service';
 import type { ReportPdfVariant } from '@/lib/report-analytics';
+import { calculateBusinessHours } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   getTaskStatusLabel,
@@ -122,10 +123,7 @@ function ReportsContent() {
       completedWithTs.length > 0
         ? (
             completedWithTs.reduce((acc, t) => {
-              const end = new Date(t.completed_at!).getTime();
-              return (
-                acc + Math.max(0.1, (end - new Date(t.created_at).getTime()) / 3600000)
-              );
+              return acc + calculateBusinessHours(t.created_at, t.completed_at!, 0.1);
             }, 0) / completedWithTs.length
           ).toFixed(1)
         : '—';
@@ -187,10 +185,7 @@ function ReportsContent() {
           completed.length > 0
             ? (
                 completed.reduce((acc, t) => {
-                  const end = t.completed_at ? new Date(t.completed_at).getTime() : Date.now();
-                  return (
-                    acc + Math.max(0.1, (end - new Date(t.created_at).getTime()) / 3600000)
-                  );
+                  return acc + calculateBusinessHours(t.created_at, t.completed_at, 0.1);
                 }, 0) / completed.length
               ).toFixed(1)
             : '—';
@@ -270,11 +265,7 @@ function ReportsContent() {
     const rows = filteredTasks.map((t) => {
       const hours =
         t.status === 'completed' && t.completed_at
-          ? Math.max(
-              0.1,
-              (new Date(t.completed_at).getTime() - new Date(t.created_at).getTime()) /
-                3_600_000
-            ).toFixed(1)
+          ? calculateBusinessHours(t.created_at, t.completed_at, 0.1).toFixed(1)
           : '';
       const materialsText = (t.materials_used || [])
         .map((m) => `${m.name}${m.ref ? ` [${m.ref}]` : ''} x${m.qty}`)
@@ -544,9 +535,14 @@ function ReportsContent() {
           {/* Tiempo medio de cierre por tipo de parte */}
           <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
-                <Timer size={18} className="text-magenta" /> Tiempo Medio de Cierre por Tipo de Parte
-              </h2>
+              <div>
+                <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
+                  <Timer size={18} className="text-magenta" /> Tiempo Medio de Cierre por Tipo de Parte
+                </h2>
+                <p className="text-xs text-mid-grey mt-0.5">
+                  Calculado desde apertura hasta cierre excluyendo fines de semana
+                </p>
+              </div>
               <span className="text-xs font-bold text-navy bg-off-white border border-border px-2.5 py-1 rounded-xs">
                 Media global: {resolutionByType.global.formatted} ({resolutionByType.global.count})
               </span>

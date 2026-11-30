@@ -145,4 +145,24 @@ describe('dashboard-helpers', () => {
     expect(filterTasksByKpi(tasks, 'pending').map((t) => t.id)).toEqual(['1']);
     expect(filterTasksByKpi(tasks, 'in_progress').map((t) => t.id)).toEqual(['2']);
   });
+
+  it('excluye sábados y domingos en el cálculo de duración media en KPIs y por tipo', () => {
+    // Viernes 20/11 22:00 CET (21:00Z) -> 2h del viernes; sábado y domingo = 0h; lunes 23/11 10:00 CET (09:00Z) -> 10h => 12h hábiles
+    const weekendSpanTasks: Task[] = [
+      makeTask({
+        id: 'wk-1',
+        task_type: 'installation',
+        status: 'completed',
+        created_at: '2026-11-20T21:00:00Z',
+        completed_at: '2026-11-23T09:00:00Z',
+      }),
+    ];
+
+    const metrics = computeDashboardMetrics(weekendSpanTasks);
+    expect(metrics.avgHours).toBe(12);
+
+    const byType = computeResolutionStatsByType(weekendSpanTasks);
+    expect(byType.global.avgHours).toBe(12);
+    expect(byType.byType.find((b) => b.taskType === 'installation')?.avgHours).toBe(12);
+  });
 });

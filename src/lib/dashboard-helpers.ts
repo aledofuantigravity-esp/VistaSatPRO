@@ -1,4 +1,5 @@
 import { getSlaStatus } from '@/lib/sla';
+import { calculateBusinessHours } from '@/lib/task-dates';
 import {
   normalizeTaskStatus,
   resolveTaskType,
@@ -280,12 +281,7 @@ export function computeDashboardMetrics(tasks: Task[]): DashboardMetrics {
   const completed = tasks.filter((t) => normalizeTaskStatus(t.status) === 'completed');
   const resolvedDurations = completed
     .filter((t) => Boolean(t.completed_at))
-    .map((t) =>
-      Math.max(
-        0.05,
-        (new Date(t.completed_at!).getTime() - new Date(t.created_at).getTime()) / 3_600_000
-      )
-    );
+    .map((t) => calculateBusinessHours(t.created_at, t.completed_at!, 0.05));
 
   const avgHours =
     resolvedDurations.length > 0
@@ -352,11 +348,7 @@ export function computeResolutionStatsByType(tasks: Task[]): {
     );
 
     const durations = matching.map((t) => {
-      const hours = Math.max(
-        0.05,
-        (new Date(t.completed_at!).getTime() - new Date(t.created_at).getTime()) /
-          3_600_000
-      );
+      const hours = calculateBusinessHours(t.created_at, t.completed_at!, 0.05);
       allCompletedDurations.push(hours);
       return hours;
     });

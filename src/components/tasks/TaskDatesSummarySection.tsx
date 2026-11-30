@@ -114,7 +114,9 @@ export function TaskDatesSummarySection({ task }: { task: Task }) {
             {elapsed.formatted}
           </p>
           <p className="text-[11px] text-mid-grey">
-            {closedAt ? 'Desde apertura hasta cierre' : 'En curso hasta ahora'}
+            {closedAt
+              ? 'Desde apertura hasta cierre (sin fines de semana)'
+              : 'En curso hasta ahora (sin fines de semana)'}
           </p>
         </div>
       </div>

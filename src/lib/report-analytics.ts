@@ -3,6 +3,7 @@ import {
   formatDurationHours,
   isOpenTask,
 } from '@/lib/dashboard-helpers';
+import { calculateBusinessHours } from '@/lib/task-dates';
 import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
@@ -397,7 +398,7 @@ export function computeReportAnalytics(input: {
       const startMs = Date.parse(t.created_at);
       const endMs = Date.parse(t.completed_at);
       if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
-        durationHoursList.push(Math.max(0.05, (endMs - startMs) / 3_600_000));
+        durationHoursList.push(calculateBusinessHours(t.created_at, t.completed_at, 0.05));
       }
     }
 
