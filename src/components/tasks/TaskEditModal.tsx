@@ -76,8 +76,12 @@ export function TaskEditModal({
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editCustomerId || !editProblemDesc.trim()) {
-      setEditError('El cliente y la descripción son obligatorios.');
+    if (!editCustomerId || (taskType !== 'installation' && !editProblemDesc.trim())) {
+      setEditError(
+        taskType === 'installation'
+          ? 'El cliente es obligatorio.'
+          : 'El cliente y la descripción son obligatorios.'
+      );
       return;
     }
     if (taskType === 'cxc_incident' && task.status === 'completed' && !editEquipmentSn.trim()) {
@@ -228,14 +232,16 @@ export function TaskEditModal({
 
           <div>
             <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-              Descripción de la Avería / Trabajo *
+              {taskType === 'installation'
+                ? 'Solicitud de instalación / Alcance (opcional)'
+                : 'Descripción de la Avería / Trabajo *'}
             </label>
             <textarea
               rows={3}
               value={editProblemDesc}
               onChange={(e) => setEditProblemDesc(e.target.value)}
               className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              required
+              required={taskType !== 'installation'}
             />
           </div>
 

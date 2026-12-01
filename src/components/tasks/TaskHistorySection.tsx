@@ -13,7 +13,7 @@ function isRemovalAuditEvent(item: TaskHistoryItem): boolean {
   if (item.event_type === 'deleted') return true;
   if (item.event_type !== 'field_updated') return false;
   if (item.new_value === null && item.old_value !== null) return true;
-  return /^(Nota técnica eliminada|Resolución eliminada|Pieza eliminada|Fotografía eliminada|Nº de albarán CRM eliminado)/i.test(
+  return /^(Nota técnica eliminada|Resolución eliminada|Pieza eliminada|Fotografía eliminada|Nº de albarán CRM eliminado|Cotejo de mercancía eliminado)/i.test(
     item.note || ''
   );
 }

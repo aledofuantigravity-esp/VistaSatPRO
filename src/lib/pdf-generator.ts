@@ -9,6 +9,12 @@ import {
 } from '@/lib/pdf-helpers';
 import { getSlaStatus } from '@/lib/sla';
 import {
+  deriveLegacyMerchandiseSummary,
+  getEffectiveMerchandiseChecks,
+  getMerchandiseCheckStatusLabel,
+  getMerchandiseDeliveryNotes,
+} from '@/lib/merchandise-checks';
+import {
   calculateElapsedDaysAndHours,
   formatDateOnlyEs,
   formatFullDayDateTime,
@@ -768,26 +774,25 @@ export function generateTaskPDF(
       y + 11.2
     );
 
-    // Tarjeta 2: Cotejo de mercancía
+    // Tarjeta 2: Cotejo de mercancía (soporta múltiples albaranes)
+    const merchandiseChecks = getEffectiveMerchandiseChecks(task);
+    const merchSummary = deriveLegacyMerchandiseSummary(merchandiseChecks);
+    const deliveryNotes = getMerchandiseDeliveryNotes({
+      merchandise_checks: merchandiseChecks,
+    });
     const c2x = M + instW + instGap;
     const cotejoBg =
-      task.merchandise_check_done === true
+      merchSummary.done === true
         ? COLOR.SUCCESS_BG
-        : task.merchandise_check_done === false
+        : merchSummary.done === false
         ? COLOR.DANGER_BG
         : COLOR.WARNING_BG;
     const cotejoFg =
-      task.merchandise_check_done === true
+      merchSummary.done === true
         ? COLOR.SUCCESS
-        : task.merchandise_check_done === false
+        : merchSummary.done === false
         ? COLOR.DANGER
         : COLOR.WARNING;
-    const cotejoLabel =
-      task.merchandise_check_done === true
-        ? 'REALIZADO'
-        : task.merchandise_check_done === false
-        ? 'NO REALIZADO'
-        : 'PENDIENTE';
     setColorFill(cotejoBg);
     setColorDraw(COLOR.BORDER);
     doc.roundedRect(c2x, y, instW, instH, 1.2, 1.2, 'FD');
@@ -795,14 +800,25 @@ export function generateTaskPDF(
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text('COTEJO DE MERCANCÍA', c2x + 3, y + 4.8);
-    doc.setFontSize(9.2);
+    doc.setFontSize(merchSummary.label.length > 13 ? 8.2 : 9.2);
     setColorText(cotejoFg);
-    doc.text(cotejoLabel, c2x + 3, y + 11);
-    if (task.merchandise_checked_at) {
+    doc.text(sanitizePdfText(merchSummary.label), c2x + 3, y + 11);
+    if (deliveryNotes.length > 0) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(6.8);
       setColorText(COLOR.DARK_GREY);
-      doc.text(formatDateTimeEs(task.merchandise_checked_at), c2x + 3, y + 15.6);
+      doc.text(
+        `${deliveryNotes.length} albarán${deliveryNotes.length === 1 ? '' : 'es'} registrado${
+          deliveryNotes.length === 1 ? '' : 's'
+        }`,
+        c2x + 3,
+        y + 15.6
+      );
+    } else if (merchSummary.checkedAt) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      setColorText(COLOR.DARK_GREY);
+      doc.text(formatDateTimeEs(merchSummary.checkedAt), c2x + 3, y + 15.6);
     }
 
     // Tarjeta 3: Parte de trabajo físico
@@ -850,7 +866,87 @@ export function generateTaskPDF(
 
     y += instH + 3.5;
 
-    if (task.merchandise_check_notes?.trim()) {
+    if (merchandiseChecks.length > 0) {
+      ensureSpace(16);
+      setColorFill(COLOR.NAVY);
+      doc.rect(M, y, CW, 6.4, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      setColorText(COLOR.WHITE);
+      doc.text(
+        `COTEJOS DE MERCANCÍA Y ALBARANES (${merchandiseChecks.length})`,
+        M + 3.5,
+        y + 4.4
+      );
+      y += 6.4;
+
+      merchandiseChecks.forEach((chk, idx) => {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        const noteLines = chk.notes?.trim()
+          ? (doc.splitTextToSize(
+              sanitizePdfText(`Obs.: ${chk.notes.trim()}`),
+              CW - 10
+            ) as string[])
+          : [];
+        const hasMeta = Boolean(chk.checked_at) || (variant === 'internal' && Boolean(chk.checked_by_name));
+        const rowH = 6.2 + (hasMeta ? 3.8 : 0) + noteLines.length * 3.8 + 1.2;
+        ensureSpace(rowH + 1);
+
+        setColorFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
+        setColorDraw(COLOR.BORDER);
+        doc.setLineWidth(0.22);
+        doc.rect(M, y, CW, rowH, 'FD');
+
+        const chkLabel = chk.delivery_note
+          ? `Albarán: ${chk.delivery_note}`
+          : `Cotejo #${idx + 1} (sin nº de albarán)`;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        setColorText(COLOR.NAVY);
+        doc.text(sanitizePdfText(chkLabel), M + 3.5, y + 4.5);
+
+        const stColor =
+          chk.status === 'done'
+            ? COLOR.SUCCESS
+            : chk.status === 'not_done'
+            ? COLOR.DANGER
+            : COLOR.WARNING;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        setColorText(stColor);
+        doc.text(
+          sanitizePdfText(getMerchandiseCheckStatusLabel(chk.status).toUpperCase()),
+          M + CW - 3.5,
+          y + 4.5,
+          { align: 'right' }
+        );
+
+        let curY = y + 8.3;
+        if (hasMeta) {
+          const metaParts = [
+            chk.checked_at ? `Verificado: ${formatDateTimeEs(chk.checked_at)}` : null,
+            variant === 'internal' && chk.checked_by_name ? chk.checked_by_name : null,
+          ].filter(Boolean);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7);
+          setColorText(COLOR.MID_GREY);
+          doc.text(sanitizePdfText(metaParts.join(' · ')), M + 3.5, curY);
+          curY += 3.8;
+        }
+
+        if (noteLines.length > 0) {
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.6);
+          setColorText(COLOR.DARK_GREY);
+          doc.text(noteLines, M + 3.5, curY);
+        }
+
+        y += rowH;
+      });
+
+      y += 3.5;
+    } else if (task.merchandise_check_notes?.trim()) {
       const checkNoteLines = doc.splitTextToSize(
         sanitizePdfText(`Obs. cotejo: ${task.merchandise_check_notes}`),
         CW - 8
@@ -924,7 +1020,12 @@ export function generateTaskPDF(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.8);
   const descLines = doc.splitTextToSize(
-    sanitizePdfText(task.problem_desc || 'Sin descripción.'),
+    sanitizePdfText(
+      task.problem_desc?.trim() ||
+        (taskType === 'installation'
+          ? 'Sin observaciones adicionales de alcance.'
+          : 'Sin descripción.')
+    ),
     CW - 10
   ) as string[];
   const descBoxH = 8.5 + descLines.length * 4.5 + 2.5;

@@ -14,6 +14,10 @@ import {
   tokenizeSearchQuery,
 } from '@/lib/search-helpers';
 import {
+  deriveLegacyMerchandiseSummary,
+  normalizeMerchandiseChecks,
+} from '@/lib/merchandise-checks';
+import {
   getTaskStatusLabel,
   normalizeTaskStatus,
   TASK_PRIORITY_META,
@@ -22,6 +26,7 @@ import {
   type Customer,
   type InstallationProductItem,
   type MaterialItem,
+  type MerchandiseCheckItem,
   type PartCatalogItem,
   type Profile,
   type Task,
@@ -460,6 +465,11 @@ export async function createTask(
         'Falta ejecutar la migración SQL 0019 (crm_delivery_note) en Supabase.'
       );
     }
+    if (isMissingColumnError(error, 'merchandise_checks')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0021 (merchandise_checks) en Supabase.'
+      );
+    }
     captureMonitoringError(error, { scope: 'createTask' });
     throw new Error(error.message);
   }
@@ -474,7 +484,11 @@ export async function createTask(
     title: created.assigned_to
       ? `Nueva tarea asignada: ${created.code}`
       : `Nueva tarea disponible: ${created.code}`,
-    body: `${created.customer?.name || 'Cliente'} — ${input.equipment_ref || input.problem_desc.slice(0, 60)}`,
+    body: `${created.customer?.name || 'Cliente'} — ${
+      input.equipment_ref ||
+      input.problem_desc.slice(0, 60) ||
+      (effectiveType === 'installation' ? 'Nueva instalación' : 'Nuevo parte')
+    }`,
     isNewTask: true,
   });
 
@@ -753,6 +767,9 @@ export async function updateTaskFields(
     scheduled_date: string | null;
     merchandise_check_done: boolean | null;
     merchandise_check_notes: string | null;
+    merchandise_checked_at: string | null;
+    merchandise_checked_by: string | null;
+    merchandise_checks: MerchandiseCheckItem[];
     physical_work_order_attached: boolean | null;
     meter_bw: number | null;
     meter_color: number | null;
@@ -767,6 +784,7 @@ export async function updateTaskFields(
   actor: Profile,
   options?: {
     materialsAuditNote?: string;
+    merchandiseAuditNote?: string;
     previousResolution?: string | null;
     previousResolutionNotes?: string | null;
   }
@@ -794,6 +812,18 @@ export async function updateTaskFields(
       installation_products: normalizeInstallationProducts(
         normalizedPatch.installation_products
       ),
+    };
+  }
+  if (normalizedPatch.merchandise_checks !== undefined) {
+    const cleanChecks = normalizeMerchandiseChecks(normalizedPatch.merchandise_checks);
+    const summary = deriveLegacyMerchandiseSummary(cleanChecks);
+    normalizedPatch = {
+      ...normalizedPatch,
+      merchandise_checks: cleanChecks,
+      merchandise_check_done: summary.done,
+      merchandise_check_notes: summary.notes,
+      merchandise_checked_at: summary.checkedAt,
+      merchandise_checked_by: summary.checkedAt ? actor.id : null,
     };
   }
 
@@ -894,6 +924,11 @@ export async function updateTaskFields(
         'Falta ejecutar la migración SQL 0019 (crm_delivery_note) en Supabase.'
       );
     }
+    if (isMissingColumnError(error, 'merchandise_checks')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0021 (merchandise_checks) en Supabase.'
+      );
+    }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });
     throw new Error(error?.message || 'Error actualizando el parte');
   }
@@ -965,6 +1000,22 @@ export async function updateTaskFields(
       event_type: 'field_updated',
       field_name: 'installation_products',
       note: `Productos a instalar actualizados (${normalizedPatch.installation_products.length} producto/s)`,
+    });
+  }
+
+  if (normalizedPatch.merchandise_checks !== undefined) {
+    const deliveryNotes = normalizedPatch.merchandise_checks
+      .map((c) => c.delivery_note)
+      .filter(Boolean);
+    await supabase.from('task_history').insert({
+      task_id: taskId,
+      actor_id: actor.id,
+      event_type: 'field_updated',
+      field_name: 'merchandise_checks',
+      new_value: deliveryNotes.join(', ') || null,
+      note:
+        options?.merchandiseAuditNote ||
+        `Cotejos de mercancía actualizados (${normalizedPatch.merchandise_checks.length} registro/s)`,
     });
   }
 

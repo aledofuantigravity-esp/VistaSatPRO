@@ -169,13 +169,15 @@ export const TaskCard = memo(function TaskCard({
             </div>
           )}
 
-          <p
-            className={`${
-              compactMobile ? 'hidden sm:block ' : ''
-            }text-sm text-dark-grey line-clamp-2 mb-3 leading-snug`}
-          >
-            {task.problem_desc}
-          </p>
+          {task.problem_desc?.trim() && (
+            <p
+              className={`${
+                compactMobile ? 'hidden sm:block ' : ''
+              }text-sm text-dark-grey line-clamp-2 mb-3 leading-snug`}
+            >
+              {task.problem_desc}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/70">
             <div className="flex flex-wrap items-center gap-2 min-w-0">

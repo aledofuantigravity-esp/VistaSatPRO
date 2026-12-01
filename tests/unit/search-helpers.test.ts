@@ -111,6 +111,18 @@ describe('search-helpers', () => {
 
     const sorted = sortTasksBySearchRelevance([partialInDesc, exactInTrash, exactOpen], 'ALB-CRM-777');
     expect(sorted.map((t) => t.id)).toEqual(['t-exact', 't-trash', 't-desc']);
+
+    const instWithCheck = makeTask({
+      id: 't-inst-alb',
+      task_type: 'installation',
+      merchandise_checks: [
+        { id: 'c1', delivery_note: 'ALB-MERC-909', status: 'done', notes: 'Completo' },
+      ],
+    });
+    expect(buildTaskSearchHaystack(instWithCheck)).toContain('ALB-MERC-909');
+    expect(detectTaskMatchContext(instWithCheck, 'ALB-MERC-909')).toMatchObject({
+      label: 'Albarán cotejo',
+    });
   });
 
   it('recorta extractos largos alrededor de la coincidencia', () => {

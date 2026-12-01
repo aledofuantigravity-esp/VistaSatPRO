@@ -289,12 +289,16 @@ function NewTaskContent() {
       qty: Math.max(1, parseInt(r.qty, 10) || 1),
     }));
 
-  const step2Valid = problemDesc.trim().length > 0;
+  const step2Valid = taskType === 'installation' || problemDesc.trim().length > 0;
 
   const handleSubmit = async () => {
     setError(null);
-    if ((!customerId && !manualCustomerName.trim()) || !problemDesc.trim()) {
-      setError('Indica un cliente y la descripción.');
+    if (!customerId && !manualCustomerName.trim()) {
+      setError('Indica un cliente antes de crear el parte.');
+      return;
+    }
+    if (taskType !== 'installation' && !problemDesc.trim()) {
+      setError('Indica la descripción del trabajo o incidencia.');
       return;
     }
 
@@ -668,14 +672,13 @@ function NewTaskContent() {
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Solicitud de instalación / Alcance *
+                    Solicitud de instalación / Alcance (opcional)
                   </label>
                   <textarea
                     rows={3}
-                    required
                     value={problemDesc}
                     onChange={(e) => setProblemDesc(e.target.value)}
-                    placeholder="Indica detalles de la solicitud de instalación, ubicación, red, requisitos..."
+                    placeholder="Indica detalles de la solicitud de instalación, ubicación, red, requisitos (opcional)..."
                     className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                   />
                 </div>
@@ -1205,6 +1208,10 @@ function NewTaskContent() {
               )}
               {taskType === 'installation' && (
                 <>
+                  <p>
+                    <strong>Solicitud / Alcance:</strong>{' '}
+                    {problemDesc.trim() || 'No especificada (opcional)'}
+                  </p>
                   <p>
                     <strong>Fecha de instalación:</strong> Pendiente de fijar por el técnico
                     dentro del parte

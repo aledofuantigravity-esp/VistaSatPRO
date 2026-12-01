@@ -24,12 +24,22 @@ import {
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { downloadInstallationIcs } from '@/lib/ics';
+import {
+  deriveLegacyMerchandiseSummary,
+  getEffectiveMerchandiseChecks,
+  getMerchandiseCheckStatusLabel,
+  getMerchandiseDeliveryNotes,
+  normalizeMerchandiseChecks,
+  validateMerchandiseCheckAction,
+} from '@/lib/merchandise-checks';
 import { isSafePreviewUrl } from '@/lib/security';
 import { dateInputToIso, formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
 import type {
   Attachment,
   AttachmentKind,
   InstallationProductItem,
+  MerchandiseCheckItem,
+  MerchandiseCheckStatus,
   Profile,
   Task,
 } from '@/types/database';
@@ -38,6 +48,16 @@ interface DraftProductRow {
   id: string;
   name: string;
   qty: string;
+}
+
+interface DraftMerchandiseRow {
+  id: string;
+  delivery_note: string;
+  status: MerchandiseCheckStatus;
+  notes: string;
+  checked_at: string | null;
+  checked_by: string | null;
+  checked_by_name: string | null;
 }
 
 interface InstallationWorkflowSectionProps {
@@ -408,6 +428,473 @@ function InstallationProductsCard({
   );
 }
 
+function toDraftMerchandiseRow(item: MerchandiseCheckItem): DraftMerchandiseRow {
+  return {
+    id: item.id,
+    delivery_note: item.delivery_note || '',
+    status: item.status || 'pending',
+    notes: item.notes || '',
+    checked_at: item.checked_at || null,
+    checked_by: item.checked_by || null,
+    checked_by_name: item.checked_by_name || null,
+  };
+}
+
+function createEmptyMerchandiseRow(indexHint: number): DraftMerchandiseRow {
+  return {
+    id: `merch-${Date.now()}-${indexHint}`,
+    delivery_note: '',
+    status: 'pending',
+    notes: '',
+    checked_at: null,
+    checked_by: null,
+    checked_by_name: null,
+  };
+}
+
+function InstallationMerchandiseChecksCard({
+  task,
+  initialChecks,
+  currentUser,
+  isDeleted,
+  onChanged,
+  onFeedback,
+}: {
+  task: Task;
+  initialChecks: MerchandiseCheckItem[];
+  currentUser: Profile;
+  isDeleted: boolean;
+  onChanged: () => Promise<void>;
+  onFeedback: (msg: string) => void;
+}) {
+  const [rows, setRows] = useState<DraftMerchandiseRow[]>(() => {
+    if (initialChecks.length > 0) {
+      return initialChecks.map(toDraftMerchandiseRow);
+    }
+    return isDeleted ? [] : [createEmptyMerchandiseRow(1)];
+  });
+  const [savingRowId, setSavingRowId] = useState<string | null>(null);
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+
+  const summary = deriveLegacyMerchandiseSummary(initialChecks);
+  const deliveryNotes = getMerchandiseDeliveryNotes({ merchandise_checks: initialChecks });
+  const savedById = new Map(initialChecks.map((item) => [item.id, item]));
+
+  const clearRowError = (id: string) => {
+    setRowErrors((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const handleUpdateField = (
+    id: string,
+    field: 'delivery_note' | 'notes',
+    value: string
+  ) => {
+    clearRowError(id);
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
+  };
+
+  const handleAddBlock = () => {
+    setRows((prev) => [...prev, createEmptyMerchandiseRow(prev.length + 1)]);
+  };
+
+  const persistChecks = async (
+    nextDraftRows: DraftMerchandiseRow[],
+    auditNote: string,
+    feedbackMsg: string,
+    rowId: string
+  ) => {
+    setSavingRowId(rowId);
+    try {
+      const payloadChecks = normalizeMerchandiseChecks(
+        nextDraftRows.map((r) => ({
+          id: r.id,
+          delivery_note: r.delivery_note,
+          status: r.status,
+          notes: r.notes || null,
+          checked_at: r.checked_at,
+          checked_by: r.checked_by,
+          checked_by_name: r.checked_by_name,
+        }))
+      );
+      await updateTaskFields(
+        task.id,
+        { merchandise_checks: payloadChecks },
+        currentUser,
+        { merchandiseAuditNote: auditNote }
+      );
+      onFeedback(feedbackMsg);
+      await onChanged();
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Error actualizando el cotejo de mercancía.';
+      setRowErrors((prev) => ({ ...prev, [rowId]: msg }));
+      onFeedback(msg);
+    } finally {
+      setSavingRowId(null);
+    }
+  };
+
+  const handleMarkStatus = async (
+    row: DraftMerchandiseRow,
+    nextStatus: 'done' | 'not_done'
+  ) => {
+    const validationError = validateMerchandiseCheckAction(
+      row.delivery_note,
+      nextStatus,
+      rows,
+      row.id
+    );
+    if (validationError) {
+      setRowErrors((prev) => ({ ...prev, [row.id]: validationError }));
+      return;
+    }
+
+    clearRowError(row.id);
+    const cleanNote = row.delivery_note.trim();
+    const nowIso = new Date().toISOString();
+    const updatedRow: DraftMerchandiseRow = {
+      ...row,
+      delivery_note: cleanNote,
+      status: nextStatus,
+      notes: row.notes.trim(),
+      checked_at: nowIso,
+      checked_by: currentUser.id,
+      checked_by_name: currentUser.full_name,
+    };
+
+    const nextRows = rows.map((r) => (r.id === row.id ? updatedRow : r));
+    setRows(nextRows);
+
+    const statusWord = nextStatus === 'done' ? 'REALIZADO' : 'NO REALIZADO';
+    const albaranSuffix = cleanNote ? ` · Albarán ${cleanNote}` : ' (sin nº de albarán)';
+    await persistChecks(
+      nextRows,
+      `Cotejo de mercancía ${statusWord}${albaranSuffix}`,
+      `Cotejo ${statusWord.toLowerCase()}${cleanNote ? ` (Albarán ${cleanNote})` : ''}.`,
+      row.id
+    );
+  };
+
+  const handleSaveDetails = async (row: DraftMerchandiseRow) => {
+    const targetStatus = row.status === 'not_done' ? 'not_done' : 'done';
+    const validationError = validateMerchandiseCheckAction(
+      row.delivery_note,
+      targetStatus,
+      rows,
+      row.id
+    );
+    if (validationError) {
+      setRowErrors((prev) => ({ ...prev, [row.id]: validationError }));
+      return;
+    }
+
+    clearRowError(row.id);
+    const cleanNote = row.delivery_note.trim();
+    const nextRows = rows.map((r) =>
+      r.id === row.id
+        ? { ...r, delivery_note: cleanNote, notes: r.notes.trim() }
+        : r
+    );
+    setRows(nextRows);
+    await persistChecks(
+      nextRows,
+      `Cotejo de mercancía actualizado${cleanNote ? ` · Albarán ${cleanNote}` : ''}`,
+      'Datos del cotejo guardados.',
+      row.id
+    );
+  };
+
+  const handleRemoveBlock = async (row: DraftMerchandiseRow) => {
+    const isSaved = savedById.has(row.id);
+    if (!isSaved) {
+      setRows((prev) => {
+        const remaining = prev.filter((r) => r.id !== row.id);
+        return remaining.length > 0 ? remaining : [createEmptyMerchandiseRow(1)];
+      });
+      return;
+    }
+
+    const label = row.delivery_note.trim()
+      ? `albarán ${row.delivery_note.trim()}`
+      : 'este cotejo';
+    if (!window.confirm(`¿Eliminar el cotejo de mercancía (${label})?`)) {
+      return;
+    }
+
+    const nextRows = rows.filter((r) => r.id !== row.id);
+    await persistChecks(
+      nextRows,
+      `Cotejo de mercancía eliminado${row.delivery_note.trim() ? ` · Albarán ${row.delivery_note.trim()}` : ''}`,
+      'Cotejo de mercancía eliminado.',
+      row.id
+    );
+  };
+
+  const headerBadgeClass =
+    summary.done === true
+      ? 'bg-success/15 text-success'
+      : summary.done === false
+      ? 'bg-danger/15 text-danger'
+      : 'bg-amber-100 text-amber-800';
+
+  return (
+    <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
+            <CheckSquare size={16} className="text-magenta" /> Checklist: Cotejo de Mercancía
+          </h2>
+
+          <span className={`px-2.5 py-1 text-xs font-extrabold uppercase rounded-sm ${headerBadgeClass}`}>
+            {summary.label}
+          </span>
+
+          {deliveryNotes.length > 0 && (
+            <span className="px-2 py-0.5 text-[11px] font-bold bg-off-white border border-border text-navy rounded-xs">
+              {deliveryNotes.length} albarán{deliveryNotes.length === 1 ? '' : 'es'}
+            </span>
+          )}
+        </div>
+
+        {!isDeleted && (
+          <button
+            type="button"
+            onClick={handleAddBlock}
+            className="inline-flex items-center gap-1 px-3 py-2 bg-navy text-white text-xs font-bold uppercase tracking-wider hover:bg-navy-dark min-h-[38px]"
+            aria-label="Añadir otro cotejo de mercancía con albarán"
+          >
+            <Plus size={14} /> Añadir albarán
+          </button>
+        )}
+      </div>
+
+      <p className="text-xs text-mid-grey">
+        Registra cada albarán cotejado antes o al iniciar la instalación. El{' '}
+        <strong className="text-charcoal">nº de albarán es obligatorio</strong> para marcar un
+        cotejo como <strong className="text-charcoal">Realizado</strong>; pulsa{' '}
+        <strong className="text-navy">+</strong> para añadir tantos cotejos y albaranes como
+        necesites.
+      </p>
+
+      {isDeleted ? (
+        initialChecks.length === 0 ? (
+          <p className="text-xs text-mid-grey">No hay cotejos de mercancía registrados.</p>
+        ) : (
+          <div className="space-y-2">
+            {initialChecks.map((item, idx) => (
+              <div
+                key={item.id}
+                className="p-3 bg-off-white border border-border rounded-sm space-y-1"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold text-charcoal">
+                    Cotejo #{idx + 1} · Albarán:{' '}
+                    <span className="text-navy">
+                      {item.delivery_note || 'Sin especificar'}
+                    </span>
+                  </p>
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${
+                      item.status === 'done'
+                        ? 'bg-success/15 text-success'
+                        : item.status === 'not_done'
+                        ? 'bg-danger/15 text-danger'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {getMerchandiseCheckStatusLabel(item.status)}
+                  </span>
+                </div>
+                {item.notes && <p className="text-xs text-dark-grey">{item.notes}</p>}
+                {item.checked_at && (
+                  <p className="text-[11px] text-mid-grey">
+                    Verificado: {new Date(item.checked_at).toLocaleString('es-ES')}
+                    {item.checked_by_name ? ` · ${item.checked_by_name}` : ''}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="space-y-3">
+          {rows.map((row, idx) => {
+            const saved = savedById.get(row.id);
+            const rowErr = rowErrors[row.id];
+            const isSavingThis = savingRowId === row.id;
+            const hasUnsavedTextChanges =
+              Boolean(saved) &&
+              row.status !== 'pending' &&
+              (row.delivery_note.trim() !== (saved?.delivery_note || '') ||
+                row.notes.trim() !== (saved?.notes || ''));
+
+            return (
+              <div
+                key={row.id}
+                className="p-3.5 bg-off-white/70 border border-border rounded-sm space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-navy">
+                      Cotejo #{idx + 1}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${
+                        row.status === 'done'
+                          ? 'bg-success/15 text-success'
+                          : row.status === 'not_done'
+                          ? 'bg-danger/15 text-danger'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {getMerchandiseCheckStatusLabel(row.status)}
+                    </span>
+                  </div>
+
+                  {(rows.length > 1 || saved) && (
+                    <button
+                      type="button"
+                      disabled={savingRowId !== null}
+                      onClick={() => void handleRemoveBlock(row)}
+                      className="p-1.5 text-mid-grey hover:text-danger disabled:opacity-50"
+                      aria-label={`Eliminar cotejo ${idx + 1}`}
+                      title="Eliminar este cotejo"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`merch-albaran-${row.id}`}
+                    className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+                  >
+                    Nº de albarán (obligatorio para Cotejo Realizado)
+                  </label>
+                  <input
+                    id={`merch-albaran-${row.id}`}
+                    type="text"
+                    value={row.delivery_note}
+                    onChange={(e) =>
+                      handleUpdateField(row.id, 'delivery_note', e.target.value)
+                    }
+                    placeholder={`Ej. ALB-2026-00${idx + 1}`}
+                    aria-invalid={Boolean(rowErr)}
+                    className={`w-full px-3 py-2 bg-bg-input border text-sm font-semibold text-charcoal ${
+                      rowErr ? 'border-danger ring-1 ring-danger' : 'border-border'
+                    }`}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`merch-notes-${row.id}`}
+                    className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+                  >
+                    Observaciones de este cotejo (opcional)
+                  </label>
+                  <input
+                    id={`merch-notes-${row.id}`}
+                    type="text"
+                    value={row.notes}
+                    onChange={(e) => handleUpdateField(row.id, 'notes', e.target.value)}
+                    placeholder="Ej. Material completo / Falta bandeja adicional..."
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                  />
+                </div>
+
+                {rowErr && (
+                  <p
+                    role="alert"
+                    className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger"
+                  >
+                    {rowErr}
+                  </p>
+                )}
+
+                {hasUnsavedTextChanges && (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      isLoading={isSavingThis}
+                      disabled={savingRowId !== null}
+                      onClick={() => void handleSaveDetails(row)}
+                    >
+                      Guardar cambios del albarán
+                    </Button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={savingRowId !== null}
+                    onClick={() => void handleMarkStatus(row, 'done')}
+                    className={`flex items-center justify-center gap-2 py-2.5 px-4 border-2 text-xs font-extrabold uppercase tracking-wider min-h-[44px] transition-colors ${
+                      row.status === 'done'
+                        ? 'border-success bg-success text-white'
+                        : 'border-border bg-white text-charcoal hover:border-success'
+                    }`}
+                  >
+                    {row.status === 'done' ? (
+                      <CheckSquare size={17} />
+                    ) : (
+                      <Square size={17} />
+                    )}
+                    Cotejo Realizado
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={savingRowId !== null}
+                    onClick={() => void handleMarkStatus(row, 'not_done')}
+                    className={`flex items-center justify-center gap-2 py-2.5 px-4 border-2 text-xs font-extrabold uppercase tracking-wider min-h-[44px] transition-colors ${
+                      row.status === 'not_done'
+                        ? 'border-danger bg-danger text-white'
+                        : 'border-border bg-white text-charcoal hover:border-danger'
+                    }`}
+                  >
+                    {row.status === 'not_done' ? (
+                      <XSquare size={17} />
+                    ) : (
+                      <Square size={17} />
+                    )}
+                    No Realizado
+                  </button>
+                </div>
+
+                {row.checked_at && (
+                  <p className="text-[11px] text-mid-grey">
+                    Última verificación: {new Date(row.checked_at).toLocaleString('es-ES')}
+                    {row.checked_by_name ? ` · ${row.checked_by_name}` : ''}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={handleAddBlock}
+            disabled={savingRowId !== null}
+            className="w-full py-2.5 px-4 border-2 border-dashed border-navy/35 hover:border-navy hover:bg-navy/5 text-navy text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors min-h-[42px]"
+          >
+            <Plus size={16} /> Añadir otro cotejo de mercancía (otro albarán)
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function InstallationWorkflowSection({
   task,
   orderAttachments,
@@ -421,9 +908,6 @@ export function InstallationWorkflowSection({
     toDateInputValue(task.scheduled_date)
   );
   const [savingSchedule, setSavingSchedule] = useState(false);
-
-  const [checkNotes, setCheckNotes] = useState(task.merchandise_check_notes || '');
-  const [savingCheck, setSavingCheck] = useState(false);
 
   const [uploadingOrder, setUploadingOrder] = useState(false);
   const [uploadingInterest, setUploadingInterest] = useState(false);
@@ -478,32 +962,6 @@ export function InstallationWorkflowSection({
       onFeedback(err instanceof Error ? err.message : 'No se pudo guardar la fecha.');
     } finally {
       setSavingSchedule(false);
-    }
-  };
-
-  const handleToggleMerchandise = async (done: boolean) => {
-    setSavingCheck(true);
-    try {
-      await updateTaskFields(
-        task.id,
-        {
-          merchandise_check_done: done,
-          merchandise_check_notes: checkNotes.trim() || null,
-        },
-        currentUser
-      );
-      onFeedback(
-        done
-          ? 'Cotejo de mercancía marcado como REALIZADO.'
-          : 'Cotejo de mercancía marcado como NO REALIZADO.'
-      );
-      await onChanged();
-    } catch (err) {
-      onFeedback(
-        err instanceof Error ? err.message : 'Error actualizando el cotejo de mercancía.'
-      );
-    } finally {
-      setSavingCheck(false);
     }
   };
 
@@ -563,6 +1021,8 @@ export function InstallationWorkflowSection({
     (p) => p.name.trim().length > 0
   );
   const productsKey = JSON.stringify(savedProducts);
+  const effectiveChecks = getEffectiveMerchandiseChecks(task);
+  const checksKey = JSON.stringify(effectiveChecks);
 
   return (
     <div className="space-y-4">
@@ -669,89 +1129,16 @@ export function InstallationWorkflowSection({
         )}
       </div>
 
-      {/* 4. Checklist: Cotejo de mercancía */}
-      <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-            <CheckSquare size={16} className="text-magenta" /> Checklist: Cotejo de Mercancía
-          </h2>
-
-          {task.merchandise_check_done === true ? (
-            <span className="px-2.5 py-1 text-xs font-extrabold uppercase bg-success/15 text-success rounded-sm">
-              Realizado
-            </span>
-          ) : task.merchandise_check_done === false ? (
-            <span className="px-2.5 py-1 text-xs font-extrabold uppercase bg-danger/15 text-danger rounded-sm">
-              No realizado
-            </span>
-          ) : (
-            <span className="px-2.5 py-1 text-xs font-extrabold uppercase bg-amber-100 text-amber-800 rounded-sm">
-              Pendiente
-            </span>
-          )}
-        </div>
-
-        <p className="text-xs text-mid-grey">
-          Verifica que todo el material del pedido ha llegado completo y sin daños antes o al iniciar la instalación.
-        </p>
-
-        {!isDeleted && (
-          <>
-            <input
-              type="text"
-              value={checkNotes}
-              onChange={(e) => setCheckNotes(e.target.value)}
-              placeholder="Observaciones del cotejo (opcional, ej. Falta bandeja adicional)..."
-              className="w-full px-3 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                disabled={savingCheck}
-                onClick={() => handleToggleMerchandise(true)}
-                className={`flex items-center justify-center gap-2 py-3 px-4 border-2 text-xs font-extrabold uppercase tracking-wider min-h-[46px] transition-colors ${
-                  task.merchandise_check_done === true
-                    ? 'border-success bg-success text-white'
-                    : 'border-border bg-off-white text-charcoal hover:border-success'
-                }`}
-              >
-                {task.merchandise_check_done === true ? (
-                  <CheckSquare size={17} />
-                ) : (
-                  <Square size={17} />
-                )}
-                Cotejo Realizado
-              </button>
-
-              <button
-                type="button"
-                disabled={savingCheck}
-                onClick={() => handleToggleMerchandise(false)}
-                className={`flex items-center justify-center gap-2 py-3 px-4 border-2 text-xs font-extrabold uppercase tracking-wider min-h-[46px] transition-colors ${
-                  task.merchandise_check_done === false
-                    ? 'border-danger bg-danger text-white'
-                    : 'border-border bg-off-white text-charcoal hover:border-danger'
-                }`}
-              >
-                {task.merchandise_check_done === false ? (
-                  <XSquare size={17} />
-                ) : (
-                  <Square size={17} />
-                )}
-                No Realizado
-              </button>
-            </div>
-          </>
-        )}
-
-        {task.merchandise_checked_at && (
-          <p className="text-[11px] text-mid-grey">
-            Última verificación:{' '}
-            {new Date(task.merchandise_checked_at).toLocaleString('es-ES')}
-          </p>
-        )}
-      </div>
+      {/* 4. Checklist: Cotejo de mercancía con múltiples albaranes */}
+      <InstallationMerchandiseChecksCard
+        key={checksKey}
+        task={task}
+        initialChecks={effectiveChecks}
+        currentUser={currentUser}
+        isDeleted={isDeleted}
+        onChanged={onChanged}
+        onFeedback={onFeedback}
+      />
 
       {/* Modal Visor de Pedido / Documento de Interés */}
       {previewDoc && (

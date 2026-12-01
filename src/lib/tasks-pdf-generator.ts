@@ -1,5 +1,10 @@
 import { jsPDF } from 'jspdf';
 import { formatRelativeAge, getScheduledDateTag } from '@/lib/dashboard-helpers';
+import {
+  deriveLegacyMerchandiseSummary,
+  getEffectiveMerchandiseChecks,
+  getMerchandiseDeliveryNotes,
+} from '@/lib/merchandise-checks';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
 import { getSlaStatus } from '@/lib/sla';
 import { formatDateOnlyEs } from '@/lib/task-dates';
@@ -570,9 +575,20 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       const schedTag = task.scheduled_date
         ? getScheduledDateTag(task.scheduled_date, now).label
         : null;
+      const effectiveChecks = getEffectiveMerchandiseChecks(task);
+      const merchSummary = deriveLegacyMerchandiseSummary(effectiveChecks);
+      const deliveryNotes = getMerchandiseDeliveryNotes({
+        merchandise_checks: effectiveChecks,
+      });
       const merchLabel =
-        task.merchandise_check_done === true
-          ? 'Cotejo: Realizado'
+        merchSummary.done === true
+          ? deliveryNotes.length > 1
+            ? `Cotejo: Realizado (${deliveryNotes.length})`
+            : 'Cotejo: Realizado'
+          : merchSummary.done === false
+          ? 'Cotejo: No realizado'
+          : merchSummary.doneCount > 0
+          ? `Cotejo: ${merchSummary.doneCount}/${merchSummary.totalCount}`
           : 'Cotejo: Pendiente';
       const bits = [
         task.scheduled_date
@@ -582,19 +598,30 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
           : 'Fecha acordada: Pendiente de asignar',
         task.equipment_ref ? `Equipo: ${task.equipment_ref}` : null,
         merchLabel,
+        deliveryNotes.length > 0 ? `Alb.: ${deliveryNotes.join(', ')}` : null,
       ].filter(Boolean);
       detailHeader = bits.join(' · ');
     }
 
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.3);
+    const detailHeaderLines = detailHeader
+      ? (doc.splitTextToSize(sanitizePdfText(detailHeader), CW - 10) as string[]).slice(0, 3)
+      : [];
+
     const descPrefix = tt === 'installation' ? 'Solicitud de instalación: ' : '';
-    const descText = sanitizePdfText(`${descPrefix}${task.problem_desc || 'Sin descripción.'}`);
+    const descBody =
+      task.problem_desc?.trim() ||
+      (tt === 'installation' ? 'Sin observaciones adicionales.' : 'Sin descripción.');
+    const descText = sanitizePdfText(`${descPrefix}${descBody}`);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     const descLines = (doc.splitTextToSize(descText, CW - 10) as string[]).slice(0, 4);
 
     // Calcular altura exacta de la ficha para evitar saltos de página partidos
     const customerBlockH = 5 + (addr ? 4 : 0) + (contactParts.length > 0 ? 4 : 0) + 2;
-    const detailHeaderH = detailHeader ? 4.4 : 0;
+    const detailHeaderH =
+      detailHeaderLines.length > 0 ? detailHeaderLines.length * 3.8 + 0.8 : 0;
     const descBlockH = descLines.length * 3.8;
     const cardH = 10.5 + customerBlockH + detailHeaderH + descBlockH + 4.5;
 
@@ -710,11 +737,11 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
 
     // Detalle operativo + descripción / solicitud
     let dy = custY + customerBlockH + 4;
-    if (detailHeader) {
+    if (detailHeaderLines.length > 0) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.3);
       setColorText(tt === 'installation' ? COLOR.PETROL : COLOR.NAVY);
-      doc.text(sanitizePdfText(detailHeader).slice(0, 98), M + 4.5, dy);
+      doc.text(detailHeaderLines, M + 4.5, dy);
       dy += detailHeaderH;
     }
 

@@ -418,4 +418,26 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
     expect(adminText).not.toContain('PRODUCTO SECRETO');
     expect(adminText).not.toContain('VS-2026-0099');
   });
+
+  it('muestra albaranes de cotejo y maneja instalaciones sin descripción en el listado PDF', async () => {
+    const inst = sampleTasks.find((t) => t.id === 'open-inst-unsched')!;
+    const instWithAlbaranes = {
+      ...inst,
+      problem_desc: '',
+      merchandise_check_done: true,
+      merchandise_checks: [
+        { id: 'c1', delivery_note: 'ALB-LIST-01', status: 'done' as const },
+        { id: 'c2', delivery_note: 'ALB-LIST-02', status: 'done' as const },
+      ],
+    };
+
+    const blob = generateTasksPDF({
+      tasks: [instWithAlbaranes],
+      viewer: techViewer,
+      now: fixedNow,
+    });
+    const rawText = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    expect(rawText).toContain('ALB-LIST-01, ALB-LIST-02');
+    expect(rawText).toContain('Sin observaciones adicionales.');
+  });
 });

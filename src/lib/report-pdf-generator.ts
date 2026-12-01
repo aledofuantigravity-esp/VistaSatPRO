@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { formatDurationLabel, sanitizePdfText } from '@/lib/pdf-helpers';
+import { getMerchandiseDeliveryNotes } from '@/lib/merchandise-checks';
 import {
   computeReportAnalytics,
   type ReportFiltersSummary,
@@ -1433,6 +1434,32 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.text(sanitizePdfText(dur).slice(0, 10), M + CW - 2, y + 4.1, { align: 'right' });
 
       y += rowH;
+
+      const instAlbaranes =
+        tt === 'installation' ? getMerchandiseDeliveryNotes(t) : [];
+      if (instAlbaranes.length > 0) {
+        const subH = 4.6;
+        if (y + subH > MAX_Y) {
+          addContinuationPage();
+          drawTasksHeader();
+        }
+        setColorFill(COLOR.SOFT_NAVY);
+        setColorDraw(COLOR.BORDER);
+        doc.setLineWidth(0.15);
+        doc.rect(M, y, CW, subH, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.6);
+        setColorText(COLOR.NAVY);
+        doc.text('Albaranes cotejados:', M + 4, y + 3.2);
+        doc.setFont('helvetica', 'normal');
+        setColorText(COLOR.CHARCOAL);
+        doc.text(
+          sanitizePdfText(instAlbaranes.join(', ')).slice(0, 95),
+          M + 31,
+          y + 3.2
+        );
+        y += subH;
+      }
     });
 
     if (input.tasks.length > 100) {

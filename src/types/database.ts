@@ -92,6 +92,18 @@ export interface InstallationProductItem {
   qty: number;
 }
 
+export type MerchandiseCheckStatus = 'pending' | 'done' | 'not_done';
+
+export interface MerchandiseCheckItem {
+  id: string;
+  delivery_note: string;
+  status: MerchandiseCheckStatus;
+  notes?: string | null;
+  checked_at?: string | null;
+  checked_by?: string | null;
+  checked_by_name?: string | null;
+}
+
 export interface PartCatalogItem {
   id: string;
   name: string;
@@ -174,6 +186,7 @@ export interface Task {
   merchandise_check_notes?: string | null;
   merchandise_checked_at?: string | null;
   merchandise_checked_by?: string | null;
+  merchandise_checks?: MerchandiseCheckItem[];
   physical_work_order_attached?: boolean | null;
   meter_bw?: number | null;
   meter_color?: number | null;

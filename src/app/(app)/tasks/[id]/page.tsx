@@ -840,7 +840,13 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     </div>
                   )}
                   <div className="p-3 bg-off-white border-l-4 border-petrol text-sm text-dark-grey leading-relaxed">
-                    {task.problem_desc}
+                    {task.problem_desc?.trim() ? (
+                      task.problem_desc
+                    ) : (
+                      <span className="italic text-mid-grey">
+                        Sin observaciones adicionales de alcance.
+                      </span>
+                    )}
                   </div>
                 </div>
               );

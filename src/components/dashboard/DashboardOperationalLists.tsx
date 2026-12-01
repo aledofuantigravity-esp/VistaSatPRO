@@ -19,6 +19,10 @@ import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge
 import { TaskCard } from '@/components/ui/TaskCard';
 import { formatRelativeAge, getScheduledDateTag } from '@/lib/dashboard-helpers';
 import {
+  deriveLegacyMerchandiseSummary,
+  getEffectiveMerchandiseChecks,
+} from '@/lib/merchandise-checks';
+import {
   resolveTaskType,
   TASK_TYPE_META,
   type Task,
@@ -457,21 +461,24 @@ function InstallationCard({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/70">
           <div className="flex items-center gap-1.5 flex-wrap">
             <StatusBadge status={task.status} />
-            <span
-              className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-xs ${
-                task.merchandise_check_done === true
-                  ? 'bg-success/15 text-success'
-                  : task.merchandise_check_done === false
-                  ? 'bg-danger/15 text-danger'
-                  : 'bg-off-white text-mid-grey border border-border'
-              }`}
-            >
-              {task.merchandise_check_done === true
-                ? 'Cotejo OK'
-                : task.merchandise_check_done === false
-                ? 'Cotejo incid.'
-                : 'Cotejo pend.'}
-            </span>
+            {(() => {
+              const merch = deriveLegacyMerchandiseSummary(
+                getEffectiveMerchandiseChecks(task)
+              );
+              return (
+                <span
+                  className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-xs ${
+                    merch.done === true
+                      ? 'bg-success/15 text-success'
+                      : merch.done === false
+                      ? 'bg-danger/15 text-danger'
+                      : 'bg-off-white text-mid-grey border border-border'
+                  }`}
+                >
+                  {merch.shortBadge}
+                </span>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-2 text-xs text-mid-grey">

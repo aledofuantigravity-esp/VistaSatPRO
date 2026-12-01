@@ -260,4 +260,53 @@ describe('pdf-helpers y generateTaskPDF', () => {
     const rmaLatin1 = Buffer.from(await rmaBlob.arrayBuffer()).toString('latin1');
     expect(rmaLatin1).not.toContain('ALB-NO-DEBE-SALIR');
   });
+
+  it('muestra múltiples albaranes de cotejo en PDFs cliente e interno y soporta alcance opcional en instalaciones', async () => {
+    const instTask = makeTask('installation');
+    instTask.problem_desc = '';
+    instTask.merchandise_checks = [
+      {
+        id: 'mc-1',
+        delivery_note: 'ALB-INST-001',
+        status: 'done',
+        notes: 'Cabecera y bandeja OK',
+        checked_at: '2026-12-01T09:15:00Z',
+        checked_by: 'tech-1',
+        checked_by_name: 'Carlos Técnico',
+      },
+      {
+        id: 'mc-2',
+        delivery_note: 'ALB-INST-002',
+        status: 'done',
+        notes: null,
+        checked_at: '2026-12-01T11:45:00Z',
+        checked_by: 'tech-1',
+        checked_by_name: 'Carlos Técnico',
+      },
+    ];
+
+    const clientBlob = generateTaskPDF(instTask, sampleHistory, [], [], {
+      variant: 'client',
+    });
+    const internalBlob = generateTaskPDF(instTask, sampleHistory, [], [], {
+      variant: 'internal',
+    });
+
+    const unescapePdf = (raw: string) => raw.replace(/\\\(/g, '(').replace(/\\\)/g, ')');
+    const clientText = unescapePdf(Buffer.from(await clientBlob.arrayBuffer()).toString('latin1'));
+    const internalText = unescapePdf(
+      Buffer.from(await internalBlob.arrayBuffer()).toString('latin1')
+    );
+
+    for (const raw of [clientText, internalText]) {
+      expect(raw).toContain('COTEJOS DE MERCANC');
+      expect(raw).toContain('ALB-INST-001');
+      expect(raw).toContain('ALB-INST-002');
+      expect(raw).toContain('REALIZADO (2)');
+      expect(raw).toContain('Sin observaciones adicionales de alcance.');
+    }
+
+    // El nombre del técnico verificador aparece en interno y no en copia cliente
+    expect(internalText).toContain('Carlos');
+  });
 });

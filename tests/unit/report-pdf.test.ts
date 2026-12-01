@@ -116,6 +116,10 @@ const sampleTasks: Task[] = [
     ],
     scheduled_date: '2026-11-16',
     merchandise_check_done: true,
+    merchandise_checks: [
+      { id: 'mc-r1', delivery_note: 'ALB-REP-101', status: 'done' },
+      { id: 'mc-r2', delivery_note: 'ALB-REP-102', status: 'done' },
+    ],
     physical_work_order_attached: true,
     client_signature_url: null,
     signer_name: 'Carlos',
@@ -273,8 +277,10 @@ describe('report-analytics y report-pdf-generator', () => {
     expect(internalText).toContain('COSTE EST.');
     expect(internalText).toContain('160,00 EUR');
     expect(internalText).toContain('Multifuncion Ricoh IM C3500');
+    expect(internalText).toContain('ALB-REP-101, ALB-REP-102');
 
     expect(clientText).toContain('INFORME PARA CLIENTE');
+    expect(clientText).toContain('ALB-REP-101, ALB-REP-102');
     expect(clientText).toContain('TIEMPO MEDIO POR TIPO');
     expect(clientText).toContain('Partes Creados por Usuario');
     expect(clientText).toContain('Laura Navarro');

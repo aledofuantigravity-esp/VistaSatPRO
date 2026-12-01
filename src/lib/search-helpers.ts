@@ -84,6 +84,10 @@ export function buildTaskSearchHaystack(task: Task): string {
     parts.push(prod.name);
   }
 
+  for (const check of task.merchandise_checks || []) {
+    parts.push(check.delivery_note, check.notes);
+  }
+
   return parts.filter(Boolean).join(' ');
 }
 
@@ -130,6 +134,13 @@ export function detectTaskMatchContext(
   if (tokens.length === 0) return null;
 
   const fieldChecks: Array<{ label: string; value: string | null | undefined }> = [
+    {
+      label: 'Albarán cotejo',
+      value: (task.merchandise_checks || [])
+        .map((c) => c.delivery_note)
+        .filter(Boolean)
+        .join(', '),
+    },
     { label: 'Albarán CRM', value: task.crm_delivery_note },
     { label: 'Nº de serie', value: task.equipment_sn },
     {
@@ -151,7 +162,15 @@ export function detectTaskMatchContext(
         .filter(Boolean)
         .join(' · '),
     },
-    { label: 'Cotejo', value: task.merchandise_check_notes },
+    {
+      label: 'Cotejo',
+      value: [
+        task.merchandise_check_notes,
+        ...(task.merchandise_checks || []).map((c) => c.notes),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    },
     { label: 'Motivo papelera', value: task.deletion_reason },
   ];
 
@@ -180,7 +199,12 @@ export function scoreTaskSearchRelevance(task: Task, query: string): number {
   const tokens = tokenizeSearchQuery(query);
   let score = 0;
 
-  const keyIdentifiers = [task.code, task.equipment_sn, task.crm_delivery_note]
+  const keyIdentifiers = [
+    task.code,
+    task.equipment_sn,
+    task.crm_delivery_note,
+    ...(task.merchandise_checks || []).map((c) => c.delivery_note),
+  ]
     .map(normalizeSearchText)
     .filter(Boolean);
 
