@@ -1,19 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { CalendarClock, CalendarCheck2, ChevronDown, ChevronUp, Clock, Hourglass } from 'lucide-react';
+import { CalendarClock, CalendarCheck2, CalendarDays, ChevronDown, ChevronUp, Clock, Hourglass } from 'lucide-react';
 import {
   calculateElapsedDaysAndHours,
+  formatDateOnlyEs,
   formatFullDayDateTime,
   getEffectiveClosedAt,
 } from '@/lib/task-dates';
-import type { Task } from '@/types/database';
+import { resolveTaskType, type Task } from '@/types/database';
 
 export function TaskDatesSummarySection({ task }: { task: Task }) {
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
   const closedAt = getEffectiveClosedAt(task);
   const elapsed = calculateElapsedDaysAndHours(task.created_at, closedAt);
+  const isSuggestedDateVisible =
+    resolveTaskType(task) !== 'installation' && Boolean(task.scheduled_date);
 
   const shortOpening = new Date(task.created_at).toLocaleDateString('es-ES', {
     day: '2-digit',
@@ -120,6 +123,20 @@ export function TaskDatesSummarySection({ task }: { task: Task }) {
           </p>
         </div>
       </div>
+
+      {isSuggestedDateVisible && task.scheduled_date && (
+        <div
+          className={`${
+            mobileExpanded ? 'flex' : 'hidden sm:flex'
+          } items-center gap-2 px-3 py-2 bg-navy/5 border border-dashed border-navy/35 rounded-sm text-xs text-navy`}
+        >
+          <CalendarDays size={15} className="text-magenta flex-shrink-0" />
+          <span>
+            <strong>Fecha sugerida de intervención:</strong>{' '}
+            {formatDateOnlyEs(task.scheduled_date, 'full')}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

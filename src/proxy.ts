@@ -98,6 +98,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/tasks') ||
     pathname.startsWith('/installations') ||
+    pathname.startsWith('/calendar') ||
     pathname.startsWith('/customers') ||
     pathname.startsWith('/parts') ||
     pathname.startsWith('/users') ||
@@ -138,7 +139,7 @@ export async function proxy(request: NextRequest) {
     }
 
     if (
-      pathname.startsWith('/reports') &&
+      (pathname.startsWith('/reports') || pathname.startsWith('/calendar')) &&
       prof?.role !== 'admin' &&
       prof?.role !== 'coordinator'
     ) {

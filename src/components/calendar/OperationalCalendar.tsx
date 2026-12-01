@@ -1,0 +1,1184 @@
+'use client';
+
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  Calendar,
+  CalendarClock,
+  CalendarDays,
+  CalendarPlus,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Clock,
+  ExternalLink,
+  FileDown,
+  Inbox,
+  MapPin,
+  Plus,
+  Search,
+  UserCheck,
+} from 'lucide-react';
+import {
+  CalendarReassignModal,
+  CalendarScheduleModal,
+} from '@/components/calendar/CalendarQuickModals';
+import { UnscheduledDrawer } from '@/components/calendar/UnscheduledDrawer';
+import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import {
+  addDaysToDateKey,
+  buildAgendaGroups,
+  buildCalendarEvents,
+  buildCalendarGridDays,
+  computeCalendarPeriodKpis,
+  getMondayOfWeek,
+  getOverduePlannedEvents,
+  getUnscheduledOpenTasks,
+  groupEventsByDay,
+  toLocalDateKey,
+  type CalendarCategoryFilter,
+  type CalendarEvent,
+  type CalendarViewMode,
+} from '@/lib/calendar-helpers';
+import { updateTaskFields } from '@/lib/data-service';
+import { downloadInstallationIcs } from '@/lib/ics';
+import {
+  deriveLegacyMerchandiseSummary,
+  getEffectiveMerchandiseChecks,
+  getMerchandiseDeliveryNotes,
+} from '@/lib/merchandise-checks';
+import { formatDateOnlyEs } from '@/lib/task-dates';
+import {
+  TASK_TYPE_META,
+  type Profile,
+  type Task,
+  type TaskType,
+} from '@/types/database';
+
+interface OperationalCalendarProps {
+  tasks: Task[];
+  technicians: Profile[];
+  currentUser: Profile;
+  onRefresh: () => Promise<void>;
+}
+
+const WEEKDAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+function getSuggestedBorderClasses(taskType: TaskType): string {
+  if (taskType === 'cxc_incident') return 'border-magenta text-magenta bg-magenta/10';
+  if (taskType === 'task') return 'border-plum text-plum bg-plum/10';
+  return 'border-navy text-navy bg-navy/5';
+}
+
+function CalendarEventCard({
+  ev,
+  savingTaskId,
+  onOpenSchedule,
+  onOpenReassign,
+}: {
+  ev: CalendarEvent;
+  savingTaskId: string | null;
+  onOpenSchedule: (task: Task) => void;
+  onOpenReassign: (task: Task) => void;
+}) {
+  const t = ev.task;
+  const isInstClosed = ev.kind === 'installation_closed';
+  const isSla = ev.kind === 'sla_due';
+  const isUrgentOrHigh = t.priority === 'urgent' || t.priority === 'high';
+  const isSaving = savingTaskId === t.id;
+
+  const merchChecks = isInstClosed ? getEffectiveMerchandiseChecks(t) : [];
+  const merchSummary = isInstClosed ? deriveLegacyMerchandiseSummary(merchChecks) : null;
+  const albaranes = isInstClosed
+    ? getMerchandiseDeliveryNotes({ merchandise_checks: merchChecks })
+    : [];
+
+  return (
+    <div
+      className={`p-3 rounded-sm border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+        ev.isOverdue && !isSla
+          ? 'bg-danger/5 border-danger/40'
+          : isInstClosed
+          ? 'bg-petrol/[0.04] border-petrol/40'
+          : isSla
+          ? 'bg-warning/5 border-warning/40'
+          : 'bg-off-white/70 border-dashed border-navy/40'
+      }`}
+    >
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-extrabold text-navy">{t.code}</span>
+
+          {isInstClosed ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-petrol text-white rounded-xs">
+              <CalendarClock size={10} /> Instalación · Cerrada
+            </span>
+          ) : isSla ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-warning/20 text-warning border border-warning/40 rounded-xs">
+              <Clock size={10} /> Vence SLA {ev.timeLabel}
+            </span>
+          ) : (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase border border-dashed rounded-xs ${getSuggestedBorderClasses(
+                ev.taskType
+              )}`}
+            >
+              {TASK_TYPE_META[ev.taskType].shortLabel} · Sugerida
+            </span>
+          )}
+
+          <StatusBadge status={t.status} />
+          {isUrgentOrHigh && <PriorityBadge priority={t.priority} />}
+
+          {ev.isOverdue && !isSla && (
+            <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-danger/15 text-danger rounded-xs">
+              Fecha pasada
+            </span>
+          )}
+
+          {merchSummary && (
+            <span
+              className={`px-1.5 py-0.5 text-[10px] font-bold uppercase rounded-xs ${
+                merchSummary.done === true
+                  ? 'bg-success/15 text-success'
+                  : merchSummary.done === false
+                  ? 'bg-danger/15 text-danger'
+                  : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {merchSummary.shortBadge}
+              {albaranes.length > 0 ? ` · ${albaranes.join(', ')}` : ''}
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-charcoal truncate">
+            {t.customer?.name || 'Cliente'}
+            {t.equipment_ref ? ` · ${t.equipment_ref}` : ''}
+          </p>
+          {(t.site_city || t.customer?.city || t.site_address) && (
+            <p className="text-[11px] text-mid-grey truncate flex items-center gap-1 mt-0.5">
+              <MapPin size={11} className="text-magenta flex-shrink-0" />
+              {[t.site_address, t.site_city || t.customer?.city]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {!isInstClosed && t.problem_desc?.trim() && (
+            <p className="text-[11px] text-dark-grey line-clamp-1 mt-0.5">
+              {t.problem_desc}
+            </p>
+          )}
+          <p className="text-[11px] text-mid-grey mt-0.5">
+            Técnico:{' '}
+            <strong className="text-charcoal">
+              {t.assignee?.full_name || 'Sin asignar'}
+            </strong>
+          </p>
+        </div>
+      </div>
+
+      {/* Acciones rápidas */}
+      <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() => onOpenSchedule(t)}
+          className="px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-navy rounded-xs disabled:opacity-50"
+        >
+          Cambiar fecha
+        </button>
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() => onOpenReassign(t)}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-charcoal rounded-xs disabled:opacity-50"
+        >
+          <UserCheck size={12} /> Técnico
+        </button>
+        {isInstClosed && t.scheduled_date && (
+          <button
+            type="button"
+            onClick={() => downloadInstallationIcs(t)}
+            className="inline-flex items-center gap-1 px-2 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-petrol rounded-xs"
+            title="Descargar evento .ics"
+          >
+            <CalendarPlus size={12} /> .ics
+          </button>
+        )}
+        <Link
+          href={`/tasks/${t.id}`}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-navy hover:bg-navy-dark text-white text-[11px] font-bold rounded-xs"
+        >
+          Ver ficha <ExternalLink size={11} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function OperationalCalendar({
+  tasks,
+  technicians,
+  currentUser,
+  onRefresh,
+}: OperationalCalendarProps) {
+  const todayKey = toLocalDateKey(new Date());
+  const tomorrowKey = addDaysToDateKey(todayKey, 1);
+
+  const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
+  const [category, setCategory] = useState<CalendarCategoryFilter>('all');
+  const [techId, setTechId] = useState('all');
+  const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
+  const [showCompleted, setShowCompleted] = useState(false);
+  const [showSla, setShowSla] = useState(false);
+
+  const [cursorDate, setCursorDate] = useState(() => new Date());
+  const [selectedDayKey, setSelectedDayKey] = useState(() => toLocalDateKey(new Date()));
+
+  const [unscheduledOpen, setUnscheduledOpen] = useState(false);
+  const [overdueExpanded, setOverdueExpanded] = useState(true);
+  const [scheduleModalState, setScheduleModalState] = useState<{
+    task: Task;
+    initialDateKey?: string;
+  } | null>(null);
+  const [reassignTask, setReassignTask] = useState<Task | null>(null);
+
+  const [savingTaskId, setSavingTaskId] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const overdueRef = useRef<HTMLDivElement | null>(null);
+
+  const activeTechs = useMemo(
+    () => technicians.filter((t) => t.role === 'technician' && t.is_active),
+    [technicians]
+  );
+
+  const events = useMemo(
+    () =>
+      buildCalendarEvents(tasks, {
+        category,
+        techId,
+        showCompleted,
+        showSla,
+        searchQuery: deferredSearch,
+        todayKey,
+      }),
+    [tasks, category, techId, showCompleted, showSla, deferredSearch, todayKey]
+  );
+
+  const eventsByDay = useMemo(() => groupEventsByDay(events), [events]);
+
+  const overdueEvents = useMemo(
+    () => getOverduePlannedEvents(events, todayKey),
+    [events, todayKey]
+  );
+
+  const unscheduled = useMemo(
+    () =>
+      getUnscheduledOpenTasks(tasks, {
+        techId,
+        searchQuery: deferredSearch,
+      }),
+    [tasks, techId, deferredSearch]
+  );
+
+  const unscheduledTotal =
+    unscheduled.installations.length + unscheduled.otherTasks.length;
+
+  const gridDays = useMemo(
+    () =>
+      buildCalendarGridDays(
+        cursorDate,
+        viewMode === 'week' ? 'week' : 'month'
+      ),
+    [cursorDate, viewMode]
+  );
+
+  const periodRange = useMemo(() => {
+    if (viewMode === 'week') {
+      const monday = getMondayOfWeek(cursorDate);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      return {
+        startKey: toLocalDateKey(monday),
+        endKey: toLocalDateKey(sunday),
+      };
+    }
+    const firstOfMonth = new Date(
+      cursorDate.getFullYear(),
+      cursorDate.getMonth(),
+      1
+    );
+    const lastOfMonth = new Date(
+      cursorDate.getFullYear(),
+      cursorDate.getMonth() + 1,
+      0
+    );
+    return {
+      startKey: toLocalDateKey(firstOfMonth),
+      endKey: toLocalDateKey(lastOfMonth),
+    };
+  }, [cursorDate, viewMode]);
+
+  const kpis = useMemo(
+    () =>
+      computeCalendarPeriodKpis(
+        events,
+        unscheduledTotal,
+        periodRange.startKey,
+        periodRange.endKey,
+        todayKey
+      ),
+    [events, unscheduledTotal, periodRange, todayKey]
+  );
+
+  const agendaGroups = useMemo(
+    () => buildAgendaGroups(events, todayKey),
+    [events, todayKey]
+  );
+
+  const periodTitle = useMemo(() => {
+    if (viewMode === 'month') {
+      return cursorDate.toLocaleDateString('es-ES', {
+        month: 'long',
+        year: 'numeric',
+      });
+    }
+    if (viewMode === 'week') {
+      const monday = getMondayOfWeek(cursorDate);
+      const sunday = new Date(monday);
+      sunday.setDate(monday.getDate() + 6);
+      return `${monday.toLocaleDateString('es-ES', {
+        day: '2-digit',
+        month: 'short',
+      })} – ${sunday.toLocaleDateString('es-ES', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })}`;
+    }
+    return 'Agenda cronológica';
+  }, [cursorDate, viewMode]);
+
+  const showToast = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback(null), 3800);
+  };
+
+  const handleSaveDate = async (task: Task, dateKey: string | null) => {
+    setSavingTaskId(task.id);
+    try {
+      const nextIso = dateKey ? `${dateKey}T12:00:00.000Z` : null;
+      await updateTaskFields(task.id, { scheduled_date: nextIso }, currentUser);
+      setScheduleModalState(null);
+      const isInst = task.task_type === 'installation';
+      showToast(
+        nextIso
+          ? `${isInst ? 'Fecha cerrada' : 'Fecha sugerida'} fijada para ${task.code} (${formatDateOnlyEs(
+              nextIso,
+              'short'
+            )}).`
+          : `Fecha eliminada en ${task.code}.`
+      );
+      await onRefresh();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'No se pudo actualizar la fecha.'
+      );
+    } finally {
+      setSavingTaskId(null);
+    }
+  };
+
+  const handleReassignTech = async (task: Task, nextTechId: string) => {
+    setSavingTaskId(task.id);
+    try {
+      await updateTaskFields(task.id, { assigned_to: nextTechId }, currentUser);
+      setReassignTask(null);
+      const techName =
+        activeTechs.find((t) => t.id === nextTechId)?.full_name || 'técnico';
+      showToast(`${task.code} reasignado a ${techName}.`);
+      await onRefresh();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'No se pudo reasignar el técnico.'
+      );
+    } finally {
+      setSavingTaskId(null);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const { downloadCalendarPlanPDF } = await import(
+        '@/lib/calendar-pdf-generator'
+      );
+      const categoryLabel =
+        category === 'installations'
+          ? 'Solo instalaciones (cerradas)'
+          : category === 'suggested'
+          ? 'Solo tareas (sugeridas)'
+          : 'Todas (instalaciones + sugeridas)';
+      const techLabel =
+        techId === 'all'
+          ? 'Todos los técnicos'
+          : activeTechs.find((t) => t.id === techId)?.full_name || 'Técnico';
+
+      const periodEvents =
+        viewMode === 'agenda'
+          ? events
+          : events.filter(
+              (ev) =>
+                ev.dateKey >= periodRange.startKey &&
+                ev.dateKey <= periodRange.endKey
+            );
+
+      await downloadCalendarPlanPDF({
+        periodTitle,
+        periodSlug:
+          viewMode === 'agenda' ? `agenda_${todayKey}` : periodRange.startKey,
+        categoryLabel,
+        techLabel,
+        generatedBy: currentUser.full_name,
+        events: periodEvents,
+        kpis,
+        todayKey,
+      });
+      showToast('Hoja de Planificación PDF descargada.');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'No se pudo generar el PDF.'
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const moveCursor = (dir: -1 | 1) => {
+    setCursorDate((prev) => {
+      const next = new Date(prev);
+      if (viewMode === 'week') next.setDate(prev.getDate() + dir * 7);
+      else next.setMonth(prev.getMonth() + dir);
+      return next;
+    });
+  };
+
+  const goToday = () => {
+    const now = new Date();
+    setCursorDate(now);
+    setSelectedDayKey(toLocalDateKey(now));
+  };
+
+  const selectedDayEvents = eventsByDay.get(selectedDayKey) || [];
+
+  return (
+    <div className="p-4 sm:p-6 space-y-4 min-w-0">
+      {feedback && (
+        <div className="p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card">
+          {feedback}
+        </div>
+      )}
+
+      {/* Cabecera */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
+            <CalendarDays size={22} className="text-navy flex-shrink-0" />{' '}
+            Calendario Operativo
+          </h1>
+          <p className="text-xs text-mid-grey mt-0.5">
+            Instalaciones con fecha cerrada y fechas sugeridas de intervención para el resto de partes
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleExportPdf()}
+            isLoading={exportingPdf}
+          >
+            <FileDown size={15} /> PDF Agenda
+          </Button>
+
+          <button
+            type="button"
+            onClick={() => setUnscheduledOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 border text-xs font-bold rounded-xs min-h-[36px] transition-colors ${
+              unscheduledOpen
+                ? 'bg-navy text-white border-navy'
+                : 'bg-white text-navy border-border hover:border-navy'
+            }`}
+          >
+            <Inbox size={14} className="text-magenta" />
+            Sin planificar ({unscheduledTotal})
+          </button>
+
+          <Link href="/tasks/new">
+            <Button variant="accent" size="sm">
+              <Plus size={15} /> Nueva Tarea
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* 4 KPIs rápidos clicables */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button
+          type="button"
+          onClick={() =>
+            setCategory((prev) =>
+              prev === 'installations' ? 'all' : 'installations'
+            )
+          }
+          className={`p-3 rounded-md text-left border transition-all ${
+            category === 'installations'
+              ? 'bg-petrol text-white border-petrol shadow-card'
+              : 'bg-white text-charcoal border-border hover:border-petrol'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-xl font-extrabold leading-none">
+              {kpis.installationsInPeriod}
+            </p>
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs ${
+                category === 'installations'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-petrol/10 text-petrol'
+              }`}
+            >
+              Hoy: {kpis.installationsToday}
+            </span>
+          </div>
+          <p
+            className={`text-[11px] font-bold uppercase mt-1.5 ${
+              category === 'installations' ? 'text-white/85' : 'text-mid-grey'
+            }`}
+          >
+            Instalaciones cerradas
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setCategory((prev) => (prev === 'suggested' ? 'all' : 'suggested'))
+          }
+          className={`p-3 rounded-md text-left border transition-all ${
+            category === 'suggested'
+              ? 'bg-navy text-white border-navy shadow-card'
+              : 'bg-white text-charcoal border-border hover:border-navy'
+          }`}
+        >
+          <p className="text-xl font-extrabold leading-none">
+            {kpis.suggestedInPeriod}
+          </p>
+          <p
+            className={`text-[11px] font-bold uppercase mt-1.5 ${
+              category === 'suggested' ? 'text-white/85' : 'text-mid-grey'
+            }`}
+          >
+            Fechas sugeridas (RMA/CXC/Tarea)
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setUnscheduledOpen((prev) => !prev)}
+          className={`p-3 rounded-md text-left border transition-all ${
+            unscheduledOpen
+              ? 'bg-magenta text-white border-magenta shadow-card'
+              : 'bg-white text-charcoal border-border hover:border-magenta'
+          }`}
+        >
+          <p className="text-xl font-extrabold leading-none">
+            {kpis.unscheduledTotal}
+          </p>
+          <p
+            className={`text-[11px] font-bold uppercase mt-1.5 ${
+              unscheduledOpen ? 'text-white/85' : 'text-mid-grey'
+            }`}
+          >
+            Pendientes sin planificar
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setOverdueExpanded(true);
+            overdueRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className={`p-3 rounded-md text-left border transition-all ${
+            kpis.overdueCount > 0
+              ? 'bg-danger/5 text-charcoal border-danger/40 hover:border-danger'
+              : 'bg-white text-charcoal border-border'
+          }`}
+        >
+          <p
+            className={`text-xl font-extrabold leading-none ${
+              kpis.overdueCount > 0 ? 'text-danger' : 'text-success'
+            }`}
+          >
+            {kpis.overdueCount}
+          </p>
+          <p className="text-[11px] font-bold uppercase mt-1.5 text-mid-grey">
+            Fechas pasadas sin cerrar
+          </p>
+        </button>
+      </div>
+
+      {/* Sugerencia 5: Sección de fechas atrasadas sin cerrar */}
+      {overdueEvents.length > 0 && (
+        <div
+          ref={overdueRef}
+          className="bg-white rounded-md shadow-card border border-danger/40 overflow-hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setOverdueExpanded((prev) => !prev)}
+            className="w-full px-4 py-2.5 bg-danger/10 flex items-center justify-between gap-2 text-left"
+          >
+            <span className="text-xs font-extrabold uppercase tracking-wider text-danger flex items-center gap-2">
+              <AlertTriangle size={15} />
+              Fechas pasadas pendientes de cierre ({overdueEvents.length})
+            </span>
+            <span className="text-[11px] font-bold text-danger inline-flex items-center gap-1">
+              {overdueExpanded ? (
+                <>
+                  Ocultar <ChevronUp size={14} />
+                </>
+              ) : (
+                <>
+                  Revisar y reprogramar <ChevronDown size={14} />
+                </>
+              )}
+            </span>
+          </button>
+
+          {overdueExpanded && (
+            <div className="divide-y divide-border/70 max-h-60 overflow-y-auto">
+              {overdueEvents.map((ev) => {
+                const isSaving = savingTaskId === ev.task.id;
+                const isInst = ev.kind === 'installation_closed';
+                return (
+                  <div
+                    key={`overdue-${ev.id}`}
+                    className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-navy">{ev.task.code}</span>
+                      <span
+                        className={`px-1.5 py-0.5 text-[10px] font-bold uppercase rounded-xs ${
+                          isInst
+                            ? 'bg-petrol text-white'
+                            : 'border border-dashed border-navy text-navy bg-navy/5'
+                        }`}
+                      >
+                        {isInst ? 'Cerrada' : 'Sugerida'} · {formatDateOnlyEs(ev.dateKey, 'short')}
+                      </span>
+                      <span className="font-semibold text-charcoal truncate">
+                        {ev.task.customer?.name || 'Cliente'}
+                      </span>
+                      <span className="text-mid-grey truncate">
+                        ({ev.task.assignee?.full_name || 'Sin asignar'})
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void handleSaveDate(ev.task, todayKey)}
+                        className="px-2 py-1 bg-navy text-white text-[11px] font-bold rounded-xs hover:bg-navy-dark disabled:opacity-50"
+                      >
+                        Mover a Hoy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => void handleSaveDate(ev.task, tomorrowKey)}
+                        className="px-2 py-1 bg-off-white border border-border text-charcoal text-[11px] font-bold rounded-xs hover:border-navy disabled:opacity-50"
+                      >
+                        Mañana
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => setScheduleModalState({ task: ev.task })}
+                        className="px-2 py-1 bg-white border border-border text-navy text-[11px] font-bold rounded-xs hover:border-navy disabled:opacity-50"
+                      >
+                        Elegir fecha
+                      </button>
+                      <Link
+                        href={`/tasks/${ev.task.id}`}
+                        className="p-1 text-navy hover:text-magenta"
+                        aria-label={`Ver parte ${ev.task.code}`}
+                      >
+                        <ExternalLink size={13} />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Barra de controles y filtros */}
+      <div className="bg-white rounded-md shadow-card p-3 sm:p-4 border border-border/60 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {/* Navegación temporal */}
+          <div className="flex items-center gap-1.5">
+            {viewMode !== 'agenda' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => moveCursor(-1)}
+                  className="p-2 border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
+                  aria-label="Periodo anterior"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={goToday}
+                  className="px-3 py-1.5 border border-border bg-off-white hover:bg-navy/5 text-xs font-bold text-navy rounded-xs"
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveCursor(1)}
+                  className="p-2 border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
+                  aria-label="Periodo siguiente"
+                >
+                  <ChevronRight size={16} />
+                </button>
+              </>
+            )}
+            <h2 className="text-sm sm:text-base font-extrabold text-charcoal capitalize ml-1">
+              {periodTitle}
+            </h2>
+          </div>
+
+          {/* Modos de vista: Mes | Semana | Agenda */}
+          <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white">
+            {(
+              [
+                { id: 'month', label: 'Mes' },
+                { id: 'week', label: 'Semana' },
+                { id: 'agenda', label: 'Agenda' },
+              ] as const
+            ).map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setViewMode(v.id)}
+                className={`px-3 py-1.5 text-xs font-bold transition-colors ${
+                  viewMode === v.id
+                    ? 'bg-navy text-white'
+                    : 'text-mid-grey hover:text-charcoal'
+                }`}
+              >
+                {v.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {/* Filtro categoría */}
+          <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white h-[38px]">
+            {(
+              [
+                { id: 'all', label: 'Todo' },
+                { id: 'installations', label: 'Instalaciones' },
+                { id: 'suggested', label: 'Sugeridas' },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCategory(c.id)}
+                className={`flex-1 px-2 text-xs font-bold transition-colors ${
+                  category === c.id
+                    ? 'bg-petrol text-white'
+                    : 'text-mid-grey hover:text-charcoal'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Selector técnico */}
+          <select
+            aria-label="Filtrar calendario por técnico"
+            value={techId}
+            onChange={(e) => setTechId(e.target.value)}
+            className="h-[38px] px-3 bg-bg-input border border-border text-xs font-semibold text-charcoal rounded-xs"
+          >
+            <option value="all">Todos los técnicos</option>
+            {activeTechs.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.full_name}
+              </option>
+            ))}
+          </select>
+
+          {/* Buscador */}
+          <div className="relative">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar cliente, código, equipo..."
+              className="w-full h-[38px] pl-8 pr-3 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
+            />
+          </div>
+
+          {/* Toggles opcionales */}
+          <div className="flex flex-wrap items-center gap-3 px-1 text-xs font-semibold text-dark-grey">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showCompleted}
+                onChange={(e) => setShowCompleted(e.target.checked)}
+                className="accent-navy"
+              />
+              Completadas
+            </label>
+            <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showSla}
+                onChange={(e) => setShowSla(e.target.checked)}
+                className="accent-magenta"
+              />
+              Límites SLA
+            </label>
+          </div>
+        </div>
+
+        {/* Leyenda rápida */}
+        <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-mid-grey pt-1 border-t border-border/60">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-2.5 rounded-xs bg-petrol inline-block" />
+            Instalación (fecha cerrada)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-2.5 rounded-xs border border-dashed border-navy bg-navy/10 inline-block" />
+            RMA / CXC / Tarea (fecha sugerida)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-danger inline-block" />
+            Prioridad urgente / atrasada
+          </span>
+          {showSla && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-warning inline-block" />
+              Vencimiento SLA
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Layout principal: Calendario / Agenda + Bandeja lateral Pendientes sin fecha (desktop) */}
+      <div
+        className={`grid gap-4 items-start ${
+          unscheduledOpen ? 'xl:grid-cols-[minmax(0,1fr)_330px]' : 'grid-cols-1'
+        }`}
+      >
+        <div className="space-y-4 min-w-0">
+          {viewMode === 'agenda' ? (
+            /* ── VISTA AGENDA CRONOLÓGICA (Móvil-first / Revisión rápida) ──────── */
+            <div className="space-y-3">
+              {agendaGroups.length === 0 ? (
+                <div className="bg-white rounded-md shadow-card p-8 text-center text-xs text-mid-grey border border-border/60">
+                  No hay instalaciones cerradas ni tareas con fecha sugerida para los filtros seleccionados.
+                </div>
+              ) : (
+                agendaGroups.map((group) => (
+                  <div
+                    key={group.key}
+                    className={`bg-white rounded-md shadow-card border overflow-hidden ${
+                      group.isOverdue
+                        ? 'border-danger/50'
+                        : group.isToday
+                        ? 'border-magenta/60'
+                        : 'border-border/60'
+                    }`}
+                  >
+                    <div
+                      className={`px-4 py-2.5 flex items-center justify-between border-b border-border/70 ${
+                        group.isOverdue
+                          ? 'bg-danger/10 text-danger'
+                          : group.isToday
+                          ? 'bg-navy text-white'
+                          : 'bg-off-white text-navy'
+                      }`}
+                    >
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider capitalize">
+                        {group.label}
+                      </h3>
+                      <span className="text-[11px] font-bold opacity-85">
+                        {group.events.length} parte{group.events.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="p-3 space-y-2">
+                      {group.events.map((ev) => (
+                        <CalendarEventCard
+                          key={ev.id}
+                          ev={ev}
+                          savingTaskId={savingTaskId}
+                          onOpenSchedule={(task) => setScheduleModalState({ task })}
+                          onOpenReassign={setReassignTask}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            /* ── CUADRÍCULA MES / SEMANA + DETALLE DEL DÍA SELECCIONADO ───────── */
+            <>
+              <div className="bg-white rounded-md shadow-card border border-border overflow-hidden">
+                <div className="grid grid-cols-7 bg-navy text-white text-[11px] font-bold uppercase text-center py-2">
+                  {WEEKDAY_NAMES.map((d) => (
+                    <div key={d}>{d}</div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 divide-x divide-y divide-border/70">
+                  {gridDays.map((cell) => {
+                    const items = eventsByDay.get(cell.dateKey) || [];
+                    const instItems = items.filter(
+                      (e) => e.kind === 'installation_closed'
+                    );
+                    const sugItems = items.filter(
+                      (e) => e.kind === 'task_suggested'
+                    );
+                    const slaItems = items.filter((e) => e.kind === 'sla_due');
+                    const hasUrgentOrOverdue = items.some(
+                      (e) => e.isOverdue || e.task.priority === 'urgent'
+                    );
+                    const isSelected = cell.dateKey === selectedDayKey;
+                    const isToday = cell.dateKey === todayKey;
+
+                    return (
+                      <button
+                        key={cell.dateKey}
+                        type="button"
+                        onClick={() => setSelectedDayKey(cell.dateKey)}
+                        className={`text-left p-1 sm:p-2 min-h-[62px] sm:min-h-[104px] flex flex-col justify-between transition-colors min-w-0 ${
+                          !cell.inCurrentMonth
+                            ? 'bg-off-white/60 text-light-grey'
+                            : 'bg-white text-charcoal'
+                        } ${
+                          isSelected
+                            ? 'ring-2 ring-inset ring-magenta bg-magenta/[0.04]'
+                            : 'hover:bg-off-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 w-full">
+                          <span
+                            className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                              isToday ? 'bg-navy text-white' : ''
+                            }`}
+                          >
+                            {cell.date.getDate()}
+                          </span>
+                          {hasUrgentOrOverdue && (
+                            <span
+                              className="w-2 h-2 rounded-full bg-danger flex-shrink-0"
+                              title="Incluye parte urgente o atrasado"
+                            />
+                          )}
+                        </div>
+
+                        {/* Escritorio: chips diferenciados sólida vs discontinua */}
+                        <div className="space-y-1 mt-1 hidden sm:block w-full">
+                          {items.slice(0, 3).map((ev) => {
+                            const isInst = ev.kind === 'installation_closed';
+                            const isSla = ev.kind === 'sla_due';
+                            return (
+                              <div
+                                key={ev.id}
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs truncate ${
+                                  isInst
+                                    ? 'bg-petrol text-white'
+                                    : isSla
+                                    ? 'bg-warning/20 text-warning border border-warning/40'
+                                    : `border border-dashed ${getSuggestedBorderClasses(
+                                        ev.taskType
+                                      )}`
+                                }`}
+                              >
+                                {ev.task.code} · {ev.task.customer?.name || 'Cliente'}
+                              </div>
+                            );
+                          })}
+                          {items.length > 3 && (
+                            <p className="text-[10px] font-bold text-mid-grey pl-1">
+                              +{items.length - 3} más
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Smartphone: píldoras compactas por color sin overflow */}
+                        <div className="flex flex-wrap items-center gap-0.5 sm:hidden mt-1">
+                          {instItems.length > 0 && (
+                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-petrol text-white text-[9px] font-bold">
+                              {instItems.length}
+                            </span>
+                          )}
+                          {sugItems.length > 0 && (
+                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full border border-dashed border-navy bg-navy/10 text-navy text-[9px] font-bold">
+                              {sugItems.length}
+                            </span>
+                          )}
+                          {slaItems.length > 0 && (
+                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-warning text-white text-[9px] font-bold">
+                              {slaItems.length}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Agenda del día seleccionado */}
+              <div className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
+                    <Calendar size={15} className="text-magenta flex-shrink-0" />
+                    Agenda del{' '}
+                    {new Date(`${selectedDayKey}T12:00:00`).toLocaleDateString('es-ES', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                    })}
+                  </h3>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-mid-grey">
+                      {selectedDayEvents.length} parte
+                      {selectedDayEvents.length === 1 ? '' : 's'}
+                    </span>
+                    {unscheduledTotal > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setUnscheduledOpen(true)}
+                        className="text-xs font-bold text-navy hover:underline inline-flex items-center gap-1"
+                      >
+                        <Plus size={13} /> Planificar pendiente
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {selectedDayEvents.length === 0 ? (
+                  <p className="text-xs text-mid-grey py-2">
+                    No hay instalaciones cerradas ni tareas con fecha sugerida para este día.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {selectedDayEvents.map((ev) => (
+                      <CalendarEventCard
+                        key={ev.id}
+                        ev={ev}
+                        savingTaskId={savingTaskId}
+                        onOpenSchedule={(task) => setScheduleModalState({ task })}
+                        onOpenReassign={setReassignTask}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Panel lateral Pendientes sin fecha (escritorio xl+) */}
+        {unscheduledOpen && (
+          <div className="hidden xl:block sticky top-18">
+            <UnscheduledDrawer
+              installations={unscheduled.installations}
+              otherTasks={unscheduled.otherTasks}
+              selectedDayKey={selectedDayKey}
+              savingTaskId={savingTaskId}
+              onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
+              onOpenDatePicker={(task) =>
+                setScheduleModalState({ task, initialDateKey: selectedDayKey })
+              }
+              onClose={() => setUnscheduledOpen(false)}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Cajón inferior Pendientes sin fecha (móvil / tablet < xl) */}
+      {unscheduledOpen && (
+        <div
+          className="xl:hidden fixed inset-0 z-40 bg-charcoal/70 flex items-end"
+          onClick={() => setUnscheduledOpen(false)}
+        >
+          <div
+            className="w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <UnscheduledDrawer
+              installations={unscheduled.installations}
+              otherTasks={unscheduled.otherTasks}
+              selectedDayKey={selectedDayKey}
+              savingTaskId={savingTaskId}
+              onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
+              onOpenDatePicker={(task) =>
+                setScheduleModalState({ task, initialDateKey: selectedDayKey })
+              }
+              onClose={() => setUnscheduledOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modales rápidos */}
+      {scheduleModalState && (
+        <CalendarScheduleModal
+          task={scheduleModalState.task}
+          initialDateKey={scheduleModalState.initialDateKey}
+          saving={savingTaskId === scheduleModalState.task.id}
+          onClose={() => setScheduleModalState(null)}
+          onSave={handleSaveDate}
+        />
+      )}
+
+      {reassignTask && (
+        <CalendarReassignModal
+          task={reassignTask}
+          technicians={activeTechs}
+          saving={savingTaskId === reassignTask.id}
+          onClose={() => setReassignTask(null)}
+          onSave={handleReassignTech}
+        />
+      )}
+    </div>
+  );
+}

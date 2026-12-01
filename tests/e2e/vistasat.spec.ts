@@ -52,6 +52,7 @@ test.describe('VistaSatPRO — Verificación E2E sin modo Demo y acceso al Manua
       '/dashboard',
       '/tasks',
       '/installations',
+      '/calendar',
       '/customers',
       '/parts',
       '/profile',

@@ -5,6 +5,7 @@ import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { listCustomers, updateTaskFields } from '@/lib/data-service';
 import { toDatetimeLocalValue } from '@/lib/sla';
+import { dateInputToIso, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
@@ -52,6 +53,9 @@ export function TaskEditModal({
   );
   const [editSiteAddress, setEditSiteAddress] = useState(task.site_address || '');
   const [editSiteCity, setEditSiteCity] = useState(task.site_city || '');
+  const [editScheduledDate, setEditScheduledDate] = useState(
+    toDateInputValue(task.scheduled_date)
+  );
   const [editDueDate, setEditDueDate] = useState(toDatetimeLocalValue(task.due_date));
 
   // Cargar clientes bajo demanda únicamente al abrir el modal de edición
@@ -114,6 +118,12 @@ export function TaskEditModal({
       patch.site_city = editSiteCity.trim() || null;
     }
     if (isCoord) {
+      const nextScheduledIso = dateInputToIso(editScheduledDate);
+      const prevScheduledKey = toDateInputValue(task.scheduled_date);
+      if (editScheduledDate !== prevScheduledKey) {
+        patch.scheduled_date = nextScheduledIso;
+      }
+
       const nextDueIso = editDueDate.trim() ? new Date(editDueDate).toISOString() : null;
       const prevDueIso = task.due_date ? new Date(task.due_date).toISOString() : null;
       if (nextDueIso !== prevDueIso) {
@@ -296,16 +306,31 @@ export function TaskEditModal({
           </div>
 
           {isCoord && (
-            <div>
-              <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                Fecha límite SLA
-              </label>
-              <input
-                type="datetime-local"
-                value={editDueDate}
-                onChange={(e) => setEditDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  {taskType === 'installation'
+                    ? 'Fecha acordada de instalación'
+                    : 'Fecha sugerida de intervención'}
+                </label>
+                <input
+                  type="date"
+                  value={editScheduledDate}
+                  onChange={(e) => setEditScheduledDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Fecha límite SLA
+                </label>
+                <input
+                  type="datetime-local"
+                  value={editDueDate}
+                  onChange={(e) => setEditDueDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+              </div>
             </div>
           )}
 

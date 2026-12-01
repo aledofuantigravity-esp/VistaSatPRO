@@ -26,6 +26,7 @@ import {
   listProfiles,
   uploadTaskAttachment,
 } from '@/lib/data-service';
+import { dateInputToIso, formatDateOnlyEs } from '@/lib/task-dates';
 import {
   TASK_PRIORITY_META,
   TASK_TYPE_META,
@@ -104,6 +105,7 @@ function NewTaskContent() {
 
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
+  const [suggestedDate, setSuggestedDate] = useState('');
   const [dueDate, setDueDate] = useState('');
 
   const isTechnician = profile?.role === 'technician';
@@ -358,7 +360,10 @@ function NewTaskContent() {
           priority,
           assigned_to: resolvedAssignee,
           due_date: !isTechnician && dueDate ? new Date(dueDate).toISOString() : null,
-          scheduled_date: null,
+          scheduled_date:
+            !isTechnician && taskType !== 'installation' && suggestedDate
+              ? dateInputToIso(suggestedDate)
+              : null,
           merchandise_check_done: taskType === 'installation' ? null : undefined,
           meter_bw: parsedBw,
           meter_color: parsedColor,
@@ -1176,16 +1181,34 @@ function NewTaskContent() {
             )}
 
             {!isTechnician && (
-              <div>
-                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  Fecha límite SLA (opcional)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {taskType !== 'installation' && (
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                      Fecha sugerida de intervención (opcional)
+                    </label>
+                    <input
+                      type="date"
+                      value={suggestedDate}
+                      onChange={(e) => setSuggestedDate(e.target.value)}
+                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                    />
+                    <p className="text-[11px] text-mid-grey mt-1">
+                      Aparecerá en el Calendario operativo como fecha orientativa.
+                    </p>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Fecha límite SLA (opcional)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                  />
+                </div>
               </div>
             )}
 
@@ -1257,6 +1280,12 @@ function NewTaskContent() {
               <p>
                 <strong>Prioridad:</strong> {TASK_PRIORITY_META[priority].label}
               </p>
+              {!isTechnician && taskType !== 'installation' && suggestedDate && (
+                <p>
+                  <strong>Fecha sugerida:</strong>{' '}
+                  {formatDateOnlyEs(dateInputToIso(suggestedDate), 'full')}
+                </p>
+              )}
               <p>
                 <strong>Asignado a:</strong>{' '}
                 {selectedTech?.full_name || 'Pendiente de seleccionar (obligatorio)'}

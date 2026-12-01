@@ -9,6 +9,7 @@ import {
   Bell,
   Building2,
   CalendarClock,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -129,6 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/dashboard', label: 'Panel General', icon: Home, show: true },
     { href: '/tasks', label: isCoord ? 'Todas las Tareas' : 'Mis Tareas', icon: ClipboardList, show: true },
     { href: '/installations', label: 'Instalaciones', icon: CalendarClock, show: true },
+    { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
     { href: '/tasks/new', label: 'Nueva Tarea', icon: PlusCircle, show: true },
     { href: '/customers', label: 'Clientes', icon: Building2, show: true },
     { href: '/parts', label: 'Repuestos', icon: Package, show: true },
@@ -146,6 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   const moreLinks = [
+    { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
     { href: '/customers', label: 'Clientes', icon: Building2, show: true },
     { href: '/parts', label: 'Repuestos', icon: Package, show: true },
     { href: '/notifications', label: 'Notificaciones', icon: Bell, badge: unreadCount, show: true },
