@@ -116,6 +116,7 @@ function PartsCatalogContent() {
   };
 
   const openEdit = (p: PartCatalogItem) => {
+    if (!isCoord) return;
     setEditing(p);
     setName(p.name);
     setRefCode(p.ref || '');
@@ -142,6 +143,9 @@ function PartsCatalogContent() {
     setFormError(null);
     try {
       if (editing) {
+        if (!isCoord) {
+          throw new Error('Solo Coordinadores y Administradores pueden editar repuestos existentes.');
+        }
         await updatePartCatalogItem(editing.id, {
           name: name.trim(),
           ref: refCode.trim() || null,
@@ -218,11 +222,9 @@ function PartsCatalogContent() {
             {filtered.length} de {parts.length} repuestos · Disponible para autocompletado en partes RMA y CXC
           </p>
         </div>
-        {isCoord && (
-          <Button variant="accent" size="sm" onClick={openNew}>
-            <Plus size={16} /> Nuevo Repuesto
-          </Button>
-        )}
+        <Button variant="accent" size="sm" onClick={openNew}>
+          <Plus size={16} /> Nuevo Repuesto
+        </Button>
       </div>
 
       {/* Buscador y filtros */}
@@ -272,9 +274,7 @@ function PartsCatalogContent() {
         <div className="bg-white rounded-md p-8 text-center shadow-card">
           <p className="font-bold text-charcoal">No hay repuestos que coincidan</p>
           <p className="text-sm text-mid-grey mt-1">
-            {isCoord
-              ? 'Añade un repuesto frecuente para que los técnicos lo autocompleten rápido en los partes.'
-              : 'Prueba con otro término de búsqueda o limpia los filtros.'}
+            Añade un repuesto frecuente para autocompletarlo rápido en los partes o prueba con otro término de búsqueda.
           </p>
         </div>
       ) : (

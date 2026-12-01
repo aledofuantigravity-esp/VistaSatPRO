@@ -82,6 +82,11 @@ export async function createPartCatalogItem(input: {
         'Falta aplicar la migración 0013 en Supabase para activar el Catálogo de Repuestos.'
       );
     }
+    if (error.code === '42501') {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0022 en Supabase para permitir que todos los usuarios creen repuestos.'
+      );
+    }
     throw new Error(error.message);
   }
 
