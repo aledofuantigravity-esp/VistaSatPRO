@@ -34,6 +34,85 @@ export function validatePasswordStrength(password: string): {
   return { valid: true };
 }
 
+const PASSWORD_LETTERS_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const PASSWORD_LETTERS_LOWER = 'abcdefghijkmnopqrstuvwxyz';
+const PASSWORD_DIGITS = '23456789';
+const PASSWORD_ALL = PASSWORD_LETTERS_UPPER + PASSWORD_LETTERS_LOWER + PASSWORD_DIGITS;
+
+function randomIndex(max: number): number {
+  const arr = new Uint32Array(1);
+  if (typeof globalThis !== 'undefined' && globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(arr);
+    return arr[0] % max;
+  }
+  return Math.floor(Math.random() * max);
+}
+
+/**
+ * Genera una contraseña aleatoria segura legible que cumple siempre
+ * validatePasswordStrength() (mín. 10 caracteres, mayúsculas, minúsculas y dígitos).
+ */
+export function generateStrongPassword(length = 12): string {
+  const safeLen = Math.max(MIN_PASSWORD_LENGTH, Math.min(32, Math.floor(length)));
+  const chars: string[] = [
+    PASSWORD_LETTERS_UPPER[randomIndex(PASSWORD_LETTERS_UPPER.length)],
+    PASSWORD_LETTERS_LOWER[randomIndex(PASSWORD_LETTERS_LOWER.length)],
+    PASSWORD_DIGITS[randomIndex(PASSWORD_DIGITS.length)],
+  ];
+
+  while (chars.length < safeLen) {
+    chars.push(PASSWORD_ALL[randomIndex(PASSWORD_ALL.length)]);
+  }
+
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+    const tmp = chars[i];
+    chars[i] = chars[j];
+    chars[j] = tmp;
+  }
+
+  return chars.join('');
+}
+
+/**
+ * Extrae el timestamp de emisión (`iat`, en ms) del payload de un JWT de Supabase Auth.
+ */
+export function getJwtIssuedAtMs(token: string | null | undefined): number | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length < 2 || !parts[1]) return null;
+  try {
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (normalized.length % 4)) % 4;
+    const padded = normalized + '='.repeat(padLen);
+    const jsonStr =
+      typeof atob === 'function'
+        ? atob(padded)
+        : Buffer.from(padded, 'base64').toString('utf8');
+    const payload = JSON.parse(jsonStr) as { iat?: unknown };
+    if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) {
+      return null;
+    }
+    return payload.iat * 1000;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Comprueba si un token emitido en `jwtIatMs` quedó revocado por `session_revoked_at`.
+ * Usa 1500 ms de tolerancia porque el campo `iat` del JWT tiene resolución en segundos.
+ */
+export function isSessionRevokedByTimestamp(
+  jwtIatMs: number | null | undefined,
+  sessionRevokedAt: string | null | undefined
+): boolean {
+  if (!jwtIatMs || !sessionRevokedAt) return false;
+  const revokedMs = Date.parse(sessionRevokedAt);
+  if (!Number.isFinite(revokedMs)) return false;
+  return revokedMs - jwtIatMs > 1500;
+}
+
 /**
  * Comprueba que una URL de destino sea segura (`https://`, `http://` local o `blob:`)
  * evitando esquemas peligrosos como `javascript:` o `vbscript:`.

@@ -3,9 +3,15 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   Bell,
+  Check,
   Clock,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
   Pencil,
   Plus,
+  RefreshCw,
   Send,
   Shield,
   Smartphone,
@@ -21,20 +27,20 @@ import { NotificationPreferencesEditor } from '@/components/users/NotificationPr
 import { useAuth } from '@/hooks/useAuth';
 import {
   adminListUserPushSubscriptions,
+  adminResetUserPassword,
   adminRevokeUserPushSubscription,
   adminSendTestPushToUser,
   adminUpdateUserProfile,
   createUserAccount,
   listProfiles,
   listTasks,
-  updateProfile,
 } from '@/lib/data-service';
 import {
   normalizeNotificationPreferences,
   summarizeNotificationPreferences,
 } from '@/lib/notification-preferences';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { validatePasswordStrength } from '@/lib/security';
+import { generateStrongPassword, validatePasswordStrength } from '@/lib/security';
 import { useAppCache } from '@/store/app-cache';
 import {
   ROLE_LABELS,
@@ -79,7 +85,18 @@ function UsersContent() {
   const [role, setRole] = useState<UserRole>('technician');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [modalTab, setModalTab] = useState<'profile' | 'notifications'>('profile');
+  const [modalTab, setModalTab] = useState<'profile' | 'notifications' | 'password'>('profile');
+
+  // Restablecimiento de contraseña por el Administrador
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [copiedResetPassword, setCopiedResetPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   // Preferencias granulares y dispositivos Push del usuario en edición
   const [notifDraft, setNotifDraft] = useState<NotificationPreferences | null>(null);
@@ -185,13 +202,18 @@ function UsersContent() {
     setNotifDraft(null);
     setNotifSubs([]);
     setNotifFeedback(null);
+    setResetPassword('');
+    setResetPasswordConfirm('');
+    setShowResetPassword(false);
+    setCopiedResetPassword(false);
+    setPasswordFeedback(null);
     setFormError(null);
     setShowCreate(true);
   };
 
   const openEditModal = async (
     u: Profile,
-    initialTab: 'profile' | 'notifications' = 'profile'
+    initialTab: 'profile' | 'notifications' | 'password' = 'profile'
   ) => {
     setEditingUser(u);
     setModalTab(initialTab);
@@ -209,6 +231,11 @@ function UsersContent() {
     );
     setNotifSubs([]);
     setNotifFeedback(null);
+    setResetPassword('');
+    setResetPasswordConfirm('');
+    setShowResetPassword(false);
+    setCopiedResetPassword(false);
+    setPasswordFeedback(null);
     setFormError(null);
     setShowCreate(true);
 
@@ -269,13 +296,82 @@ function UsersContent() {
   };
 
   const toggleActive = async (u: Profile) => {
-    await updateProfile(u.id, { is_active: !u.is_active });
+    await adminUpdateUserProfile(u.id, { is_active: !u.is_active });
     await load();
   };
 
   const changeRole = async (u: Profile, newRole: UserRole) => {
-    await updateProfile(u.id, { role: newRole });
+    await adminUpdateUserProfile(u.id, { role: newRole });
     await load();
+  };
+
+  const handleGenerateResetPassword = () => {
+    const generated = generateStrongPassword(12);
+    setResetPassword(generated);
+    setResetPasswordConfirm(generated);
+    setShowResetPassword(true);
+    setCopiedResetPassword(false);
+    setPasswordFeedback(null);
+  };
+
+  const handleCopyResetPassword = async () => {
+    if (!resetPassword) return;
+    try {
+      await navigator.clipboard.writeText(resetPassword);
+      setCopiedResetPassword(true);
+      setTimeout(() => setCopiedResetPassword(false), 2000);
+    } catch {
+      setPasswordFeedback({
+        type: 'err',
+        text: 'No se pudo copiar al portapapeles automáticamente.',
+      });
+    }
+  };
+
+  const handleAdminResetPassword = async () => {
+    if (!editingUser) return;
+    setPasswordFeedback(null);
+
+    const check = validatePasswordStrength(resetPassword);
+    if (!check.valid) {
+      setPasswordFeedback({
+        type: 'err',
+        text: check.error || 'La nueva contraseña no cumple los requisitos mínimos.',
+      });
+      return;
+    }
+
+    if (resetPassword !== resetPasswordConfirm) {
+      setPasswordFeedback({
+        type: 'err',
+        text: 'La nueva contraseña y su confirmación no coinciden.',
+      });
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await adminResetUserPassword(editingUser.id, resetPassword);
+      setResetPassword('');
+      setResetPasswordConfirm('');
+      setShowResetPassword(false);
+      setCopiedResetPassword(false);
+      setPasswordFeedback({
+        type: 'ok',
+        text: `Contraseña de ${editingUser.full_name} actualizada y sesión anterior cerrada correctamente.`,
+      });
+      await load(true);
+    } catch (err) {
+      setPasswordFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo actualizar la contraseña del usuario.',
+      });
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   const handleAdminSendTestPush = async () => {
@@ -449,6 +545,14 @@ function UsersContent() {
 
                     <button
                       type="button"
+                      onClick={() => openEditModal(u, 'password')}
+                      className="px-2.5 py-1.5 text-xs font-bold border border-petrol/40 text-petrol hover:bg-petrol/5 inline-flex items-center gap-1"
+                    >
+                      <KeyRound size={13} /> Clave
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openEditModal(u, 'profile')}
                       className="px-2.5 py-1.5 text-xs font-bold border border-border hover:bg-off-white inline-flex items-center gap-1 text-navy"
                     >
@@ -564,28 +668,39 @@ function UsersContent() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 border-b border-border bg-off-white flex-shrink-0">
+                <div className="grid grid-cols-3 border-b border-border bg-off-white flex-shrink-0">
                   <button
                     type="button"
                     onClick={() => setModalTab('profile')}
-                    className={`py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    className={`py-2.5 px-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
                       modalTab === 'profile'
                         ? 'border-navy text-navy bg-white'
                         : 'border-transparent text-mid-grey hover:text-charcoal'
                     }`}
                   >
-                    <Pencil size={13} /> Datos y Rol
+                    <Pencil size={13} /> <span className="truncate">Datos y Rol</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalTab('notifications')}
-                    className={`py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    className={`py-2.5 px-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
                       modalTab === 'notifications'
                         ? 'border-magenta text-magenta bg-white'
                         : 'border-transparent text-mid-grey hover:text-charcoal'
                     }`}
                   >
-                    <Bell size={13} /> Notificaciones y Push
+                    <Bell size={13} /> <span className="truncate">Alertas Push</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('password')}
+                    className={`py-2.5 px-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                      modalTab === 'password'
+                        ? 'border-petrol text-petrol bg-white'
+                        : 'border-transparent text-mid-grey hover:text-charcoal'
+                    }`}
+                  >
+                    <KeyRound size={13} /> <span className="truncate">Seguridad / Clave</span>
                   </button>
                 </div>
               </>
@@ -761,6 +876,172 @@ function UsersContent() {
                   </div>
                 )}
 
+                {editingUser && modalTab === 'password' && (
+                  <div className="space-y-4">
+                    <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-charcoal space-y-1">
+                      <p className="font-bold text-navy flex items-center gap-1.5">
+                        <KeyRound size={14} /> Restablecimiento de contraseña para{' '}
+                        {editingUser.full_name}
+                      </p>
+                      <p className="text-dark-grey">
+                        Al guardar la nueva contraseña se <strong>cerrará automáticamente</strong> la
+                        sesión activa de <strong>{editingUser.email}</strong> en todos sus
+                        dispositivos y deberá acceder con la nueva clave.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleGenerateResetPassword}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-navy text-white text-xs font-bold rounded-xs hover:bg-navy-dark"
+                      >
+                        <RefreshCw size={13} /> Generar clave segura
+                      </button>
+
+                      {resetPassword && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyResetPassword()}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 bg-off-white border border-border text-charcoal text-xs font-bold rounded-xs hover:border-navy"
+                        >
+                          {copiedResetPassword ? (
+                            <>
+                              <Check size={13} className="text-success" /> ¡Clave copiada!
+                            </>
+                          ) : (
+                            <>
+                              <Copy size={13} /> Copiar clave
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="admin-reset-password"
+                          className="block text-xs font-bold text-dark-grey uppercase mb-1"
+                        >
+                          Nueva contraseña *
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="admin-reset-password"
+                            type={showResetPassword ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            minLength={10}
+                            value={resetPassword}
+                            onChange={(e) => {
+                              setResetPassword(e.target.value);
+                              setCopiedResetPassword(false);
+                              setPasswordFeedback(null);
+                            }}
+                            placeholder="Mín. 10 chars, letras y números"
+                            className="w-full px-3 py-2.5 pr-10 bg-bg-input border border-border text-sm text-charcoal"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowResetPassword((prev) => !prev)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-mid-grey hover:text-charcoal"
+                            aria-label={
+                              showResetPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                            }
+                          >
+                            {showResetPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="admin-reset-password-confirm"
+                          className="block text-xs font-bold text-dark-grey uppercase mb-1"
+                        >
+                          Confirmar contraseña *
+                        </label>
+                        <input
+                          id="admin-reset-password-confirm"
+                          type={showResetPassword ? 'text' : 'password'}
+                          autoComplete="new-password"
+                          minLength={10}
+                          value={resetPasswordConfirm}
+                          onChange={(e) => {
+                            setResetPasswordConfirm(e.target.value);
+                            setPasswordFeedback(null);
+                          }}
+                          placeholder="Repite la nueva contraseña"
+                          className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+                      <span
+                        className={`px-2 py-0.5 rounded-xs border ${
+                          resetPassword.length >= 10
+                            ? 'bg-success/10 border-success/40 text-success'
+                            : 'bg-off-white border-border text-mid-grey'
+                        }`}
+                      >
+                        {resetPassword.length >= 10 ? '✓' : '·'} Mín. 10 caracteres
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-xs border ${
+                          /[a-zA-Z]/.test(resetPassword) && /\d/.test(resetPassword)
+                            ? 'bg-success/10 border-success/40 text-success'
+                            : 'bg-off-white border-border text-mid-grey'
+                        }`}
+                      >
+                        {/[a-zA-Z]/.test(resetPassword) && /\d/.test(resetPassword) ? '✓' : '·'}{' '}
+                        Letras y números
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-xs border ${
+                          resetPassword.length > 0 && resetPassword === resetPasswordConfirm
+                            ? 'bg-success/10 border-success/40 text-success'
+                            : 'bg-off-white border-border text-mid-grey'
+                        }`}
+                      >
+                        {resetPassword.length > 0 && resetPassword === resetPasswordConfirm
+                          ? '✓'
+                          : '·'}{' '}
+                        Coinciden
+                      </span>
+                    </div>
+
+                    {passwordFeedback && (
+                      <div
+                        role="alert"
+                        className={`p-3 border-l-4 text-xs font-semibold ${
+                          passwordFeedback.type === 'ok'
+                            ? 'bg-success/10 border-success text-success'
+                            : 'bg-danger/10 border-danger text-danger'
+                        }`}
+                      >
+                        {passwordFeedback.text}
+                      </div>
+                    )}
+
+                    <div className="pt-1 flex justify-end">
+                      <Button
+                        type="button"
+                        variant="accent"
+                        size="sm"
+                        isLoading={savingPassword}
+                        disabled={
+                          !validatePasswordStrength(resetPassword).valid ||
+                          resetPassword !== resetPasswordConfirm
+                        }
+                        onClick={() => void handleAdminResetPassword()}
+                      >
+                        <KeyRound size={14} /> Cambiar contraseña y cerrar sesión
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 {formError && (
                   <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
                     {formError}
@@ -768,14 +1049,22 @@ function UsersContent() {
                 )}
               </div>
 
-              <div className="px-5 py-3.5 bg-off-white border-t border-border grid grid-cols-2 gap-3 flex-shrink-0">
-                <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>
-                  Cancelar
-                </Button>
-                <Button type="submit" variant="accent" isLoading={saving}>
-                  {editingUser ? 'Guardar cambios' : 'Crear cuenta'}
-                </Button>
-              </div>
+              {(!editingUser || modalTab !== 'password') ? (
+                <div className="px-5 py-3.5 bg-off-white border-t border-border grid grid-cols-2 gap-3 flex-shrink-0">
+                  <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>
+                    Cancelar
+                  </Button>
+                  <Button type="submit" variant="accent" isLoading={saving}>
+                    {editingUser ? 'Guardar cambios' : 'Crear cuenta'}
+                  </Button>
+                </div>
+              ) : (
+                <div className="px-5 py-3.5 bg-off-white border-t border-border flex justify-end flex-shrink-0">
+                  <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>
+                    Cerrar
+                  </Button>
+                </div>
+              )}
             </form>
           </div>
         </div>

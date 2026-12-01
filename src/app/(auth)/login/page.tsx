@@ -17,6 +17,21 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const reason = new URLSearchParams(window.location.search).get('reason');
+      if (reason === 'password_changed') {
+        const t = setTimeout(() => {
+          setSessionNotice(
+            'Tu contraseña ha sido actualizada por el Administrador y tu sesión anterior se ha cerrado por seguridad. Inicia sesión con la nueva contraseña.'
+          );
+        }, 0);
+        return () => clearTimeout(t);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (!authLoading && profile) {
@@ -75,6 +90,12 @@ export default function LoginPage() {
             <p className="text-sm text-mid-grey mb-6">
               Accede con tu cuenta corporativa asignada
             </p>
+
+            {sessionNotice && (
+              <div className="mb-4 p-3 bg-navy/5 border-l-4 border-navy text-xs font-semibold text-navy">
+                {sessionNotice}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>

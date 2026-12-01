@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getJwtIssuedAtMs, isSessionRevokedByTimestamp } from '@/lib/security';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 
 function buildCspHeader(nonce: string, isHttps: boolean): string {
@@ -113,16 +114,45 @@ export async function proxy(request: NextRequest) {
   }
 
   if (user && (isProtected || pathname === '/login')) {
-    const { data: prof } = await supabase
+    let prof: {
+      role?: string;
+      is_active?: boolean;
+      session_revoked_at?: string | null;
+    } | null = null;
+
+    const { data: profData, error: profErr } = await supabase
       .from('profiles')
-      .select('role, is_active')
+      .select('role, is_active, session_revoked_at')
       .eq('id', user.id)
       .single();
 
-    if (prof && !prof.is_active) {
+    if (profErr?.code === '42703') {
+      const { data: legacyProf } = await supabase
+        .from('profiles')
+        .select('role, is_active')
+        .eq('id', user.id)
+        .single();
+      prof = legacyProf;
+    } else {
+      prof = profData;
+    }
+
+    let revoked = false;
+    if (prof?.session_revoked_at) {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const iatMs = getJwtIssuedAtMs(session?.access_token);
+      revoked = isSessionRevokedByTimestamp(iatMs, prof.session_revoked_at);
+    }
+
+    if ((prof && !prof.is_active) || revoked) {
       await supabase.auth.signOut();
       const url = request.nextUrl.clone();
       url.pathname = '/login';
+      if (revoked) {
+        url.searchParams.set('reason', 'password_changed');
+      }
       return withCsp(NextResponse.redirect(url));
     }
 

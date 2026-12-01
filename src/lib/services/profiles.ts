@@ -130,6 +130,44 @@ export async function adminUpdateUserProfile(
   return json.profile;
 }
 
+/**
+ * Restablece la contraseña de cualquier usuario desde Administrador y fuerza
+ * el cierre de sus sesiones activas.
+ */
+export async function adminResetUserPassword(
+  targetUserId: string,
+  newPassword: string
+): Promise<{ profile: Profile; sessionRevoked: boolean }> {
+  const check = validatePasswordStrength(newPassword);
+  if (!check.valid) {
+    throw new Error(check.error || 'La nueva contraseña no cumple los requisitos.');
+  }
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const json = (await res.json()) as {
+    profile?: Profile;
+    sessionRevoked?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !json.profile) {
+    throw new Error(json.error || 'No se pudo actualizar la contraseña del usuario.');
+  }
+  useAppCache.getState().upsertProfile(json.profile);
+  return {
+    profile: json.profile,
+    sessionRevoked: Boolean(json.sessionRevoked),
+  };
+}
+
 export async function adminListUserPushSubscriptions(
   targetUserId: string
 ): Promise<PushSubscriptionRecord[]> {

@@ -8,6 +8,7 @@ import {
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
 } from '@/lib/notification-preferences';
+import { validatePasswordStrength } from '@/lib/security';
 import type { NotificationLevel, UserRole } from '@/types/database';
 
 const channelToggleSchema = z.object({
@@ -47,11 +48,25 @@ const notificationPreferencesSchema = z.object({
   allow_user_override: z.boolean(),
 });
 
+const targetIdSchema = z.string().uuid('ID de usuario inválido');
+
 const updateUserSchema = z.object({
-  full_name: z.string().trim().min(2).max(120).optional(),
+  full_name: z.string().trim().min(2, 'Nombre demasiado corto').max(120).optional(),
   phone: z.string().trim().max(30).nullable().optional(),
   role: z.enum(['admin', 'coordinator', 'technician']).optional(),
   is_active: z.boolean().optional(),
+  password: z
+    .string()
+    .superRefine((val, ctx) => {
+      const check = validatePasswordStrength(val);
+      if (!check.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: check.error || 'La contraseña no cumple los requisitos mínimos.',
+        });
+      }
+    })
+    .optional(),
   notification_level: z.enum(['all', 'assigned_or_created', 'none']).optional(),
   notification_preferences: notificationPreferencesSchema.optional(),
 });
@@ -72,6 +87,10 @@ export async function PATCH(
     }
 
     const { id: targetId } = await params;
+    const idCheck = targetIdSchema.safeParse(targetId);
+    if (!idCheck.success) {
+      return NextResponse.json({ error: 'Identificador de usuario inválido' }, { status: 400 });
+    }
     const supabaseServer = await getSupabaseServerClient();
     const supabaseAdmin = getSupabaseAdminClient();
 
@@ -105,10 +124,16 @@ export async function PATCH(
     const rawBody = await request.json();
     const parsed = updateUserSchema.safeParse(rawBody);
     if (!parsed.success) {
-      return NextResponse.json({ error: 'Datos de actualización inválidos' }, { status: 400 });
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Datos de actualización inválidos' },
+        { status: 400 }
+      );
     }
 
     const patch = parsed.data;
+    const nowIso = new Date().toISOString();
+    let passwordUpdated = false;
+    let sessionRevoked = false;
 
     // Impedir que el admin se desactive o degrade a sí mismo accidentalmente
     if (targetId === user.id && (patch.is_active === false || (patch.role && patch.role !== 'admin'))) {
@@ -118,16 +143,48 @@ export async function PATCH(
       );
     }
 
+    if (patch.password !== undefined) {
+      const { error: passErr } = await supabaseAdmin.auth.admin.updateUserById(targetId, {
+        password: patch.password,
+      });
+      if (passErr) {
+        return NextResponse.json(
+          { error: passErr.message || 'No se pudo actualizar la contraseña en Auth.' },
+          { status: 400 }
+        );
+      }
+      passwordUpdated = true;
+      sessionRevoked = true;
+
+      // Revocar también tokens de refresco y sesiones activas si la función RPC 0023 está aplicada
+      try {
+        await supabaseAdmin.rpc('revoke_user_auth_sessions', { p_user_id: targetId });
+      } catch {
+        // Fallback silencioso: session_revoked_at en profiles sigue forzando el cierre
+      }
+    }
+
     if (patch.is_active !== undefined) {
-      await supabaseAdmin.auth.admin.updateUserById(targetId, {
+      const { error: banErr } = await supabaseAdmin.auth.admin.updateUserById(targetId, {
         ban_duration: patch.is_active ? 'none' : '876000h',
       });
+      if (banErr) {
+        return NextResponse.json(
+          { error: banErr.message || 'No se pudo actualizar el estado en Auth.' },
+          { status: 400 }
+        );
+      }
 
       if (!patch.is_active) {
         await supabaseAdmin
           .from('push_subscriptions')
           .update({ is_active: false })
           .eq('user_id', targetId);
+        try {
+          await supabaseAdmin.rpc('revoke_user_auth_sessions', { p_user_id: targetId });
+        } catch {
+          // Best effort
+        }
       }
     }
 
@@ -147,8 +204,9 @@ export async function PATCH(
       ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
       ...(patch.role !== undefined ? { role: patch.role } : {}),
       ...(patch.is_active !== undefined ? { is_active: patch.is_active } : {}),
-      ...(patch.is_active === false ? { is_online: false } : {}),
-      updated_at: new Date().toISOString(),
+      ...(patch.is_active === false || passwordUpdated ? { is_online: false } : {}),
+      ...(passwordUpdated ? { session_revoked_at: nowIso } : {}),
+      updated_at: nowIso,
     };
 
     if (patch.notification_preferences !== undefined) {
@@ -170,13 +228,14 @@ export async function PATCH(
       .select()
       .single();
 
-    // Fallback retroactivo si aún no se aplicó migración 0008 (columna notification_preferences)
-    if (error?.code === '42703' && 'notification_preferences' in dbPayload) {
-      const { notification_preferences: _omit, ...legacyPayload } = dbPayload;
-      void _omit;
+    // Fallback retroactivo si faltan columnas de migraciones opcionales (0008 / 0023)
+    if (error?.code === '42703') {
+      const fallbackPayload = { ...dbPayload };
+      delete fallbackPayload.notification_preferences;
+      delete fallbackPayload.session_revoked_at;
       const retry = await supabaseAdmin
         .from('profiles')
-        .update(legacyPayload)
+        .update(fallbackPayload)
         .eq('id', targetId)
         .select()
         .single();
@@ -188,7 +247,12 @@ export async function PATCH(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    return NextResponse.json({ ok: true, profile: updated });
+    return NextResponse.json({
+      ok: true,
+      profile: updated,
+      passwordUpdated,
+      sessionRevoked,
+    });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/admin/users/[id]' });
     return NextResponse.json(

@@ -15,6 +15,7 @@ import {
   syncOfflineActions,
 } from '@/lib/data-service';
 import { clearOfflineQueue } from '@/lib/offline-queue';
+import { getJwtIssuedAtMs, isSessionRevokedByTimestamp } from '@/lib/security';
 import { useAppCache } from '@/store/app-cache';
 import type { Profile } from '@/types/database';
 
@@ -117,11 +118,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .single();
 
       const typedProf = (prof as Profile) || null;
-      if (typedProf && !typedProf.is_active) {
-        await supabase.auth.signOut();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      const jwtIatMs = getJwtIssuedAtMs(session?.access_token);
+      const isRevoked = isSessionRevokedByTimestamp(
+        jwtIatMs,
+        typedProf?.session_revoked_at
+      );
+
+      if ((typedProf && !typedProf.is_active) || isRevoked) {
+        await supabase.auth.signOut({ scope: 'local' });
         await purgeClientSessionData();
         setProfile(null);
         setIsLoading(false);
+        if (isRevoked) {
+          router.replace('/login?reason=password_changed');
+        }
         return;
       }
 
@@ -146,7 +159,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     let active = true;
@@ -235,6 +248,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const supabase = getSupabaseBrowserClient();
     let presenceChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+    let securityChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
+    let revokedHandled = false;
+
     if (supabase) {
       presenceChannel = supabase.channel('presence:online-users', {
         config: { presence: { key: profileId } },
@@ -252,6 +268,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             });
           }
         });
+
+      // Cierre inmediato en tiempo real si el Administrador revoca acceso o cambia contraseña
+      securityChannel = supabase
+        .channel(`profile-security:${profileId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'profiles',
+            filter: `id=eq.${profileId}`,
+          },
+          (payload) => {
+            if (revokedHandled) return;
+            const nextRow = payload.new as Partial<Profile> | undefined;
+            if (!nextRow) return;
+            void (async () => {
+              const {
+                data: { session },
+              } = await supabase.auth.getSession();
+              const jwtIatMs = getJwtIssuedAtMs(session?.access_token);
+              const revokedByPass = isSessionRevokedByTimestamp(
+                jwtIatMs,
+                nextRow.session_revoked_at
+              );
+              const deactivated = nextRow.is_active === false;
+
+              if (revokedByPass || deactivated) {
+                revokedHandled = true;
+                await supabase.auth.signOut({ scope: 'local' });
+                await purgeClientSessionData();
+                setProfile(null);
+                router.replace(
+                  revokedByPass ? '/login?reason=password_changed' : '/login'
+                );
+              }
+            })();
+          }
+        )
+        .subscribe();
     }
 
     return () => {
@@ -261,8 +317,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (presenceChannel && supabase) {
         void supabase.removeChannel(presenceChannel);
       }
+      if (securityChannel && supabase) {
+        void supabase.removeChannel(securityChannel);
+      }
     };
-  }, [profileId]);
+  }, [profileId, router]);
 
   const signIn = async (email: string, password: string) => {
     const supabase = getSupabaseBrowserClient();
