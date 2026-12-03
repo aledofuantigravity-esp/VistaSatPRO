@@ -4,11 +4,11 @@ import {
   isOpenTask,
 } from '@/lib/dashboard-helpers';
 import { calculateBusinessHours } from '@/lib/task-dates';
+import { getUserRoleDisplayLabel } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
   resolveTaskType,
-  ROLE_LABELS,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
   TASK_TYPE_META,
@@ -673,7 +673,12 @@ export function computeReportAnalytics(input: {
     const id = t.created_by || 'unknown';
     const profileMatch = t.creator || (t.created_by ? profilesById.get(t.created_by) : undefined);
     const name = profileMatch?.full_name || 'Usuario del sistema';
-    const roleLabel = profileMatch?.role ? ROLE_LABELS[profileMatch.role] : undefined;
+    const roleLabel = profileMatch?.role
+      ? getUserRoleDisplayLabel({
+          role: profileMatch.role,
+          department: profileMatch.department ?? null,
+        })
+      : undefined;
     const entry = creatorMap.get(id) || {
       id,
       name,

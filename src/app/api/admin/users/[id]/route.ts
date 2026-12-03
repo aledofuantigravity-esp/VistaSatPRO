@@ -8,8 +8,9 @@ import {
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
 } from '@/lib/notification-preferences';
+import { canManageTargetUser, resolveDepartment } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
-import type { NotificationLevel, UserRole } from '@/types/database';
+import type { Department, NotificationLevel, UserRole } from '@/types/database';
 
 const channelToggleSchema = z.object({
   in_app: z.boolean(),
@@ -54,6 +55,7 @@ const updateUserSchema = z.object({
   full_name: z.string().trim().min(2, 'Nombre demasiado corto').max(120).optional(),
   phone: z.string().trim().max(30).nullable().optional(),
   role: z.enum(['admin', 'coordinator', 'technician']).optional(),
+  department: z.enum(['tech', 'project']).nullable().optional(),
   is_active: z.boolean().optional(),
   password: z
     .string()
@@ -110,13 +112,47 @@ export async function PATCH(
 
     const { data: callerProfile } = await supabaseAdmin
       .from('profiles')
-      .select('role, is_active')
+      .select('role, department, is_active')
       .eq('id', user.id)
       .single();
 
-    if (!callerProfile || !callerProfile.is_active || callerProfile.role !== 'admin') {
+    const isCallerAdmin = Boolean(callerProfile?.is_active && callerProfile.role === 'admin');
+    const isCallerCoord = Boolean(callerProfile?.is_active && callerProfile.role === 'coordinator');
+
+    if (!callerProfile || (!isCallerAdmin && !isCallerCoord)) {
       return NextResponse.json(
-        { error: 'Solo un Administrador activo puede editar usuarios' },
+        { error: 'Solo un Administrador o Coordinador activo puede editar usuarios.' },
+        { status: 403 }
+      );
+    }
+
+    const { data: targetCurrent } = await supabaseAdmin
+      .from('profiles')
+      .select('role, department, notification_level')
+      .eq('id', targetId)
+      .single();
+
+    if (!targetCurrent) {
+      return NextResponse.json({ error: 'Usuario objetivo no encontrado.' }, { status: 404 });
+    }
+
+    if (
+      !canManageTargetUser(
+        {
+          role: callerProfile.role as UserRole,
+          department: (callerProfile.department as Department | null) ?? null,
+        },
+        {
+          role: targetCurrent.role as UserRole,
+          department: (targetCurrent.department as Department | null) ?? null,
+        }
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'Un Coordinador solo puede modificar usuarios no-administradores de su propio departamento.',
+        },
         { status: 403 }
       );
     }
@@ -135,10 +171,30 @@ export async function PATCH(
     let passwordUpdated = false;
     let sessionRevoked = false;
 
-    // Impedir que el admin se desactive o degrade a sí mismo accidentalmente
-    if (targetId === user.id && (patch.is_active === false || (patch.role && patch.role !== 'admin'))) {
+    if (isCallerCoord) {
+      if (patch.role === 'admin') {
+        return NextResponse.json(
+          { error: 'Un Coordinador no puede asignar el rol Administrador.' },
+          { status: 403 }
+        );
+      }
+      const callerDept = resolveDepartment(callerProfile.department);
+      if (patch.department !== undefined && patch.department !== callerDept) {
+        return NextResponse.json(
+          { error: 'Un Coordinador no puede cambiar el departamento de un usuario.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Impedir que el usuario activo se desactive o degrade su propio rol accidentalmente
+    if (
+      targetId === user.id &&
+      (patch.is_active === false ||
+        (patch.role && patch.role !== callerProfile.role))
+    ) {
       return NextResponse.json(
-        { error: 'No puedes desactivar o quitar el rol Administrador a tu propia cuenta.' },
+        { error: 'No puedes desactivar ni rebajar el rol de tu propia cuenta.' },
         { status: 400 }
       );
     }
@@ -188,13 +244,13 @@ export async function PATCH(
       }
     }
 
-    const { data: targetCurrent } = await supabaseAdmin
-      .from('profiles')
-      .select('role, notification_level')
-      .eq('id', targetId)
-      .single();
-
-    const effectiveRole = (patch.role || targetCurrent?.role || 'technician') as UserRole;
+    const effectiveRole = (patch.role || targetCurrent.role || 'technician') as UserRole;
+    const effectiveDepartment: Department | null =
+      effectiveRole === 'admin'
+        ? null
+        : isCallerCoord
+        ? resolveDepartment(callerProfile.department)
+        : resolveDepartment(patch.department ?? targetCurrent.department);
     const effectiveLegacyLevel = (patch.notification_level ||
       targetCurrent?.notification_level ||
       'assigned_or_created') as NotificationLevel;
@@ -203,6 +259,9 @@ export async function PATCH(
       ...(patch.full_name !== undefined ? { full_name: patch.full_name } : {}),
       ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
       ...(patch.role !== undefined ? { role: patch.role } : {}),
+      ...(patch.role !== undefined || patch.department !== undefined
+        ? { department: effectiveDepartment }
+        : {}),
       ...(patch.is_active !== undefined ? { is_active: patch.is_active } : {}),
       ...(patch.is_active === false || passwordUpdated ? { is_online: false } : {}),
       ...(passwordUpdated ? { session_revoked_at: nowIso } : {}),
@@ -228,11 +287,12 @@ export async function PATCH(
       .select()
       .single();
 
-    // Fallback retroactivo si faltan columnas de migraciones opcionales (0008 / 0023)
+    // Fallback retroactivo si faltan columnas de migraciones opcionales (0008 / 0023 / 0024)
     if (error?.code === '42703') {
       const fallbackPayload = { ...dbPayload };
       delete fallbackPayload.notification_preferences;
       delete fallbackPayload.session_revoked_at;
+      delete fallbackPayload.department;
       const retry = await supabaseAdmin
         .from('profiles')
         .update(fallbackPayload)

@@ -18,12 +18,20 @@ import {
   normalizeMerchandiseChecks,
 } from '@/lib/merchandise-checks';
 import {
+  filterProfilesByDepartmentScope,
+  filterTasksByDepartmentScope,
+  matchesDepartmentScope,
+  resolveDepartment,
+} from '@/lib/departments';
+import {
   getTaskStatusLabel,
   normalizeTaskStatus,
   TASK_PRIORITY_META,
+  type AdminDepartmentScope,
   type Attachment,
   type AttachmentKind,
   type Customer,
+  type Department,
   type InstallationProductItem,
   type MaterialItem,
   type MerchandiseCheckItem,
@@ -52,7 +60,7 @@ const inFlightTasks = new Map<string, Promise<Task[]>>();
 const inFlightTaskDetails = new Map<string, Promise<TaskDetailResult>>();
 
 const LIST_TASKS_SELECT =
-  '*, customer:customers(id, name, tax_id, address, city, contact_name, contact_phone, contact_email), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, role, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role), attachments(id)';
+  '*, customer:customers(id, name, tax_id, address, city, contact_name, contact_phone, contact_email), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, role, department, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role, department), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role), attachments(id)';
 
 function normalizeInstallationProducts(
   items?: InstallationProductItem[]
@@ -100,7 +108,7 @@ export async function listTasks(
   const limitClosed = options?.limitClosed;
   const force = Boolean(options?.force);
   const snapshotKey = `tasks:${viewer.id}:${includeDeleted ? 'all' : 'active'}`;
-  const viewerKey = `${viewer.id}:${viewer.role}`;
+  const viewerKey = `${viewer.id}:${viewer.role}:${viewer.department ?? 'all'}`;
 
   if (!isOnline()) {
     const snap = await loadOfflineSnapshot<Task[]>(snapshotKey);
@@ -366,6 +374,7 @@ export function prefetchTaskDetail(taskId: string): void {
 export async function createTask(
   input: {
     task_type?: TaskType;
+    department?: Department;
     customer_id: string;
     site_contact_name?: string;
     site_contact_phone?: string;
@@ -390,6 +399,10 @@ export async function createTask(
   actor: Profile
 ): Promise<Task> {
   const effectiveType: TaskType = input.task_type || 'rma_incident';
+  const effectiveDepartment: Department =
+    actor.role === 'admin'
+      ? resolveDepartment(input.department)
+      : resolveDepartment(actor.department);
   const supabase = getSupabaseBrowserClient();
 
   const initialAssignedTo =
@@ -401,6 +414,7 @@ export async function createTask(
       .from('profiles')
       .select('id')
       .eq('role', 'technician')
+      .eq('department', effectiveDepartment)
       .eq('is_active', true);
     if (activeTechs && activeTechs.length === 1) {
       effectiveAssignedTo = activeTechs[0].id;
@@ -408,7 +422,7 @@ export async function createTask(
   }
 
   if (supabase && (!effectiveAssignedTo || !effectiveAssignedTo.trim())) {
-    throw new Error('Debes asignar la tarea a un técnico activo.');
+    throw new Error('Debes asignar la tarea a un técnico activo del departamento.');
   }
 
   const normalizedProducts =
@@ -421,14 +435,17 @@ export async function createTask(
   const {
     installation_products: _ignoredProducts,
     crm_delivery_note: _ignoredDeliveryNote,
+    department: _ignoredDepartment,
     ...restInput
   } = input;
   void _ignoredProducts;
   void _ignoredDeliveryNote;
+  void _ignoredDepartment;
 
   const normalizedInput = {
     ...restInput,
     task_type: effectiveType,
+    department: effectiveDepartment,
     assigned_to: effectiveAssignedTo,
     ...(effectiveType === 'cxc_incident' && normalizedCrmDeliveryNote
       ? { crm_delivery_note: normalizedCrmDeliveryNote }
@@ -468,6 +485,11 @@ export async function createTask(
     if (isMissingColumnError(error, 'merchandise_checks')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0021 (merchandise_checks) en Supabase.'
+      );
+    }
+    if (isMissingColumnError(error, 'department')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0024 (departamentos Tech / Project) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'createTask' });
@@ -751,6 +773,7 @@ export async function updateTaskFields(
   taskId: string,
   patch: Partial<{
     task_type: TaskType;
+    department: Department;
     customer_id: string;
     site_contact_name: string | null;
     site_contact_phone: string | null;
@@ -927,6 +950,11 @@ export async function updateTaskFields(
     if (isMissingColumnError(error, 'merchandise_checks')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0021 (merchandise_checks) en Supabase.'
+      );
+    }
+    if (isMissingColumnError(error, 'department')) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0024 (departamentos Tech / Project) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });
@@ -1308,6 +1336,7 @@ interface JoinedTaskMeta {
   id: string;
   code: string;
   deleted_at?: string | null;
+  department?: Department | null;
   customer?: { name?: string | null } | Array<{ name?: string | null }> | null;
 }
 
@@ -1328,7 +1357,7 @@ function extractJoinedPersonName(
 export async function globalSearch(
   query: string,
   viewer: Profile,
-  options?: { includeDeleted?: boolean }
+  options?: { includeDeleted?: boolean; departmentScope?: AdminDepartmentScope }
 ): Promise<GlobalSearchResults> {
   const clean = query.trim();
   if (clean.length < 2) {
@@ -1336,6 +1365,10 @@ export async function globalSearch(
   }
 
   const includeDeleted = Boolean(options?.includeDeleted);
+  const effectiveScope: AdminDepartmentScope =
+    viewer.role === 'admin'
+      ? options?.departmentScope || 'all'
+      : resolveDepartment(viewer.department);
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     return EMPTY_GLOBAL_SEARCH_RESULTS;
@@ -1357,11 +1390,20 @@ export async function globalSearch(
   const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
 
   const runTasksSearch = async (matchedCustomers: Customer[]): Promise<Task[]> => {
-    const { data: rpcRows, error: rpcError } = await supabase.rpc('search_tasks_extended', {
+    let rpcRes = await supabase.rpc('search_tasks_extended', {
       p_query: clean,
       p_include_deleted: includeDeleted,
       p_limit: 12,
+      p_department: effectiveScope === 'all' ? null : effectiveScope,
     });
+    if (rpcRes.error && isMissingSearchRpcError(rpcRes.error)) {
+      rpcRes = await supabase.rpc('search_tasks_extended', {
+        p_query: clean,
+        p_include_deleted: includeDeleted,
+        p_limit: 12,
+      });
+    }
+    const { data: rpcRows, error: rpcError } = rpcRes;
 
     if (!rpcError && Array.isArray(rpcRows)) {
       const ids = rpcRows
@@ -1372,7 +1414,10 @@ export async function globalSearch(
         .from('tasks')
         .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
         .in('id', ids);
-      return sortTasksBySearchRelevance((hydrated || []) as Task[], clean).slice(0, 10);
+      return sortTasksBySearchRelevance(
+        filterTasksByDepartmentScope((hydrated || []) as Task[], effectiveScope),
+        clean
+      ).slice(0, 10);
     }
 
     if (rpcError && !isMissingSearchRpcError(rpcError)) {
@@ -1446,10 +1491,11 @@ export async function globalSearch(
       }
     }
 
+    const scopedFallback = filterTasksByDepartmentScope(merged, effectiveScope);
     const tokenFiltered =
       cleanTokens.length > 1
-        ? merged.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), clean))
-        : merged;
+        ? scopedFallback.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), clean))
+        : scopedFallback;
 
     return sortTasksBySearchRelevance(tokenFiltered, clean).slice(0, 10);
   };
@@ -1479,7 +1525,7 @@ export async function globalSearch(
       supabase
         .from('task_history')
         .select(
-          'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+          'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
         )
         .eq('event_type', 'note_added')
         .ilike('note', safePattern)
@@ -1490,7 +1536,7 @@ export async function globalSearch(
       supabase
         .from('task_comments')
         .select(
-          'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+          'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
         )
         .ilike('body', safePattern)
         .order('created_at', { ascending: false })
@@ -1500,7 +1546,7 @@ export async function globalSearch(
       supabase
         .from('attachments')
         .select(
-          'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, customer:customers(name))'
+          'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
         )
         .or(`file_name.ilike.${safePattern},caption.ilike.${safePattern}`)
         .order('created_at', { ascending: false })
@@ -1515,7 +1561,7 @@ export async function globalSearch(
               `full_name.ilike.${safePattern},email.ilike.${safePattern},phone.ilike.${safePattern}`
             )
             .order('full_name', { ascending: true })
-            .limit(8)
+            .limit(12)
         ).catch(() => ({ data: [] as Profile[], error: null }))
       : Promise.resolve({ data: [] as Profile[], error: null }),
   ]);
@@ -1544,8 +1590,10 @@ export async function globalSearch(
   const tasks = await runTasksSearch(customers);
 
   const parts = ((partsRes.data || []) as PartCatalogItem[])
-    .filter((p) =>
-      matchesAllTokens([p.name, p.ref, p.category, p.notes].filter(Boolean).join(' '), clean)
+    .filter(
+      (p) =>
+        matchesDepartmentScope(p.department, effectiveScope) &&
+        matchesAllTokens([p.name, p.ref, p.category, p.notes].filter(Boolean).join(' '), clean)
     )
     .slice(0, 8);
 
@@ -1571,6 +1619,7 @@ export async function globalSearch(
   for (const row of rawNotes) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
     if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
     const text = (row.note || '').trim();
     if (!text || !matchesAllTokens(text, clean)) continue;
     combinedNotes.push({
@@ -1588,6 +1637,7 @@ export async function globalSearch(
   for (const row of rawComments) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
     if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
     const text = (row.body || '').trim();
     if (!text || !matchesAllTokens(text, clean)) continue;
     combinedNotes.push({
@@ -1618,6 +1668,7 @@ export async function globalSearch(
   for (const row of rawAttachments) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
     if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
+    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
     if (!matchesAllTokens([row.file_name, row.caption].filter(Boolean).join(' '), clean)) {
       continue;
     }
@@ -1633,7 +1684,11 @@ export async function globalSearch(
     });
   }
 
-  const profiles = ((profRes.data || []) as Profile[])
+  const profiles = filterProfilesByDepartmentScope(
+    (profRes.data || []) as Profile[],
+    effectiveScope,
+    { includeAdmins: viewer.role === 'admin' && effectiveScope === 'all' }
+  )
     .filter((p) => matchesAllTokens([p.full_name, p.email, p.phone].filter(Boolean).join(' '), clean))
     .slice(0, 6);
 

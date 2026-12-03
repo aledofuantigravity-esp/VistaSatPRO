@@ -8,11 +8,23 @@ export async function listNotifications(userId: string): Promise<AppNotification
 
   const { data, error } = await supabase
     .from('notifications')
-    .select('*, actor:profiles!notifications_actor_id_fkey(*)')
+    .select(
+      '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(department)'
+    )
     .eq('recipient_id', userId)
     .order('created_at', { ascending: false })
     .limit(50);
-  if (error) throw new Error(error.message);
+
+  if (error) {
+    const fallback = await supabase
+      .from('notifications')
+      .select('*, actor:profiles!notifications_actor_id_fkey(*)')
+      .eq('recipient_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (fallback.error) throw new Error(fallback.error.message);
+    return (fallback.data || []) as AppNotification[];
+  }
   return (data || []) as AppNotification[];
 }
 

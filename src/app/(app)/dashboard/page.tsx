@@ -24,6 +24,11 @@ import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
 import { listTasks } from '@/lib/data-service';
 import {
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+} from '@/lib/departments';
+import {
   computeDashboardMetrics,
   filterTasksByKpi,
   getScheduledInstallations,
@@ -50,6 +55,9 @@ export default function DashboardPage() {
   const { unreadCount } = useNotifications();
   const cachedTasks = useAppCache((s) => s.tasks);
   const tasksLoadedAt = useAppCache((s) => s.tasksLoadedAt);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
 
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [loading, setLoading] = useState(!tasksLoadedAt);
@@ -58,6 +66,7 @@ export default function DashboardPage() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const loadData = useCallback(
     async (silent = false) => {
@@ -66,14 +75,18 @@ export default function DashboardPage() {
       const hasCached = useAppCache.getState().tasksLoadedAt !== null;
       if (!silent && !hasCached) setLoading(true);
       try {
-        const viewer = { id: profileId, role: profileRole } as Profile;
+        const viewer = {
+          id: profileId,
+          role: profileRole,
+          department: profileDepartment,
+        } as Profile;
         const t = await listTasks(viewer, { force: silent });
         setTasks(t);
       } finally {
         setLoading(false);
       }
     },
-    [profileId, profileRole]
+    [profileId, profileRole, profileDepartment]
   );
 
   useEffect(() => {
@@ -92,9 +105,10 @@ export default function DashboardPage() {
 
   const scopedTasks = useMemo(() => {
     if (!profile) return [];
-    if (isCoord) return tasks;
-    return tasks.filter((t) => t.assigned_to === profile.id);
-  }, [tasks, isCoord, profile]);
+    const byDept = filterTasksByDepartmentScope(tasks, effectiveScope);
+    if (isCoord) return byDept;
+    return byDept.filter((t) => t.assigned_to === profile.id);
+  }, [tasks, isCoord, profile, effectiveScope]);
 
   const metrics = useMemo(() => computeDashboardMetrics(scopedTasks), [scopedTasks]);
 
@@ -163,7 +177,8 @@ export default function DashboardPage() {
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/80">
             <span className="px-2 py-0.5 bg-magenta text-white rounded-xs">
-              {isCoord ? 'Centro de Control SAT' : 'Mi Jornada en Campo'}
+              {isCoord ? 'Centro de Control SAT' : 'Mi Jornada en Campo'} ·{' '}
+              {getScopeDisplayLabel(effectiveScope)}
             </span>
             <span className="capitalize">{todayFormatted}</span>
           </div>
@@ -399,6 +414,7 @@ export default function DashboardPage() {
           scheduledInstallations={scheduledInstallations}
           unscheduledInstallations={unscheduledInstallations}
           isCoord={isCoord}
+          showDepartment={showDepartmentBadge}
         />
       )}
       </div>

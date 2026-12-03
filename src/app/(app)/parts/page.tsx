@@ -13,10 +13,18 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  DEPARTMENT_META,
+  DEPARTMENT_ORDER,
+  filterPartsByDepartmentScope,
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
 import { listPartsCatalog, createPartCatalogItem, deletePartCatalogItem, updatePartCatalogItem } from '@/lib/data-service';
 import { matchesAllTokens } from '@/lib/search-helpers';
 import { useAppCache } from '@/store/app-cache';
-import type { PartCatalogItem } from '@/types/database';
+import type { Department, PartCatalogItem } from '@/types/database';
 
 export default function PartsCatalogPage() {
   return <PartsCatalogContent />;
@@ -26,6 +34,10 @@ function PartsCatalogContent() {
   const { profile } = useAuth();
   const cachedParts = useAppCache((s) => s.partsCatalog);
   const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const isAdmin = profile?.role === 'admin';
+  const showDepartmentBadge = isAdmin && effectiveScope === 'all';
 
   const [parts, setParts] = useState<PartCatalogItem[]>(cachedParts);
   const [loading, setLoading] = useState(!partsLoadedAt);
@@ -44,6 +56,7 @@ function PartsCatalogContent() {
   const [category, setCategory] = useState('');
   const [unitCost, setUnitCost] = useState('');
   const [notes, setNotes] = useState('');
+  const [department, setDepartment] = useState<Department>('tech');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -73,16 +86,21 @@ function PartsCatalogContent() {
     }
   }, []);
 
+  const scopedParts = useMemo(
+    () => filterPartsByDepartmentScope(parts, effectiveScope),
+    [parts, effectiveScope]
+  );
+
   const categories = useMemo(() => {
     const set = new Set<string>();
-    parts.forEach((p) => {
+    scopedParts.forEach((p) => {
       if (p.category?.trim()) set.add(p.category.trim());
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [parts]);
+  }, [scopedParts]);
 
   const filtered = useMemo(() => {
-    return parts.filter((p) => {
+    return scopedParts.filter((p) => {
       if (statusFilter === 'active' && !p.is_active) return false;
       if (statusFilter === 'inactive' && p.is_active) return false;
       if (categoryFilter !== 'all' && (p.category?.trim() || '') !== categoryFilter) {
@@ -94,7 +112,7 @@ function PartsCatalogContent() {
       }
       return true;
     });
-  }, [parts, statusFilter, categoryFilter, deferredSearch]);
+  }, [scopedParts, statusFilter, categoryFilter, deferredSearch]);
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -111,6 +129,13 @@ function PartsCatalogContent() {
     setCategory('');
     setUnitCost('');
     setNotes('');
+    setDepartment(
+      isAdmin
+        ? effectiveScope === 'all'
+          ? 'tech'
+          : effectiveScope
+        : resolveDepartment(profile.department)
+    );
     setFormError(null);
     setShowModal(true);
   };
@@ -123,6 +148,7 @@ function PartsCatalogContent() {
     setCategory(p.category || '');
     setUnitCost(p.unit_cost != null ? String(p.unit_cost) : '');
     setNotes(p.notes || '');
+    setDepartment(resolveDepartment(p.department));
     setFormError(null);
     setShowModal(true);
   };
@@ -130,7 +156,7 @@ function PartsCatalogContent() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      setFormError('El nombre del repuesto es obligatorio.');
+      setFormError('El nombre del producto o servicio es obligatorio.');
       return;
     }
     const parsedCost = unitCost.trim() === '' ? null : Number(unitCost.replace(',', '.'));
@@ -139,12 +165,18 @@ function PartsCatalogContent() {
       return;
     }
 
+    const effectiveItemDept: Department = isAdmin
+      ? department
+      : resolveDepartment(profile.department);
+
     setSaving(true);
     setFormError(null);
     try {
       if (editing) {
         if (!isCoord) {
-          throw new Error('Solo Coordinadores y Administradores pueden editar repuestos existentes.');
+          throw new Error(
+            'Solo Coordinadores y Administradores pueden editar elementos existentes.'
+          );
         }
         await updatePartCatalogItem(editing.id, {
           name: name.trim(),
@@ -152,8 +184,9 @@ function PartsCatalogContent() {
           category: category.trim() || null,
           unit_cost: parsedCost,
           notes: notes.trim() || null,
+          ...(isAdmin ? { department: effectiveItemDept } : {}),
         });
-        showTempMsg('Repuesto actualizado correctamente.');
+        showTempMsg('Producto / servicio actualizado correctamente.');
       } else {
         await createPartCatalogItem({
           name: name.trim(),
@@ -161,14 +194,17 @@ function PartsCatalogContent() {
           category: category.trim() || null,
           unit_cost: parsedCost,
           notes: notes.trim() || null,
+          department: effectiveItemDept,
           created_by: profile.id,
         });
-        showTempMsg('Repuesto añadido al catálogo.');
+        showTempMsg('Producto / servicio añadido al catálogo.');
       }
       setShowModal(false);
       await load(true);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'No se pudo guardar el repuesto.');
+      setFormError(
+        err instanceof Error ? err.message : 'No se pudo guardar el producto o servicio.'
+      );
     } finally {
       setSaving(false);
     }
@@ -177,7 +213,11 @@ function PartsCatalogContent() {
   const handleToggleActive = async (p: PartCatalogItem) => {
     try {
       await updatePartCatalogItem(p.id, { is_active: !p.is_active });
-      showTempMsg(p.is_active ? 'Repuesto desactivado.' : 'Repuesto reactivado.');
+      showTempMsg(
+        p.is_active
+          ? 'Producto / servicio desactivado.'
+          : 'Producto / servicio reactivado.'
+      );
       await load(true);
     } catch (err) {
       showTempMsg(err instanceof Error ? err.message : 'Error cambiando estado.');
@@ -187,10 +227,10 @@ function PartsCatalogContent() {
   const handleDelete = async (p: PartCatalogItem) => {
     try {
       await deletePartCatalogItem(p.id);
-      showTempMsg(`Repuesto "${p.name}" eliminado del catálogo.`);
+      showTempMsg(`"${p.name}" eliminado del catálogo.`);
       await load(true);
     } catch (err) {
-      showTempMsg(err instanceof Error ? err.message : 'Error eliminando repuesto.');
+      showTempMsg(err instanceof Error ? err.message : 'Error eliminando elemento.');
     }
   };
 
@@ -216,14 +256,15 @@ function PartsCatalogContent() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
-            <Package size={22} className="text-navy" /> Catálogo de Repuestos
+            <Package size={22} className="text-navy" /> Catálogo de Productos / Servicios
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
-            {filtered.length} de {parts.length} repuestos · Disponible para autocompletado en partes RMA y CXC
+            {filtered.length} de {scopedParts.length} elementos · Ámbito:{' '}
+            <strong>{getScopeDisplayLabel(effectiveScope)}</strong> · Autocompletado en partes RMA y CXC
           </p>
         </div>
         <Button variant="accent" size="sm" onClick={openNew}>
-          <Plus size={16} /> Nuevo Repuesto
+          <Plus size={16} /> Nuevo Producto / Servicio
         </Button>
       </div>
 
@@ -235,7 +276,7 @@ function PartsCatalogContent() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar repuesto por nombre, referencia o categoría..."
+            placeholder="Buscar producto o servicio por nombre, referencia o categoría..."
             className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal"
           />
         </div>
@@ -272,78 +313,90 @@ function PartsCatalogContent() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white rounded-md p-8 text-center shadow-card">
-          <p className="font-bold text-charcoal">No hay repuestos que coincidan</p>
+          <p className="font-bold text-charcoal">No hay productos ni servicios que coincidan</p>
           <p className="text-sm text-mid-grey mt-1">
-            Añade un repuesto frecuente para autocompletarlo rápido en los partes o prueba con otro término de búsqueda.
+            Añade un producto o servicio frecuente para autocompletarlo rápido en los partes o prueba con otro término de búsqueda.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((p) => (
-            <div
-              key={p.id}
-              className={`bg-white rounded-md shadow-card p-4 border-l-4 flex flex-col justify-between gap-3 ${
-                p.is_active ? 'border-navy' : 'border-light-grey opacity-65'
-              }`}
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold text-charcoal">{p.name}</h3>
-                    {p.category && (
-                      <span className="inline-block text-[11px] font-bold text-petrol mt-0.5">
-                        {p.category}
+          {filtered.map((p) => {
+            const deptMeta = DEPARTMENT_META[resolveDepartment(p.department)];
+            return (
+              <div
+                key={p.id}
+                className={`bg-white rounded-md shadow-card p-4 border-l-4 flex flex-col justify-between gap-3 ${
+                  p.is_active ? 'border-navy' : 'border-light-grey opacity-65'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="text-base font-bold text-charcoal">{p.name}</h3>
+                        {showDepartmentBadge && (
+                          <span
+                            className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 border rounded-xs ${deptMeta.badgeClass}`}
+                          >
+                            {deptMeta.label}
+                          </span>
+                        )}
+                      </div>
+                      {p.category && (
+                        <span className="inline-block text-[11px] font-bold text-petrol mt-0.5">
+                          {p.category}
+                        </span>
+                      )}
+                    </div>
+                    {p.ref && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 bg-off-white border border-border text-navy flex-shrink-0">
+                        Ref: {p.ref}
                       </span>
                     )}
                   </div>
-                  {p.ref && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 bg-off-white border border-border text-navy flex-shrink-0">
-                      Ref: {p.ref}
-                    </span>
-                  )}
+
+                  {p.notes && <p className="text-xs text-mid-grey">{p.notes}</p>}
                 </div>
 
-                {p.notes && <p className="text-xs text-mid-grey">{p.notes}</p>}
-              </div>
+                <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
+                  <span className="font-bold text-dark-grey">
+                    {p.unit_cost != null ? `${p.unit_cost.toFixed(2)} €` : 'Sin coste orientativo'}
+                  </span>
 
-              <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                <span className="font-bold text-dark-grey">
-                  {p.unit_cost != null ? `${p.unit_cost.toFixed(2)} €` : 'Sin coste orientativo'}
-                </span>
-
-                {isCoord && (
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(p)}
-                      className="font-bold text-navy hover:underline inline-flex items-center gap-1"
-                    >
-                      <Pencil size={12} /> Editar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(p)}
-                      className="font-bold text-mid-grey hover:text-charcoal inline-flex items-center gap-1"
-                    >
-                      <Power size={12} /> {p.is_active ? 'Desactivar' : 'Activar'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(p)}
-                      className="font-bold text-danger hover:underline inline-flex items-center gap-1"
-                      aria-label={`Eliminar ${p.name}`}
-                    >
-                      <Trash2 size={12} /> Eliminar
-                    </button>
-                  </div>
-                )}
+                  {isCoord && (
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        className="font-bold text-navy hover:underline inline-flex items-center gap-1"
+                      >
+                        <Pencil size={12} /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(p)}
+                        className="font-bold text-mid-grey hover:text-charcoal inline-flex items-center gap-1"
+                      >
+                        <Power size={12} /> {p.is_active ? 'Desactivar' : 'Activar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(p)}
+                        className="font-bold text-danger hover:underline inline-flex items-center gap-1"
+                        aria-label={`Eliminar ${p.name}`}
+                      >
+                        <Trash2 size={12} /> Eliminar
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Modal Crear / Editar Repuesto */}
+      {/* Modal Crear / Editar Producto / Servicio */}
       {showModal && (
         <div
           className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -355,7 +408,7 @@ function PartsCatalogContent() {
           >
             <div className="bg-navy text-white px-5 py-4 flex items-center justify-between">
               <h2 className="text-base font-bold">
-                {editing ? 'Editar Repuesto' : 'Nuevo Repuesto en Catálogo'}
+                {editing ? 'Editar Producto / Servicio' : 'Nuevo Producto / Servicio'}
               </h2>
               <button
                 type="button"
@@ -373,16 +426,45 @@ function PartsCatalogContent() {
                 </div>
               )}
 
+              {isAdmin ? (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Departamento *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {DEPARTMENT_ORDER.map((deptKey) => {
+                      const active = department === deptKey;
+                      return (
+                        <button
+                          key={deptKey}
+                          type="button"
+                          onClick={() => setDepartment(deptKey)}
+                          className={`py-2 px-3 text-xs font-bold border rounded-xs transition-colors ${
+                            active
+                              ? deptKey === 'project'
+                                ? 'bg-magenta text-white border-magenta'
+                                : 'bg-navy text-white border-navy'
+                              : 'bg-bg-input text-charcoal border-border'
+                          }`}
+                        >
+                          {DEPARTMENT_META[deptKey].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
               <div>
                 <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  Nombre de la pieza o repuesto *
+                  Nombre del producto o servicio *
                 </label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ej. Fusor Ricoh IM C3500"
+                  placeholder="Ej. Fusor Ricoh IM C3500 / Instalación de red"
                   className="w-full px-3 py-2 bg-bg-input border border-border text-charcoal"
                 />
               </div>

@@ -6,6 +6,7 @@ import { Calendar, Camera, Clock, MapPin, Phone, User, Wrench, ChevronRight } fr
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
 import { prefetchTaskDetail } from '@/lib/data-service';
 import { formatRelativeAge } from '@/lib/dashboard-helpers';
+import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import type { TaskListTab } from '@/lib/task-list-helpers';
@@ -23,6 +24,7 @@ interface TaskCardProps {
   onToggleSelect?: () => void;
   dateContext?: TaskListTab;
   compactMobile?: boolean;
+  showDepartment?: boolean;
 }
 
 export const TaskCard = memo(function TaskCard({
@@ -32,6 +34,7 @@ export const TaskCard = memo(function TaskCard({
   onToggleSelect,
   dateContext = 'open',
   compactMobile = false,
+  showDepartment = false,
 }: TaskCardProps) {
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -67,6 +70,9 @@ export const TaskCard = memo(function TaskCard({
     : null;
   const sla = getSlaStatus(task);
   const taskType = resolveTaskType(task);
+  const deptMeta = showDepartment
+    ? DEPARTMENT_META[resolveDepartment(task.department)]
+    : null;
 
   const formatShortDate = (iso?: string | null) => {
     if (!iso) return '—';
@@ -120,6 +126,13 @@ export const TaskCard = memo(function TaskCard({
                 <span className="text-xs font-extrabold tracking-wider text-navy uppercase">
                   {task.code}
                 </span>
+                {deptMeta && (
+                  <span
+                    className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase border rounded-xs ${deptMeta.badgeClass}`}
+                  >
+                    {deptMeta.label}
+                  </span>
+                )}
                 <TaskTypeBadge taskType={taskType} />
                 {sla && (
                   <span

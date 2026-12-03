@@ -83,6 +83,7 @@ import {
   updateTaskStatus,
   uploadTaskAttachment,
 } from '@/lib/data-service';
+import { resolveDepartment } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
 import {
@@ -760,7 +761,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         sla={sla}
         isCoord={isCoord}
         isDeleted={isDeleted}
-        technicians={technicians}
+        showDepartment={profile.role === 'admin'}
+        technicians={technicians.filter(
+          (tech) => resolveDepartment(tech.department) === resolveDepartment(task.department)
+        )}
         fullAddress={fullAddress}
         phone={phone}
         mapsUrl={mapsUrl}
@@ -1107,6 +1111,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
           taskType={taskType}
           profile={profile}
           isCoord={isCoord}
+          technicians={technicians}
           onClose={() => setShowEditModal(false)}
           onSaved={async (msg) => {
             setShowEditModal(false);

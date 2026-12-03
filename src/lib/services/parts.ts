@@ -1,6 +1,7 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { resolveDepartment } from '@/lib/departments';
 import { useAppCache } from '@/store/app-cache';
-import type { PartCatalogItem } from '@/types/database';
+import type { Department, PartCatalogItem } from '@/types/database';
 
 const PARTS_CACHE_TTL_MS = 60_000;
 let inFlightParts: Promise<{ parts: PartCatalogItem[]; migrationPending?: boolean }> | null = null;
@@ -56,6 +57,7 @@ export async function createPartCatalogItem(input: {
   category?: string | null;
   unit_cost?: number | null;
   notes?: string | null;
+  department?: Department;
   created_by?: string | null;
 }): Promise<PartCatalogItem> {
   const supabase = getSupabaseBrowserClient();
@@ -71,6 +73,7 @@ export async function createPartCatalogItem(input: {
       category: input.category?.trim() || null,
       unit_cost: input.unit_cost ?? null,
       notes: input.notes?.trim() || null,
+      department: resolveDepartment(input.department),
       created_by: input.created_by || null,
     })
     .select()
@@ -79,12 +82,12 @@ export async function createPartCatalogItem(input: {
   if (error) {
     if (error.code === '42P01' || error.code === 'PGRST205') {
       throw new Error(
-        'Falta aplicar la migración 0013 en Supabase para activar el Catálogo de Repuestos.'
+        'Falta aplicar la migración 0013 en Supabase para activar el Catálogo de Productos / Servicios.'
       );
     }
     if (error.code === '42501') {
       throw new Error(
-        'Falta ejecutar la migración SQL 0022 en Supabase para permitir que todos los usuarios creen repuestos.'
+        'No tienes permisos para crear elementos en este departamento.'
       );
     }
     throw new Error(error.message);
@@ -101,7 +104,10 @@ export async function createPartCatalogItem(input: {
 export async function updatePartCatalogItem(
   partId: string,
   patch: Partial<
-    Pick<PartCatalogItem, 'name' | 'ref' | 'category' | 'unit_cost' | 'notes' | 'is_active'>
+    Pick<
+      PartCatalogItem,
+      'name' | 'ref' | 'category' | 'unit_cost' | 'notes' | 'department' | 'is_active'
+    >
   >
 ): Promise<PartCatalogItem> {
   const supabase = getSupabaseBrowserClient();

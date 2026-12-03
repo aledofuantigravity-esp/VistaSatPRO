@@ -26,6 +26,16 @@ import { Button } from '@/components/ui/Button';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
 import { useAuth } from '@/hooks/useAuth';
 import {
+  canManageTargetUser,
+  DEPARTMENT_META,
+  DEPARTMENT_ORDER,
+  filterProfilesByDepartmentScope,
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+  getUserRoleDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
+import {
   adminListUserPushSubscriptions,
   adminResetUserPassword,
   adminRevokeUserPushSubscription,
@@ -43,7 +53,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { generateStrongPassword, validatePasswordStrength } from '@/lib/security';
 import { useAppCache } from '@/store/app-cache';
 import {
-  ROLE_LABELS,
+  type Department,
   type NotificationPreferences,
   type Profile,
   type PushSubscriptionRecord,
@@ -69,6 +79,9 @@ function UsersContent() {
   const cachedProfiles = useAppCache((s) => s.profiles);
   const profilesLoadedAt = useAppCache((s) => s.profilesLoadedAt);
   const cachedTasks = useAppCache((s) => s.tasks);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const isAdmin = profile?.role === 'admin';
 
   const [users, setUsers] = useState<Profile[]>(cachedProfiles);
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
@@ -83,6 +96,7 @@ function UsersContent() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<UserRole>('technician');
+  const [department, setDepartment] = useState<Department>('tech');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [modalTab, setModalTab] = useState<'profile' | 'notifications' | 'password'>('profile');
@@ -108,12 +122,17 @@ function UsersContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const load = useCallback(async (silent = false) => {
     if (!profileId || !profileRole) return;
     await Promise.resolve();
     try {
-      const viewer = { id: profileId, role: profileRole } as Profile;
+      const viewer = {
+        id: profileId,
+        role: profileRole,
+        department: profileDepartment,
+      } as Profile;
       const [u, t] = await Promise.all([
         listProfiles({ force: silent }),
         listTasks(viewer, { force: silent }),
@@ -123,7 +142,7 @@ function UsersContent() {
     } finally {
       setLoading(false);
     }
-  }, [profileId, profileRole]);
+  }, [profileId, profileRole, profileDepartment]);
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
@@ -138,7 +157,7 @@ function UsersContent() {
 
   // Escucha en vivo de presencia y cambios en profiles sin re-descargar la lista completa de partes
   useEffect(() => {
-    if (profileRole !== 'admin') return;
+    if (profileRole !== 'admin' && profileRole !== 'coordinator') return;
 
     const interval = setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -177,15 +196,29 @@ function UsersContent() {
     };
   }, [profileRole, channelUid, load, loadProfilesOnly]);
 
+  const visibleUsers = useMemo(() => {
+    if (!profile) return [];
+    const scoped = filterProfilesByDepartmentScope(users, effectiveScope, {
+      includeAdmins: profile.role === 'admin',
+    });
+    if (profile.role === 'admin') return scoped;
+    if (profile.role === 'coordinator') {
+      return scoped.filter((u) => u.id === profile.id || canManageTargetUser(profile, u));
+    }
+    return [];
+  }, [users, profile, effectiveScope]);
+
   if (!profile) return null;
 
-  if (profile.role !== 'admin') {
+  if (profile.role !== 'admin' && profile.role !== 'coordinator') {
     return (
       <div className="p-6 text-center">
         <Shield size={40} className="text-danger mx-auto mb-2" />
-        <h1 className="text-lg font-bold text-charcoal">Acceso exclusivo de Administrador</h1>
+        <h1 className="text-lg font-bold text-charcoal">
+          Acceso restringido a Coordinación y Administración
+        </h1>
         <p className="text-sm text-mid-grey mt-1">
-          Únicamente el usuario Administrador puede crear, editar o cambiar roles de usuarios.
+          Los técnicos no tienen acceso a la gestión de usuarios y permisos del equipo.
         </p>
       </div>
     );
@@ -199,6 +232,13 @@ function UsersContent() {
     setPhone('');
     setPassword('');
     setRole('technician');
+    setDepartment(
+      isAdmin
+        ? effectiveScope === 'all'
+          ? 'tech'
+          : effectiveScope
+        : resolveDepartment(profile.department)
+    );
     setNotifDraft(null);
     setNotifSubs([]);
     setNotifFeedback(null);
@@ -215,6 +255,9 @@ function UsersContent() {
     u: Profile,
     initialTab: 'profile' | 'notifications' | 'password' = 'profile'
   ) => {
+    if (u.id !== profile.id && !canManageTargetUser(profile, u)) {
+      return;
+    }
     setEditingUser(u);
     setModalTab(initialTab);
     setFullName(u.full_name);
@@ -222,6 +265,7 @@ function UsersContent() {
     setPhone(u.phone || '');
     setPassword('');
     setRole(u.role);
+    setDepartment(resolveDepartment(u.department));
     setNotifDraft(
       normalizeNotificationPreferences(
         u.notification_preferences,
@@ -260,13 +304,27 @@ function UsersContent() {
       return;
     }
 
+    const nextRole: UserRole =
+      editingUser && editingUser.id === profile.id
+        ? editingUser.role
+        : !isAdmin && role === 'admin'
+        ? 'coordinator'
+        : role;
+    const resolvedDepartment: Department | null =
+      nextRole === 'admin'
+        ? null
+        : isAdmin
+        ? department
+        : resolveDepartment(profile.department);
+
     setSaving(true);
     try {
       if (editingUser) {
         await adminUpdateUserProfile(editingUser.id, {
           full_name: fullName.trim(),
           phone: phone.trim() || null,
-          role: editingUser.id === profile.id ? editingUser.role : role,
+          role: nextRole,
+          department: resolvedDepartment,
           ...(notifDraft
             ? {
                 notification_preferences: {
@@ -282,7 +340,8 @@ function UsersContent() {
           password,
           full_name: fullName,
           phone,
-          role,
+          role: nextRole,
+          department: resolvedDepartment,
         });
       }
       setShowCreate(false);
@@ -411,7 +470,7 @@ function UsersContent() {
     }
   };
 
-  const onlineCount = users.filter((u) =>
+  const onlineCount = visibleUsers.filter((u) =>
     isUserRecentlyActive(u, liveOnlineIds, profile.id)
   ).length;
 
@@ -423,7 +482,7 @@ function UsersContent() {
             <UsersIcon size={22} className="text-navy" /> Equipo y Usuarios
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
-            Solo Administrador · {onlineCount} en línea ahora de {users.length} usuarios
+            {isAdmin ? `Ámbito: ${getScopeDisplayLabel(effectiveScope)}` : `Departamento ${getScopeDisplayLabel(effectiveScope)}`} · {onlineCount} en línea ahora de {visibleUsers.length} usuarios
           </p>
         </div>
 
@@ -440,7 +499,7 @@ function UsersContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {users.map((u) => {
+          {visibleUsers.map((u) => {
             const activeTasks = tasks.filter(
               (t) =>
                 t.assigned_to === u.id &&
@@ -449,6 +508,9 @@ function UsersContent() {
             ).length;
             const online = u.is_active && isUserRecentlyActive(u, liveOnlineIds, profile.id);
             const notifSummary = summarizeNotificationPreferences(u);
+            const canManage = canManageTargetUser(profile, u);
+            const deptBadgeMeta =
+              u.role === 'admin' ? null : DEPARTMENT_META[resolveDepartment(u.department)];
 
             return (
               <div
@@ -520,10 +582,19 @@ function UsersContent() {
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-navy/10 text-navy text-xs font-bold rounded-sm flex-shrink-0">
-                    {u.role === 'technician' ? <Wrench size={12} /> : <UserCheck size={12} />}
-                    {ROLE_LABELS[u.role]}
-                  </span>
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    <span className="inline-flex items-center gap-1 px-2 py-1 bg-navy/10 text-navy text-xs font-bold rounded-sm">
+                      {u.role === 'technician' ? <Wrench size={12} /> : <UserCheck size={12} />}
+                      {getUserRoleDisplayLabel(u)}
+                    </span>
+                    {deptBadgeMeta && (
+                      <span
+                        className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 border rounded-xs ${deptBadgeMeta.badgeClass}`}
+                      >
+                        {deptBadgeMeta.label}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2">
@@ -543,13 +614,15 @@ function UsersContent() {
                       <Bell size={13} /> Notificaciones y Push
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(u, 'password')}
-                      className="px-2.5 py-1.5 text-xs font-bold border border-petrol/40 text-petrol hover:bg-petrol/5 inline-flex items-center gap-1"
-                    >
-                      <KeyRound size={13} /> Clave
-                    </button>
+                    {(isAdmin || canManage) && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(u, 'password')}
+                        className="px-2.5 py-1.5 text-xs font-bold border border-petrol/40 text-petrol hover:bg-petrol/5 inline-flex items-center gap-1"
+                      >
+                        <KeyRound size={13} /> Clave
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -559,7 +632,7 @@ function UsersContent() {
                       <Pencil size={13} /> Editar
                     </button>
 
-                    {u.id !== profile.id && (
+                    {u.id !== profile.id && canManage && (
                       <>
                         <select
                           value={u.role}
@@ -568,7 +641,7 @@ function UsersContent() {
                         >
                           <option value="technician">Técnico</option>
                           <option value="coordinator">Coordinador</option>
-                          <option value="admin">Admin</option>
+                          {isAdmin && <option value="admin">Admin</option>}
                         </select>
 
                         <button
@@ -612,7 +685,7 @@ function UsersContent() {
                 </h2>
                 {editingUser && (
                   <p className="text-[11px] text-white/70 truncate">
-                    {ROLE_LABELS[editingUser.role]} · {editingUser.email}
+                    {getUserRoleDisplayLabel(editingUser)} · {editingUser.email}
                   </p>
                 )}
               </div>
@@ -764,10 +837,51 @@ function UsersContent() {
                         >
                           <option value="technician">Técnico</option>
                           <option value="coordinator">Coordinador</option>
-                          <option value="admin">Administrador</option>
+                          {isAdmin && <option value="admin">Administrador</option>}
                         </select>
                       </div>
                     </div>
+
+                    {role === 'admin' ? (
+                      <div className="p-2.5 bg-navy/5 border border-navy/20 text-xs text-navy font-semibold">
+                        El usuario Administrador dispone de acceso Global a los departamentos Tech y Project.
+                      </div>
+                    ) : isAdmin ? (
+                      <div>
+                        <label className="block text-xs font-bold text-dark-grey uppercase mb-1">
+                          Departamento *
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {DEPARTMENT_ORDER.map((deptKey) => {
+                            const active = department === deptKey;
+                            return (
+                              <button
+                                key={deptKey}
+                                type="button"
+                                disabled={editingUser?.id === profile.id}
+                                onClick={() => setDepartment(deptKey)}
+                                className={`py-2 px-3 text-xs font-bold border rounded-xs transition-colors ${
+                                  active
+                                    ? deptKey === 'project'
+                                      ? 'bg-magenta text-white border-magenta'
+                                      : 'bg-navy text-white border-navy'
+                                    : 'bg-bg-input text-charcoal border-border'
+                                }`}
+                              >
+                                {DEPARTMENT_META[deptKey].label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-2.5 bg-off-white border border-border text-xs text-dark-grey">
+                        Departamento asignado:{' '}
+                        <strong>
+                          {DEPARTMENT_META[resolveDepartment(profile.department)].label}
+                        </strong>
+                      </div>
+                    )}
 
                     {editingUser && (
                       <button

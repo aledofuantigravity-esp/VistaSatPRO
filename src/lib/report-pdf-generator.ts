@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { getScopeDisplayLabel } from '@/lib/departments';
 import { formatDurationLabel, sanitizePdfText } from '@/lib/pdf-helpers';
 import { getMerchandiseDeliveryNotes } from '@/lib/merchandise-checks';
 import {
@@ -12,6 +13,7 @@ import {
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_TYPE_META,
+  type AdminDepartmentScope,
   type PartCatalogItem,
   type Profile,
   type Task,
@@ -22,6 +24,7 @@ export type { ReportPdfVariant };
 
 export interface ReportPdfInput {
   variant?: ReportPdfVariant;
+  departmentScope?: AdminDepartmentScope;
   generatedBy?: string;
   logoDataUrl?: string | null;
   filters: ReportFiltersSummary;
@@ -272,13 +275,22 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   setColorText(COLOR.MID_GREY);
   doc.text(sanitizePdfText(subtitle).slice(0, 62), brandX, 21.2);
 
-  drawBadge(
+  const badgeW = drawBadge(
     variant === 'client' ? 'INFORME PARA CLIENTE' : 'INFORME EJECUTIVO INTERNO',
     brandX,
     30.2,
     variant === 'client' ? COLOR.SUCCESS_BG : COLOR.MAGENTA,
     variant === 'client' ? COLOR.SUCCESS : COLOR.WHITE
   );
+  if (input.departmentScope) {
+    drawBadge(
+      `DPTO: ${getScopeDisplayLabel(input.departmentScope)}`,
+      brandX + badgeW + 2.5,
+      30.2,
+      COLOR.SOFT_NAVY,
+      COLOR.NAVY
+    );
+  }
 
   // Caja derecha: período + emisión + responsable
   const boxW = 58;

@@ -98,4 +98,82 @@ describe('notification-preferences', () => {
     });
     expect(urgentAtNight).toEqual({ inApp: true, push: true });
   });
+
+  it('aisla estrictamente avisos e-mail/in-app/Push entre Tech y Project excepto para Administrador', () => {
+    const adminRecipient = {
+      id: 'admin-1',
+      role: 'admin' as const,
+      department: null,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: getDefaultNotificationPreferences('admin', 'all'),
+    };
+    const coordTech = {
+      id: 'coord-tech',
+      role: 'coordinator' as const,
+      department: 'tech' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: getDefaultNotificationPreferences('coordinator', 'all'),
+    };
+    const techProject = {
+      id: 'tech-proj',
+      role: 'technician' as const,
+      department: 'project' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: getDefaultNotificationPreferences('technician', 'all'),
+    };
+
+    const projectTask = {
+      assigned_to: 'tech-proj',
+      created_by: 'coord-proj',
+      priority: 'high' as const,
+      task_type: 'installation' as const,
+      department: 'project' as const,
+    };
+
+    // Admin recibe notificaciones de Project aunque su department sea null
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: adminRecipient,
+        actorId: 'coord-proj',
+        task: projectTask,
+        eventType: 'task_created',
+      })
+    ).toEqual({ inApp: true, push: true });
+
+    // Coordinador Tech NUNCA recibe avisos de partes Project aunque tenga level 'all'
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: coordTech,
+        actorId: 'coord-proj',
+        task: projectTask,
+        eventType: 'task_created',
+      })
+    ).toEqual({ inApp: false, push: false });
+
+    // Técnico Project sí recibe de parte Project, pero nunca de parte Tech
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: techProject,
+        actorId: 'coord-proj',
+        task: projectTask,
+        eventType: 'task_assigned',
+      })
+    ).toEqual({ inApp: true, push: true });
+
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: techProject,
+        actorId: 'coord-tech',
+        task: {
+          ...projectTask,
+          assigned_to: 'tech-tech',
+          department: 'tech',
+        },
+        eventType: 'task_created',
+      })
+    ).toEqual({ inApp: false, push: false });
+  });
 });

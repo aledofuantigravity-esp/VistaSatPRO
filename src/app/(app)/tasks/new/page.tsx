@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -26,11 +26,18 @@ import {
   listProfiles,
   uploadTaskAttachment,
 } from '@/lib/data-service';
+import {
+  DEPARTMENT_META,
+  DEPARTMENT_ORDER,
+  resolveDepartment,
+} from '@/lib/departments';
 import { dateInputToIso, formatDateOnlyEs } from '@/lib/task-dates';
+import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
   TASK_TYPE_META,
   type Customer,
+  type Department,
   type InstallationProductItem,
   type MaterialItem,
   type Profile,
@@ -65,11 +72,16 @@ const TASK_TYPE_ORDER: TaskType[] = [
 function NewTaskContent() {
   const { profile } = useAuth();
   const router = useRouter();
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const isAdmin = profile?.role === 'admin';
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [taskType, setTaskType] = useState<TaskType>('rma_incident');
+  const [department, setDepartment] = useState<Department>(() =>
+    adminDepartmentScope === 'all' ? 'tech' : adminDepartmentScope
+  );
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [technicians, setTechnicians] = useState<Profile[]>([]);
+  const [allActiveTechs, setAllActiveTechs] = useState<Profile[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +121,29 @@ function NewTaskContent() {
   const [dueDate, setDueDate] = useState('');
 
   const isTechnician = profile?.role === 'technician';
+  const effectiveDepartment: Department = isAdmin
+    ? department
+    : resolveDepartment(profile?.department);
+
+  const technicians = useMemo(
+    () =>
+      allActiveTechs.filter(
+        (t) => resolveDepartment(t.department) === effectiveDepartment
+      ),
+    [allActiveTechs, effectiveDepartment]
+  );
+
+  const handleSelectDepartment = (nextDept: Department) => {
+    setDepartment(nextDept);
+    const deptTechs = allActiveTechs.filter(
+      (t) => resolveDepartment(t.department) === nextDept
+    );
+    if (deptTechs.length === 1) {
+      setAssignedTo(deptTechs[0].id);
+    } else if (!deptTechs.some((t) => t.id === assignedTo)) {
+      setAssignedTo('');
+    }
+  };
 
   const loadRefs = useCallback(async () => {
     const [custs, profs] = await Promise.all([
@@ -118,9 +153,18 @@ function NewTaskContent() {
     const activeCusts = custs.filter((c) => c.is_active);
     const activeTechs = profs.filter((p) => p.role === 'technician' && p.is_active);
     setCustomers(activeCusts);
-    setTechnicians(activeTechs);
-    if (activeTechs.length === 1) {
-      setAssignedTo(activeTechs[0].id);
+    setAllActiveTechs(activeTechs);
+    const initialDept: Department =
+      profile?.role === 'admin'
+        ? adminDepartmentScope === 'all'
+          ? 'tech'
+          : adminDepartmentScope
+        : resolveDepartment(profile?.department);
+    const deptTechs = activeTechs.filter(
+      (p) => resolveDepartment(p.department) === initialDept
+    );
+    if (deptTechs.length === 1) {
+      setAssignedTo(deptTechs[0].id);
     }
 
     if (typeof window !== 'undefined') {
@@ -147,7 +191,7 @@ function NewTaskContent() {
         }
       }
     }
-  }, [profile?.role]);
+  }, [profile?.role, profile?.department, adminDepartmentScope]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -349,6 +393,7 @@ function NewTaskContent() {
       const created = await createTask(
         {
           task_type: taskType,
+          department: effectiveDepartment,
           customer_id: resolvedCustomerId,
           site_contact_name: siteContactName || undefined,
           site_contact_phone: siteContactPhone || undefined,
@@ -482,6 +527,41 @@ function NewTaskContent() {
       <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-4">
         {step === 1 && (
           <>
+            {/* Selector de Departamento (Admin elige Tech/Project; resto fijado a su departamento) */}
+            <div>
+              <label className="block text-sm font-bold text-charcoal mb-2">
+                Departamento *
+              </label>
+              {isAdmin ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {DEPARTMENT_ORDER.map((deptKey) => {
+                    const meta = DEPARTMENT_META[deptKey];
+                    const active = department === deptKey;
+                    return (
+                      <button
+                        key={deptKey}
+                        type="button"
+                        onClick={() => handleSelectDepartment(deptKey)}
+                        className={`py-2.5 px-3 border-2 text-xs font-extrabold uppercase tracking-wider rounded-sm transition-colors ${
+                          active
+                            ? deptKey === 'project'
+                              ? 'border-magenta bg-magenta text-white'
+                              : 'border-navy bg-navy text-white'
+                            : 'border-border bg-off-white/70 text-charcoal hover:border-navy/40'
+                        }`}
+                      >
+                        {meta.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-off-white border border-border rounded-sm text-xs font-bold text-navy">
+                  Área asignada: {DEPARTMENT_META[effectiveDepartment].label}
+                </div>
+              )}
+            </div>
+
             {/* Selector de Tipo de Tarea */}
             <div>
               <label className="block text-sm font-bold text-charcoal mb-2">
@@ -1141,12 +1221,12 @@ function NewTaskContent() {
             ) : technicians.length === 0 ? (
               <div className="p-4 bg-danger/10 border-l-4 border-danger text-sm text-charcoal space-y-1">
                 <p className="font-bold text-danger uppercase text-xs">
-                  No hay técnicos activos disponibles
+                  No hay técnicos activos en {DEPARTMENT_META[effectiveDepartment].label}
                 </p>
                 <p>
-                  Toda tarea debe quedar asignada a un técnico. Activa o da de alta al menos un
-                  usuario con rol <strong>Técnico de Campo</strong> en Equipo y Roles antes de
-                  crear un parte.
+                  Toda tarea de <strong>{DEPARTMENT_META[effectiveDepartment].label}</strong> debe quedar
+                  asignada a un técnico activo del mismo departamento. Da de alta o activa uno en
+                  Equipo y Roles antes de crear el parte.
                 </p>
               </div>
             ) : (
@@ -1216,6 +1296,9 @@ function NewTaskContent() {
             <div className="p-4 bg-off-white border-l-4 border-navy space-y-1.5 text-sm">
               <p className="text-xs font-bold uppercase text-navy">
                 Resumen de la tarea
+              </p>
+              <p>
+                <strong>Departamento:</strong> {DEPARTMENT_META[effectiveDepartment].label}
               </p>
               <p>
                 <strong>Tipo:</strong> {typeMeta.label}

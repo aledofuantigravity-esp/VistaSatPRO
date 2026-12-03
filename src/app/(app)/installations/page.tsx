@@ -34,6 +34,10 @@ import { TaskCard } from '@/components/ui/TaskCard';
 import { useAuth } from '@/hooks/useAuth';
 import { isOpenTask } from '@/lib/dashboard-helpers';
 import { listTasks, updateTaskFields } from '@/lib/data-service';
+import {
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+} from '@/lib/departments';
 import { detectInstallationConflicts, downloadInstallationIcs } from '@/lib/ics';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
 import { dateInputToIso, formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
@@ -48,6 +52,9 @@ function InstallationsContent() {
   const { profile } = useAuth();
   const cachedTasks = useAppCache((s) => s.tasks);
   const tasksLoadedAt = useAppCache((s) => s.tasksLoadedAt);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
 
   const [allTasks, setAllTasks] = useState<Task[]>(cachedTasks);
   const [loading, setLoading] = useState(!tasksLoadedAt);
@@ -66,6 +73,7 @@ function InstallationsContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const load = useCallback(
     async (silent = false) => {
@@ -74,14 +82,18 @@ function InstallationsContent() {
       const hasCached = useAppCache.getState().tasksLoadedAt !== null;
       if (!silent && !hasCached) setLoading(true);
       try {
-        const viewer = { id: profileId, role: profileRole } as Profile;
+        const viewer = {
+          id: profileId,
+          role: profileRole,
+          department: profileDepartment,
+        } as Profile;
         const all = await listTasks(viewer, { force: silent });
         setAllTasks(all);
       } finally {
         setLoading(false);
       }
     },
-    [profileId, profileRole]
+    [profileId, profileRole, profileDepartment]
   );
 
   useEffect(() => {
@@ -90,8 +102,11 @@ function InstallationsContent() {
   }, [load]);
 
   const tasks = useMemo(
-    () => allTasks.filter((t) => resolveTaskType(t) === 'installation'),
-    [allTasks]
+    () =>
+      filterTasksByDepartmentScope(allTasks, effectiveScope).filter(
+        (t) => resolveTaskType(t) === 'installation'
+      ),
+    [allTasks, effectiveScope]
   );
 
   const searched = useMemo(() => {
@@ -344,7 +359,7 @@ function InstallationsContent() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {pendingDateList.map((t) => (
                     <div key={t.id} className="space-y-0">
-                      <TaskCard task={t} />
+                      <TaskCard task={t} showDepartment={showDepartmentBadge} />
                       <div className="bg-magenta/10 border border-t-0 border-magenta/30 px-4 py-2 flex items-center justify-between gap-2 rounded-b-md">
                         <span className="text-xs font-bold text-magenta">
                           Sin fecha de instalación acordada
@@ -389,7 +404,7 @@ function InstallationsContent() {
                     const hasConflict = conflicts.has(t.id);
                     return (
                       <div key={t.id} className="space-y-0">
-                        <TaskCard task={t} />
+                        <TaskCard task={t} showDepartment={showDepartmentBadge} />
                         <div
                           className={`border border-t-0 px-4 py-2 flex flex-wrap items-center justify-between gap-2 rounded-b-md ${
                             hasConflict
@@ -447,7 +462,7 @@ function InstallationsContent() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {completedList.map((t) => (
-                    <TaskCard key={t.id} task={t} />
+                    <TaskCard key={t.id} task={t} showDepartment={showDepartmentBadge} />
                   ))}
                 </div>
               )}

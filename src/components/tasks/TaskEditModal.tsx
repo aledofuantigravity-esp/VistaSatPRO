@@ -4,12 +4,18 @@ import { useEffect, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { listCustomers, updateTaskFields } from '@/lib/data-service';
+import {
+  DEPARTMENT_META,
+  DEPARTMENT_ORDER,
+  resolveDepartment,
+} from '@/lib/departments';
 import { toDatetimeLocalValue } from '@/lib/sla';
 import { dateInputToIso, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
   type Customer,
+  type Department,
   type Profile,
   type Task,
   type TaskPriority,
@@ -21,6 +27,7 @@ interface TaskEditModalProps {
   taskType: TaskType;
   profile: Profile;
   isCoord: boolean;
+  technicians?: Profile[];
   onClose: () => void;
   onSaved: (message: string) => Promise<void>;
 }
@@ -30,9 +37,11 @@ export function TaskEditModal({
   taskType,
   profile,
   isCoord,
+  technicians = [],
   onClose,
   onSaved,
 }: TaskEditModalProps) {
+  const isAdmin = profile.role === 'admin';
   const cachedCustomers = useAppCache((s) => s.customers);
   const [customers, setCustomers] = useState<Customer[]>(() =>
     cachedCustomers.filter((c) => c.is_active)
@@ -40,6 +49,10 @@ export function TaskEditModal({
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
+  const [editDepartment, setEditDepartment] = useState<Department>(() =>
+    resolveDepartment(task.department)
+  );
+  const [editAssignedTo, setEditAssignedTo] = useState(task.assigned_to || '');
   const [editCustomerId, setEditCustomerId] = useState(task.customer_id);
   const [editPriority, setEditPriority] = useState<TaskPriority>(task.priority);
   const [editEquipmentRef, setEditEquipmentRef] = useState(task.equipment_ref || '');
@@ -78,6 +91,20 @@ export function TaskEditModal({
       ? [task.customer]
       : [];
 
+  const deptTechnicians = technicians.filter(
+    (tech) => resolveDepartment(tech.department) === editDepartment
+  );
+
+  const handleSelectEditDepartment = (nextDept: Department) => {
+    setEditDepartment(nextDept);
+    const compatible = technicians.filter(
+      (tech) => resolveDepartment(tech.department) === nextDept
+    );
+    if (!compatible.some((tech) => tech.id === editAssignedTo)) {
+      setEditAssignedTo(compatible.length === 1 ? compatible[0].id : '');
+    }
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editCustomerId || (taskType !== 'installation' && !editProblemDesc.trim())) {
@@ -92,8 +119,20 @@ export function TaskEditModal({
       setEditError('El nº de serie es obligatorio cuando la Incidencia CXC está cerrada.');
       return;
     }
+    if (isAdmin && editDepartment !== resolveDepartment(task.department) && !editAssignedTo.trim()) {
+      setEditError(
+        `Al cambiar el parte a ${DEPARTMENT_META[editDepartment].label} debes seleccionar un técnico de ese departamento.`
+      );
+      return;
+    }
 
     const patch: Parameters<typeof updateTaskFields>[1] = {};
+    if (isAdmin && editDepartment !== resolveDepartment(task.department)) {
+      patch.department = editDepartment;
+    }
+    if (isAdmin && editAssignedTo && editAssignedTo !== (task.assigned_to || '')) {
+      patch.assigned_to = editAssignedTo;
+    }
     if (editCustomerId !== task.customer_id) patch.customer_id = editCustomerId;
     if (editPriority !== task.priority) patch.priority = editPriority;
     if (editEquipmentRef.trim() !== (task.equipment_ref || '')) {
@@ -175,6 +214,55 @@ export function TaskEditModal({
         )}
 
         <form onSubmit={handleSaveEdit} className="space-y-3">
+          {isAdmin && (
+            <div className="p-3 bg-off-white border border-border rounded-sm space-y-2">
+              <label className="block text-xs font-bold uppercase text-mid-grey">
+                Departamento del parte
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {DEPARTMENT_ORDER.map((deptKey) => {
+                  const active = editDepartment === deptKey;
+                  return (
+                    <button
+                      key={deptKey}
+                      type="button"
+                      onClick={() => handleSelectEditDepartment(deptKey)}
+                      className={`py-2 px-3 text-xs font-extrabold uppercase border rounded-xs transition-colors ${
+                        active
+                          ? deptKey === 'project'
+                            ? 'bg-magenta text-white border-magenta'
+                            : 'bg-navy text-white border-navy'
+                          : 'bg-white text-charcoal border-border'
+                      }`}
+                    >
+                      {DEPARTMENT_META[deptKey].label}
+                    </button>
+                  );
+                })}
+              </div>
+              {editDepartment !== resolveDepartment(task.department) && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Técnico en {DEPARTMENT_META[editDepartment].label} *
+                  </label>
+                  <select
+                    value={editAssignedTo}
+                    onChange={(e) => setEditAssignedTo(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 bg-white border border-border text-sm text-charcoal"
+                  >
+                    <option value="">Selecciona técnico de {DEPARTMENT_META[editDepartment].label}...</option>
+                    {deptTechnicians.map((tech) => (
+                      <option key={tech.id} value={tech.id}>
+                        {tech.full_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-bold uppercase text-mid-grey mb-1">

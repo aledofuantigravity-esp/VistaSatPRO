@@ -1,10 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Shield } from 'lucide-react';
 import { OperationalCalendar } from '@/components/calendar/OperationalCalendar';
 import { useAuth } from '@/hooks/useAuth';
 import { listProfiles, listTasks } from '@/lib/data-service';
+import {
+  filterProfilesByDepartmentScope,
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+} from '@/lib/departments';
 import { useAppCache } from '@/store/app-cache';
 import type { Profile, Task } from '@/types/database';
 
@@ -17,6 +22,8 @@ function CalendarContent() {
   const cachedTasks = useAppCache((s) => s.tasks);
   const cachedProfiles = useAppCache((s) => s.profiles);
   const tasksLoadedAt = useAppCache((s) => s.tasksLoadedAt);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
 
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [profiles, setProfiles] = useState<Profile[]>(cachedProfiles);
@@ -24,6 +31,7 @@ function CalendarContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const load = useCallback(
     async (silent = false) => {
@@ -33,7 +41,11 @@ function CalendarContent() {
       const hasCached = useAppCache.getState().tasksLoadedAt !== null;
       if (!silent && !hasCached) setLoading(true);
       try {
-        const viewer = { id: profileId, role: profileRole } as Profile;
+        const viewer = {
+          id: profileId,
+          role: profileRole,
+          department: profileDepartment,
+        } as Profile;
         const [allTasks, allProfiles] = await Promise.all([
           listTasks(viewer, { force: silent }),
           listProfiles({ force: silent }),
@@ -44,13 +56,23 @@ function CalendarContent() {
         setLoading(false);
       }
     },
-    [profileId, profileRole]
+    [profileId, profileRole, profileDepartment]
   );
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
     return () => clearTimeout(t);
   }, [load]);
+
+  const scopedTasks = useMemo(
+    () => filterTasksByDepartmentScope(tasks, effectiveScope),
+    [tasks, effectiveScope]
+  );
+
+  const scopedProfiles = useMemo(
+    () => filterProfilesByDepartmentScope(profiles, effectiveScope),
+    [profiles, effectiveScope]
+  );
 
   if (!profile) return null;
 
@@ -88,9 +110,10 @@ function CalendarContent() {
 
   return (
     <OperationalCalendar
-      tasks={tasks}
-      technicians={profiles}
+      tasks={scopedTasks}
+      technicians={scopedProfiles}
       currentUser={profile}
+      departmentScope={effectiveScope}
       onRefresh={() => load(true)}
     />
   );

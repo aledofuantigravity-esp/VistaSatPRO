@@ -4,8 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { addTaskComment, listTaskComments } from '@/lib/data-service';
+import { getUserRoleDisplayLabel } from '@/lib/departments';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { ROLE_LABELS, type Profile, type TaskComment } from '@/types/database';
+import { type Profile, type TaskComment } from '@/types/database';
 
 interface TaskCommentsSectionProps {
   taskId: string;
@@ -128,7 +129,10 @@ export function TaskCommentsSection({
                           isOwn ? 'text-white/70' : 'text-mid-grey'
                         }`}
                       >
-                        {ROLE_LABELS[c.author.role]}
+                        {getUserRoleDisplayLabel({
+                          role: c.author.role,
+                          department: c.author.department ?? null,
+                        })}
                       </span>
                     )}
                   </div>

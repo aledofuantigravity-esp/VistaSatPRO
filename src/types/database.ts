@@ -2,6 +2,9 @@
 
 export type UserRole = 'admin' | 'coordinator' | 'technician';
 
+export type Department = 'tech' | 'project';
+export type AdminDepartmentScope = 'all' | Department;
+
 export type NotificationLevel = 'all' | 'assigned_or_created' | 'none';
 
 export type NotificationScope = 'all' | 'assigned_or_created' | 'assigned_only' | 'none';
@@ -106,6 +109,7 @@ export interface MerchandiseCheckItem {
 
 export interface PartCatalogItem {
   id: string;
+  department?: Department;
   name: string;
   ref: string | null;
   category: string | null;
@@ -124,6 +128,7 @@ export interface Profile {
   phone: string | null;
   avatar_url: string | null;
   role: UserRole;
+  department?: Department | null;
   notification_level: NotificationLevel;
   notification_preferences?: NotificationPreferences | null;
   is_active: boolean;
@@ -155,6 +160,7 @@ export interface Customer {
 export interface Task {
   id: string;
   code: string;
+  department?: Department;
   task_type?: TaskType;
   customer_id: string;
   site_contact_name: string | null;
@@ -271,6 +277,7 @@ export interface AppNotification {
   created_at: string;
   read_at: string | null;
   actor?: Profile;
+  task?: { department?: Department | null } | null;
 }
 
 // ─── Etiquetas y Tokens Semánticos en Español ────────────────────────────────

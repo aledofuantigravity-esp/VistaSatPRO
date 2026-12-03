@@ -7,6 +7,7 @@ import {
 import { validatePasswordStrength } from '@/lib/security';
 import { useAppCache } from '@/store/app-cache';
 import type {
+  Department,
   Profile,
   PushSubscriptionRecord,
   UserRole,
@@ -106,6 +107,7 @@ export async function adminUpdateUserProfile(
       | 'full_name'
       | 'phone'
       | 'role'
+      | 'department'
       | 'is_active'
       | 'notification_level'
       | 'notification_preferences'
@@ -275,6 +277,7 @@ export async function createUserAccount(input: {
   full_name: string;
   phone?: string;
   role: UserRole;
+  department?: Department | null;
 }): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {

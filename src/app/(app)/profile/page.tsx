@@ -36,9 +36,9 @@ import {
   getPushSupportStatus,
   subscribeToBrowserPush,
 } from '@/lib/push-client';
+import { getUserRoleDisplayLabel } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
 import {
-  ROLE_LABELS,
   type NotificationPreferences,
   type PushSubscriptionRecord,
 } from '@/types/database';
@@ -253,7 +253,7 @@ function ProfileContentInner({
           <h1 className="text-lg font-bold truncate">{profile.full_name}</h1>
           <p className="text-xs text-white/75 truncate">{profile.email}</p>
           <span className="inline-block mt-1.5 px-2 py-0.5 bg-white/15 text-[11px] font-bold uppercase tracking-wider rounded-sm">
-            {ROLE_LABELS[profile.role]}
+            {getUserRoleDisplayLabel(profile)}
           </span>
         </div>
       </div>

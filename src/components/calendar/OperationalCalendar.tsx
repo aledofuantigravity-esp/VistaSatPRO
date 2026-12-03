@@ -52,7 +52,13 @@ import {
 } from '@/lib/merchandise-checks';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import {
+  DEPARTMENT_META,
+  getScopeDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
+import {
   TASK_TYPE_META,
+  type AdminDepartmentScope,
   type Profile,
   type Task,
   type TaskType,
@@ -62,6 +68,7 @@ interface OperationalCalendarProps {
   tasks: Task[];
   technicians: Profile[];
   currentUser: Profile;
+  departmentScope?: AdminDepartmentScope;
   onRefresh: () => Promise<void>;
 }
 
@@ -76,15 +83,20 @@ function getSuggestedBorderClasses(taskType: TaskType): string {
 function CalendarEventCard({
   ev,
   savingTaskId,
+  showDepartment = false,
   onOpenSchedule,
   onOpenReassign,
 }: {
   ev: CalendarEvent;
   savingTaskId: string | null;
+  showDepartment?: boolean;
   onOpenSchedule: (task: Task) => void;
   onOpenReassign: (task: Task) => void;
 }) {
   const t = ev.task;
+  const deptMeta = showDepartment
+    ? DEPARTMENT_META[resolveDepartment(t.department)]
+    : null;
   const isInstClosed = ev.kind === 'installation_closed';
   const isSla = ev.kind === 'sla_due';
   const isUrgentOrHigh = t.priority === 'urgent' || t.priority === 'high';
@@ -111,6 +123,13 @@ function CalendarEventCard({
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-extrabold text-navy">{t.code}</span>
+          {deptMeta && (
+            <span
+              className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase border rounded-xs ${deptMeta.badgeClass}`}
+            >
+              {deptMeta.label}
+            </span>
+          )}
 
           {isInstClosed ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-petrol text-white rounded-xs">
@@ -225,6 +244,7 @@ export function OperationalCalendar({
   tasks,
   technicians,
   currentUser,
+  departmentScope = 'all',
   onRefresh,
 }: OperationalCalendarProps) {
   const todayKey = toLocalDateKey(new Date());
@@ -445,7 +465,7 @@ export function OperationalCalendar({
         periodSlug:
           viewMode === 'agenda' ? `agenda_${todayKey}` : periodRange.startKey,
         categoryLabel,
-        techLabel,
+        techLabel: `${techLabel} · ${getScopeDisplayLabel(departmentScope)}`,
         generatedBy: currentUser.full_name,
         events: periodEvents,
         kpis,
@@ -946,6 +966,7 @@ export function OperationalCalendar({
                           key={ev.id}
                           ev={ev}
                           savingTaskId={savingTaskId}
+                          showDepartment={departmentScope === 'all'}
                           onOpenSchedule={(task) => setScheduleModalState({ task })}
                           onOpenReassign={setReassignTask}
                         />
@@ -1105,6 +1126,7 @@ export function OperationalCalendar({
                         key={ev.id}
                         ev={ev}
                         savingTaskId={savingTaskId}
+                        showDepartment={departmentScope === 'all'}
                         onOpenSchedule={(task) => setScheduleModalState({ task })}
                         onOpenReassign={setReassignTask}
                       />
@@ -1173,7 +1195,11 @@ export function OperationalCalendar({
       {reassignTask && (
         <CalendarReassignModal
           task={reassignTask}
-          technicians={activeTechs}
+          technicians={activeTechs.filter(
+            (tech) =>
+              resolveDepartment(tech.department) ===
+              resolveDepartment(reassignTask.department)
+          )}
           saving={savingTaskId === reassignTask.id}
           onClose={() => setReassignTask(null)}
           onSave={handleReassignTech}

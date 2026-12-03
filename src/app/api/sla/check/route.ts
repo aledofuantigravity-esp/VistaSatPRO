@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { captureMonitoringError } from '@/lib/monitoring';
+import { resolveDepartment } from '@/lib/departments';
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
-import type { Profile, TaskPriority, TaskType } from '@/types/database';
+import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,7 +49,7 @@ async function runSlaCheck(request: Request) {
 
     const { data: tasks, error } = await supabaseAdmin
       .from('tasks')
-      .select('id, code, due_date, assigned_to, created_by, status, priority, task_type, customer:customers(name)')
+      .select('id, code, department, due_date, assigned_to, created_by, status, priority, task_type, customer:customers(name)')
       .is('deleted_at', null)
       .not('due_date', 'is', null)
       .not('assigned_to', 'is', null)
@@ -61,13 +62,13 @@ async function runSlaCheck(request: Request) {
 
     const { data: activeProfiles } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, is_active, notification_level, notification_preferences')
+      .select('id, role, department, is_active, notification_level, notification_preferences')
       .eq('is_active', true);
 
     const typedProfiles = (activeProfiles || []) as Array<
       Pick<
         Profile,
-        'id' | 'role' | 'is_active' | 'notification_level' | 'notification_preferences'
+        'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
       >
     >;
 
@@ -117,6 +118,9 @@ async function runSlaCheck(request: Request) {
           recipient: candidate,
           actorId: 'system-sla-cron',
           task: {
+            department: resolveDepartment(
+              (t as { department?: string | null }).department
+            ) as Department,
             assigned_to: t.assigned_to,
             created_by: t.created_by,
             priority: (t.priority || 'medium') as TaskPriority,

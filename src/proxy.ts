@@ -162,7 +162,11 @@ export async function proxy(request: NextRequest) {
       return withCsp(NextResponse.redirect(url));
     }
 
-    if (pathname.startsWith('/users') && prof?.role !== 'admin') {
+    if (
+      pathname.startsWith('/users') &&
+      prof?.role !== 'admin' &&
+      prof?.role !== 'coordinator'
+    ) {
       const url = request.nextUrl.clone();
       url.pathname = '/dashboard';
       return withCsp(NextResponse.redirect(url));

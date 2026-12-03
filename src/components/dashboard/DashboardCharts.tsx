@@ -20,10 +20,10 @@ import {
   computeResolutionStatsByType,
   isOpenTask,
 } from '@/lib/dashboard-helpers';
+import { getUserRoleDisplayLabel } from '@/lib/departments';
 import {
   normalizeTaskStatus,
   resolveTaskType,
-  ROLE_LABELS,
   TASK_STATUS_META,
   TASK_TYPE_META,
   type Task,
@@ -181,7 +181,12 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
     for (const t of source) {
       const id = t.created_by || 'unknown';
       const name = t.creator?.full_name || 'Usuario del sistema';
-      const roleLabel = t.creator?.role ? ROLE_LABELS[t.creator.role] : undefined;
+      const roleLabel = t.creator?.role
+        ? getUserRoleDisplayLabel({
+            role: t.creator.role,
+            department: t.creator.department ?? null,
+          })
+        : undefined;
       const existing = grouped.get(id) || {
         id,
         name,

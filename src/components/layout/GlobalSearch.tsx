@@ -30,8 +30,14 @@ import {
   tokenizeSearchQuery,
 } from '@/lib/search-helpers';
 import {
+  DEPARTMENT_META,
+  getEffectiveDepartmentScope,
+  getUserRoleDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
+import { useAppCache } from '@/store/app-cache';
+import {
   resolveTaskType,
-  ROLE_LABELS,
   TASK_STATUS_META,
   TASK_TYPE_META,
   type AttachmentKind,
@@ -39,7 +45,7 @@ import {
 
 type SearchGroup =
   | 'Partes'
-  | 'Repuestos'
+  | 'Productos / Servicios'
   | 'Clientes'
   | 'Notas y Chat'
   | 'Documentos'
@@ -47,7 +53,7 @@ type SearchGroup =
 
 const ALL_GROUPS: SearchGroup[] = [
   'Partes',
-  'Repuestos',
+  'Productos / Servicios',
   'Clientes',
   'Notas y Chat',
   'Documentos',
@@ -174,6 +180,9 @@ export function GlobalSearch({
 }) {
   const { profile } = useAuth();
   const router = useRouter();
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [query, setQuery] = useState('');
@@ -216,7 +225,10 @@ export function GlobalSearch({
     let cancelled = false;
     const startT = setTimeout(() => {
       setLoading(true);
-      void globalSearch(trimmed, profile, { includeDeleted })
+      void globalSearch(trimmed, profile, {
+        includeDeleted,
+        departmentScope: effectiveScope,
+      })
         .then((res) => {
           if (!cancelled) {
             setResults(res);
@@ -237,7 +249,7 @@ export function GlobalSearch({
       cancelled = true;
       clearTimeout(startT);
     };
-  }, [query, includeDeleted, isOpen, profile]);
+  }, [query, includeDeleted, isOpen, profile, effectiveScope]);
 
   const entries = useMemo<SearchEntry[]>(() => {
     const list: SearchEntry[] = [];
@@ -246,6 +258,8 @@ export function GlobalSearch({
     for (const t of results.tasks) {
       const tType = resolveTaskType(t);
       const matchCtx = detectTaskMatchContext(t, trimmedQ);
+      const deptLabel = DEPARTMENT_META[resolveDepartment(t.department)].label;
+      const typeLabel = TASK_TYPE_META[tType]?.shortLabel;
       list.push({
         key: `task-${t.id}`,
         href: `/tasks/${t.id}`,
@@ -254,7 +268,9 @@ export function GlobalSearch({
         subtitle: [t.equipment_ref, t.site_city, t.problem_desc].filter(Boolean).join(' · '),
         contextLabel: matchCtx?.label,
         contextSnippet: matchCtx?.snippet,
-        secondaryBadge: TASK_TYPE_META[tType]?.shortLabel,
+        secondaryBadge: showDepartmentBadge
+          ? [deptLabel, typeLabel].filter(Boolean).join(' · ')
+          : typeLabel,
         badge: t.deleted_at ? 'Papelera' : TASK_STATUS_META[t.status]?.label,
         isDeleted: Boolean(t.deleted_at),
       });
@@ -265,14 +281,16 @@ export function GlobalSearch({
         part.unit_cost !== null && part.unit_cost !== undefined
           ? `${Number(part.unit_cost).toFixed(2)} €`
           : null;
+      const deptLabel = DEPARTMENT_META[resolveDepartment(part.department)].label;
       list.push({
         key: `part-${part.id}`,
         href: `/parts?q=${encodeURIComponent(part.ref || part.name)}`,
-        group: 'Repuestos',
+        group: 'Productos / Servicios',
         title: part.name,
         subtitle: [part.ref ? `Ref: ${part.ref}` : null, part.category, priceTxt, part.notes]
           .filter(Boolean)
-          .join(' · ') || 'Repuesto del catálogo',
+          .join(' · ') || 'Producto / servicio del catálogo',
+        secondaryBadge: showDepartmentBadge ? deptLabel : undefined,
         badge: part.is_active ? 'Activo' : 'Inactivo',
       });
     }
@@ -320,17 +338,17 @@ export function GlobalSearch({
         group: 'Equipo',
         title: p.full_name,
         subtitle: [p.email, p.phone].filter(Boolean).join(' · '),
-        badge: ROLE_LABELS[p.role],
+        badge: getUserRoleDisplayLabel(p),
       });
     }
 
     return list;
-  }, [results, query]);
+  }, [results, query, showDepartmentBadge]);
 
   const groupCounts = useMemo(() => {
     const counts: Record<SearchGroup, number> = {
       Partes: 0,
-      Repuestos: 0,
+      'Productos / Servicios': 0,
       Clientes: 0,
       'Notas y Chat': 0,
       Documentos: 0,
@@ -399,7 +417,7 @@ export function GlobalSearch({
   const quickShortcuts = [
     { label: 'Nueva tarea / parte', href: '/tasks/new', icon: PlusCircle },
     { label: 'Instalaciones', href: '/installations', icon: Wrench },
-    { label: 'Catálogo de repuestos', href: '/parts', icon: Package },
+    { label: 'Productos / Servicios', href: '/parts', icon: Package },
     { label: 'Clientes', href: '/customers', icon: Building2 },
   ];
 
@@ -407,7 +425,7 @@ export function GlobalSearch({
     switch (group) {
       case 'Partes':
         return ClipboardList;
-      case 'Repuestos':
+      case 'Productos / Servicios':
         return Package;
       case 'Clientes':
         return Building2;
@@ -445,7 +463,7 @@ export function GlobalSearch({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar partes, clientes, albarán CRM, S/N, repuestos, notas o documentos..."
+            placeholder="Buscar partes, clientes, albarán CRM, S/N, productos / servicios, notas o documentos..."
             className="w-full bg-transparent text-sm text-charcoal placeholder:text-mid-grey focus:outline-none"
           />
           <button
@@ -570,7 +588,7 @@ export function GlobalSearch({
               </div>
 
               <p className="text-center text-[11px] text-mid-grey pt-1">
-                Escribe al menos 2 caracteres para buscar en partes, albaranes CRM, repuestos,
+                Escribe al menos 2 caracteres para buscar en partes, albaranes CRM, productos / servicios,
                 notas técnicas, chat, documentos y clientes.
               </p>
             </div>

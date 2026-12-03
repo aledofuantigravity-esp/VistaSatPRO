@@ -1,13 +1,47 @@
 import { create } from 'zustand';
 import type {
+  AdminDepartmentScope,
   Attachment,
   Customer,
+  Department,
   PartCatalogItem,
   Profile,
   Task,
   TaskComment,
   TaskHistoryItem,
 } from '@/types/database';
+
+const ADMIN_SCOPE_STORAGE_KEY = 'vistasat_admin_dept_scope_v1';
+
+function readStoredAdminScope(): AdminDepartmentScope {
+  if (typeof window === 'undefined') return 'all';
+  try {
+    const val = window.sessionStorage.getItem(ADMIN_SCOPE_STORAGE_KEY);
+    if (val === 'tech' || val === 'project' || val === 'all') return val;
+  } catch {
+    // Silencioso
+  }
+  return 'all';
+}
+
+function persistAdminScope(scope: AdminDepartmentScope) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (scope === 'all') {
+      window.sessionStorage.removeItem(ADMIN_SCOPE_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(ADMIN_SCOPE_STORAGE_KEY, scope);
+    }
+  } catch {
+    // Silencioso
+  }
+}
+
+export interface CustomerTaskSummaryRow {
+  customer_id: string;
+  status: string;
+  department: Department;
+}
 
 export interface CachedTaskDetail {
   task: Task;
@@ -18,6 +52,9 @@ export interface CachedTaskDetail {
 }
 
 interface AppCacheState {
+  adminDepartmentScope: AdminDepartmentScope;
+  setAdminDepartmentScope: (scope: AdminDepartmentScope) => void;
+
   tasks: Task[];
   tasksIncludeDeleted: boolean;
   tasksViewerKey: string | null;
@@ -27,6 +64,7 @@ interface AppCacheState {
   customersLoadedAt: number | null;
 
   customerCounts: Record<string, { total: number; active: number }>;
+  customerTaskSummaries: CustomerTaskSummaryRow[];
   customerCountsLoadedAt: number | null;
 
   profiles: Profile[];
@@ -42,7 +80,10 @@ interface AppCacheState {
   invalidateTasks: () => void;
 
   setCustomers: (customers: Customer[]) => void;
-  setCustomerCounts: (counts: Record<string, { total: number; active: number }>) => void;
+  setCustomerCounts: (
+    counts: Record<string, { total: number; active: number }>,
+    summaries?: CustomerTaskSummaryRow[]
+  ) => void;
 
   setProfiles: (profiles: Profile[]) => void;
   upsertProfile: (profile: Profile) => void;
@@ -60,6 +101,12 @@ interface AppCacheState {
 }
 
 export const useAppCache = create<AppCacheState>((set) => ({
+  adminDepartmentScope: readStoredAdminScope(),
+  setAdminDepartmentScope: (scope) => {
+    persistAdminScope(scope);
+    set({ adminDepartmentScope: scope });
+  },
+
   tasks: [],
   tasksIncludeDeleted: false,
   tasksViewerKey: null,
@@ -69,6 +116,7 @@ export const useAppCache = create<AppCacheState>((set) => ({
   customersLoadedAt: null,
 
   customerCounts: {},
+  customerTaskSummaries: [],
   customerCountsLoadedAt: null,
 
   profiles: [],
@@ -121,11 +169,12 @@ export const useAppCache = create<AppCacheState>((set) => ({
       customersLoadedAt: Date.now(),
     }),
 
-  setCustomerCounts: (counts) =>
-    set({
+  setCustomerCounts: (counts, summaries) =>
+    set((state) => ({
       customerCounts: counts,
+      customerTaskSummaries: summaries ?? state.customerTaskSummaries,
       customerCountsLoadedAt: Date.now(),
-    }),
+    })),
 
   setProfiles: (profiles) =>
     set({
@@ -175,8 +224,10 @@ export const useAppCache = create<AppCacheState>((set) => ({
       return { taskDetails: next };
     }),
 
-  resetAll: () =>
+  resetAll: () => {
+    persistAdminScope('all');
     set({
+      adminDepartmentScope: 'all',
       tasks: [],
       tasksIncludeDeleted: false,
       tasksViewerKey: null,
@@ -184,11 +235,13 @@ export const useAppCache = create<AppCacheState>((set) => ({
       customers: [],
       customersLoadedAt: null,
       customerCounts: {},
+      customerTaskSummaries: [],
       customerCountsLoadedAt: null,
       profiles: [],
       profilesLoadedAt: null,
       partsCatalog: [],
       partsLoadedAt: null,
       taskDetails: {},
-    }),
+    });
+  },
 }));

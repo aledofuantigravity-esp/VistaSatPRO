@@ -4,9 +4,10 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
+import { resolveDepartment } from '@/lib/departments';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
-import type { Profile, TaskPriority, TaskType } from '@/types/database';
+import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 const pushPayloadSchema = z.union([
   z.object({
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
 
     const { data: callerProfile } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, is_active')
+      .select('id, role, department, is_active')
       .eq('id', authUser.id)
       .single();
 
@@ -116,7 +117,7 @@ export async function POST(request: Request) {
 
     const { data: task } = await supabaseAdmin
       .from('tasks')
-      .select('id, assigned_to, created_by, deleted_by, status, priority, task_type')
+      .select('id, department, assigned_to, created_by, deleted_by, status, priority, task_type')
       .eq('id', taskId)
       .single();
 
@@ -124,15 +125,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Parte no encontrado' }, { status: 404 });
     }
 
-    // 3. Verificar autorización del actor sobre el parte
-    const isCoordOrAdmin =
-      callerProfile.role === 'admin' || callerProfile.role === 'coordinator';
+    const taskDepartment = resolveDepartment((task as { department?: string | null }).department);
+
+    // 3. Verificar autorización del actor sobre el parte (respetando departamento)
+    const isCallerAdmin = callerProfile.role === 'admin';
+    const isSameDepartment =
+      resolveDepartment((callerProfile as { department?: string | null }).department) === taskDepartment;
+    const isCoordSameDept = callerProfile.role === 'coordinator' && isSameDepartment;
     const hasTaskAccess =
-      isCoordOrAdmin ||
-      task.assigned_to === actorId ||
-      task.created_by === actorId ||
-      task.deleted_by === actorId ||
-      (task.assigned_to === null && task.status === 'pending');
+      isCallerAdmin ||
+      isCoordSameDept ||
+      (isSameDepartment &&
+        (task.assigned_to === actorId ||
+          task.created_by === actorId ||
+          task.deleted_by === actorId ||
+          (task.assigned_to === null && task.status === 'pending')));
 
     if (!hasTaskAccess) {
       return NextResponse.json(
@@ -141,10 +148,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Evaluar destinatarios en memoria según preferencias granulares
+    // 4. Evaluar destinatarios en memoria según preferencias granulares y departamento
     const { data: candidateProfiles } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, is_active, notification_level, notification_preferences')
+      .select('id, role, department, is_active, notification_level, notification_preferences')
       .eq('is_active', true);
 
     const now = new Date();
@@ -154,13 +161,14 @@ export async function POST(request: Request) {
     for (const candidate of (candidateProfiles || []) as Array<
       Pick<
         Profile,
-        'id' | 'role' | 'is_active' | 'notification_level' | 'notification_preferences'
+        'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
       >
     >) {
       const decision = evaluateUserNotificationDelivery({
         recipient: candidate,
         actorId,
         task: {
+          department: taskDepartment as Department,
           assigned_to: task.assigned_to,
           created_by: task.created_by,
           priority: (task.priority || 'medium') as TaskPriority,

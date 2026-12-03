@@ -6,6 +6,10 @@ import {
   getMerchandiseDeliveryNotes,
 } from '@/lib/merchandise-checks';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
+import {
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+} from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import { buildTasksPdfData } from '@/lib/tasks-pdf-data';
@@ -14,6 +18,7 @@ import {
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
+  type AdminDepartmentScope,
   type Profile,
   type Task,
   type TaskType,
@@ -22,6 +27,7 @@ import {
 export interface TasksPdfInput {
   tasks: Task[];
   viewer: Profile;
+  departmentScope?: AdminDepartmentScope;
   logoDataUrl?: string | null;
   now?: Date;
 }
@@ -76,7 +82,11 @@ export function buildTasksPdfFilename(input: TasksPdfInput): string {
   const isCoord =
     input.viewer.role === 'admin' || input.viewer.role === 'coordinator';
   if (isCoord) {
-    return `VistaSatPRO_todas_las_tareas_abiertas_${datePart}.pdf`;
+    const scopeSuffix =
+      input.departmentScope && input.departmentScope !== 'all'
+        ? `_${input.departmentScope}`
+        : '';
+    return `VistaSatPRO_todas_las_tareas_abiertas${scopeSuffix}_${datePart}.pdf`;
   }
   const ownerSlug = slugifyFilenamePart(input.viewer.full_name || 'tecnico');
   return `VistaSatPRO_mis_tareas_${ownerSlug}_${datePart}.pdf`;
@@ -290,14 +300,18 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   doc.roundedRect(M, 27.5, CW, 7.6, 1.1, 1.1, 'FD');
   setColorFill(COLOR.MAGENTA);
   doc.rect(M, 27.5, 1.6, 7.6, 'F');
+  const effectiveDeptScope =
+    input.departmentScope || getEffectiveDepartmentScope(input.viewer);
+  const deptScopeLabel = getScopeDisplayLabel(effectiveDeptScope);
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.6);
   setColorText(COLOR.NAVY);
   doc.text(
     sanitizePdfText(
       data.scope === 'admin'
-        ? `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) de todo el equipo (sin cerrar)`
-        : `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) asignado(s) a ${data.ownerName}`
+        ? `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) · Ámbito: ${deptScopeLabel}`
+        : `Alcance: ${data.kpis.totalOpen} parte(s) abierto(s) asignado(s) a ${data.ownerName} (${deptScopeLabel})`
     ),
     M + 4,
     32.4

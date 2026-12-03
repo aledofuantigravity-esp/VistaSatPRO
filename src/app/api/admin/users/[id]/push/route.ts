@@ -4,9 +4,11 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
+import { canManageTargetUser } from '@/lib/departments';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
+import type { Department, UserRole } from '@/types/database';
 
-async function requireAdminSession() {
+async function requireTeamManagerSession(targetId?: string) {
   const supabaseServer = await getSupabaseServerClient();
   const supabaseAdmin = getSupabaseAdminClient();
   if (!supabaseServer || !supabaseAdmin) {
@@ -27,17 +29,49 @@ async function requireAdminSession() {
 
   const { data: callerProfile } = await supabaseAdmin
     .from('profiles')
-    .select('role, is_active')
+    .select('role, department, is_active')
     .eq('id', user.id)
     .single();
 
-  if (!callerProfile || !callerProfile.is_active || callerProfile.role !== 'admin') {
+  const allowedRole =
+    callerProfile?.is_active &&
+    (callerProfile.role === 'admin' || callerProfile.role === 'coordinator');
+
+  if (!callerProfile || !allowedRole) {
     return {
       error: NextResponse.json(
-        { error: 'Solo un Administrador activo puede gestionar dispositivos Push de usuarios.' },
+        { error: 'Solo un Administrador o Coordinador activo puede gestionar dispositivos Push.' },
         { status: 403 }
       ),
     };
+  }
+
+  if (targetId && callerProfile.role === 'coordinator') {
+    const { data: targetProf } = await supabaseAdmin
+      .from('profiles')
+      .select('role, department')
+      .eq('id', targetId)
+      .single();
+    if (
+      !targetProf ||
+      !canManageTargetUser(
+        {
+          role: callerProfile.role as UserRole,
+          department: (callerProfile.department as Department | null) ?? null,
+        },
+        {
+          role: targetProf.role as UserRole,
+          department: (targetProf.department as Department | null) ?? null,
+        }
+      )
+    ) {
+      return {
+        error: NextResponse.json(
+          { error: 'Solo puedes gestionar dispositivos de usuarios no-admin de tu departamento.' },
+          { status: 403 }
+        ),
+      };
+    }
   }
 
   return { supabaseAdmin };
@@ -55,10 +89,10 @@ export async function GET(
     const rl = await checkRateLimit(`admin-push-get:${getClientIp(request)}`, 30, 60_000);
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const auth = await requireAdminSession();
+    const { id: targetId } = await params;
+    const auth = await requireTeamManagerSession(targetId);
     if ('error' in auth && auth.error) return auth.error;
 
-    const { id: targetId } = await params;
     const { data, error } = await auth.supabaseAdmin
       .from('push_subscriptions')
       .select('id, user_id, device_label, user_agent, is_active, created_at, last_used_at')
@@ -88,10 +122,10 @@ export async function POST(
     const rl = await checkRateLimit(`admin-push-post:${getClientIp(request)}`, 10, 60_000);
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const auth = await requireAdminSession();
+    const { id: targetId } = await params;
+    const auth = await requireTeamManagerSession(targetId);
     if ('error' in auth && auth.error) return auth.error;
 
-    const { id: targetId } = await params;
     const { pushCount } = await sendWebPushBatch({
       supabaseAdmin: auth.supabaseAdmin,
       userIds: [targetId],
@@ -128,10 +162,10 @@ export async function DELETE(
     const rl = await checkRateLimit(`admin-push-del:${getClientIp(request)}`, 20, 60_000);
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const auth = await requireAdminSession();
+    const { id: targetId } = await params;
+    const auth = await requireTeamManagerSession(targetId);
     if ('error' in auth && auth.error) return auth.error;
 
-    const { id: targetId } = await params;
     const raw = await request.json();
     const parsed = deleteSchema.safeParse(raw);
     if (!parsed.success) {

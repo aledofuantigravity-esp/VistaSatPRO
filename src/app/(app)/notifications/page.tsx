@@ -22,9 +22,16 @@ import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
 import {
+  DEPARTMENT_META,
+  getEffectiveDepartmentScope,
+  matchesDepartmentScope,
+  resolveDepartment,
+} from '@/lib/departments';
+import {
   formatRelativeNotificationTime,
   NOTIFICATION_TYPE_META,
 } from '@/lib/notification-ui';
+import { useAppCache } from '@/store/app-cache';
 import type { NotificationType } from '@/types/database';
 
 function renderTypeIcon(type: NotificationType) {
@@ -56,6 +63,9 @@ export default function NotificationsPage() {
 function NotificationsContent() {
   const { profile } = useAuth();
   const router = useRouter();
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
   const {
     notifications,
     unreadCount,
@@ -69,6 +79,11 @@ function NotificationsContent() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   if (!profile) return null;
+
+  const scopedNotifications = notifications.filter((n) =>
+    n.task?.department ? matchesDepartmentScope(n.task.department, effectiveScope) : true
+  );
+  const scopedUnreadCount = scopedNotifications.filter((n) => !n.is_read).length;
 
   const handleOpenNotification = async (id: string, taskId: string | null) => {
     setActionError(null);
@@ -104,7 +119,9 @@ function NotificationsContent() {
   };
 
   const visibleNotifications =
-    filter === 'unread' ? notifications.filter((n) => !n.is_read) : notifications;
+    filter === 'unread'
+      ? scopedNotifications.filter((n) => !n.is_read)
+      : scopedNotifications;
 
   return (
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-4">
@@ -132,9 +149,9 @@ function NotificationsContent() {
               <h1 className="text-xl font-bold text-white leading-tight">
                 Centro de Notificaciones
               </h1>
-              {unreadCount > 0 ? (
+              {scopedUnreadCount > 0 ? (
                 <span className="bg-magenta text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full notif-badge-glow">
-                  {unreadCount} sin leer
+                  {scopedUnreadCount} sin leer
                 </span>
               ) : (
                 <span className="bg-white/15 text-white/90 text-xs font-bold px-2.5 py-0.5 rounded-full">
@@ -143,10 +160,14 @@ function NotificationsContent() {
               )}
             </div>
             <p className="text-xs text-white/80 mt-1">
-              {unreadCount > 0
-                ? `Tienes ${unreadCount} ${
-                    unreadCount === 1 ? 'notificación pendiente' : 'notificaciones pendientes'
+              {scopedUnreadCount > 0
+                ? `Tienes ${scopedUnreadCount} ${
+                    scopedUnreadCount === 1
+                      ? 'notificación pendiente'
+                      : 'notificaciones pendientes'
                   } de revisar`
+                : unreadCount > 0
+                ? 'Sin avisos pendientes en el departamento filtrado'
                 : 'Estás al día — sin avisos pendientes'}
             </p>
           </div>
@@ -286,6 +307,15 @@ function NotificationsContent() {
                       >
                         {meta.label}
                       </span>
+                      {showDepartmentBadge && n.task?.department && (
+                        <span
+                          className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 border rounded-xs ${
+                            DEPARTMENT_META[resolveDepartment(n.task.department)].badgeClass
+                          }`}
+                        >
+                          {DEPARTMENT_META[resolveDepartment(n.task.department)].label}
+                        </span>
+                      )}
                       {!n.is_read && (
                         <span className="inline-flex items-center gap-1 bg-magenta text-white text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-xs">
                           Nueva

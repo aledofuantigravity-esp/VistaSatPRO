@@ -1,3 +1,4 @@
+import { resolveDepartment } from '@/lib/departments';
 import type {
   NotificationEventKey,
   NotificationLevel,
@@ -374,18 +375,25 @@ export interface NotificationDeliveryDecision {
 export function evaluateUserNotificationDelivery(params: {
   recipient: Pick<
     Profile,
-    'id' | 'role' | 'is_active' | 'notification_level' | 'notification_preferences'
+    'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
   >;
   actorId: string;
-  task: Pick<Task, 'assigned_to' | 'created_by' | 'priority' | 'task_type'>;
+  task: Pick<Task, 'assigned_to' | 'created_by' | 'priority' | 'task_type' | 'department'>;
   eventType: NotificationType;
   isNewTask?: boolean;
   now?: Date;
 }): NotificationDeliveryDecision {
   const { recipient, actorId, task, eventType, isNewTask, now } = params;
 
-  // 1. Reglas absolutas: nunca autonotificar y nunca a usuarios desactivados
+  // 1. Reglas absolutas: nunca autonotificar, nunca desactivados y nunca cruzar departamentos
   if (!recipient.is_active || recipient.id === actorId) {
+    return { inApp: false, push: false };
+  }
+
+  if (
+    recipient.role !== 'admin' &&
+    resolveDepartment(recipient.department) !== resolveDepartment(task.department)
+  ) {
     return { inApp: false, push: false };
   }
 

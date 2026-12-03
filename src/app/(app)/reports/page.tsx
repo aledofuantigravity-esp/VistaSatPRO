@@ -8,6 +8,15 @@ import { useAuth } from '@/hooks/useAuth';
 import { downloadCsv } from '@/lib/csv';
 import { computeResolutionStatsByType } from '@/lib/dashboard-helpers';
 import { listCustomers, listPartsCatalog, listProfiles, listTasks } from '@/lib/data-service';
+import {
+  DEPARTMENT_META,
+  filterPartsByDepartmentScope,
+  filterProfilesByDepartmentScope,
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
 import type { ReportPdfVariant } from '@/lib/report-analytics';
 import { calculateBusinessHours } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
@@ -42,6 +51,8 @@ function ReportsContent() {
   const cachedProfiles = useAppCache((s) => s.profiles);
   const cachedCustomers = useAppCache((s) => s.customers);
   const cachedParts = useAppCache((s) => s.partsCatalog);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
 
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [profiles, setProfiles] = useState<Profile[]>(cachedProfiles);
@@ -62,6 +73,7 @@ function ReportsContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const load = useCallback(
     async (silent = false) => {
@@ -70,7 +82,11 @@ function ReportsContent() {
       const hasCached = useAppCache.getState().tasksLoadedAt !== null;
       if (!silent && !hasCached) setLoading(true);
       try {
-        const viewer = { id: profileId, role: profileRole } as Profile;
+        const viewer = {
+          id: profileId,
+          role: profileRole,
+          department: profileDepartment,
+        } as Profile;
         const [t, p, c, partsRes] = await Promise.all([
           listTasks(viewer, { force: silent }),
           listProfiles({ force: silent }),
@@ -85,7 +101,7 @@ function ReportsContent() {
         setLoading(false);
       }
     },
-    [profileId, profileRole]
+    [profileId, profileRole, profileDepartment]
   );
 
   useEffect(() => {
@@ -93,8 +109,23 @@ function ReportsContent() {
     return () => clearTimeout(t);
   }, [load]);
 
+  const scopedTasks = useMemo(
+    () => filterTasksByDepartmentScope(tasks, effectiveScope),
+    [tasks, effectiveScope]
+  );
+
+  const scopedProfiles = useMemo(
+    () => filterProfilesByDepartmentScope(profiles, effectiveScope),
+    [profiles, effectiveScope]
+  );
+
+  const scopedPartsCatalog = useMemo(
+    () => filterPartsByDepartmentScope(partsCatalog, effectiveScope),
+    [partsCatalog, effectiveScope]
+  );
+
   const filteredTasks = useMemo(() => {
-    return tasks.filter((t) => {
+    return scopedTasks.filter((t) => {
       if (t.deleted_at) return false;
       if (dateFrom && t.created_at.slice(0, 10) < dateFrom) return false;
       if (dateTo && t.created_at.slice(0, 10) > dateTo) return false;
@@ -107,7 +138,7 @@ function ReportsContent() {
       if (statusFilter !== 'all' && normalizeTaskStatus(t.status) !== statusFilter) return false;
       return true;
     });
-  }, [tasks, dateFrom, dateTo, typeFilter, techFilter, customerFilter, statusFilter]);
+  }, [scopedTasks, dateFrom, dateTo, typeFilter, techFilter, customerFilter, statusFilter]);
 
   const kpis = useMemo(() => {
     const completed = filteredTasks.filter((t) => t.status === 'completed');
@@ -175,7 +206,7 @@ function ReportsContent() {
   }, [filteredTasks]);
 
   const techStats = useMemo(() => {
-    return profiles
+    return scopedProfiles
       .filter((p) => p.role === 'technician')
       .filter((p) => techFilter === 'all' || p.id === techFilter)
       .map((tech) => {
@@ -199,7 +230,7 @@ function ReportsContent() {
           rate,
         };
       });
-  }, [profiles, filteredTasks, techFilter]);
+  }, [scopedProfiles, filteredTasks, techFilter]);
 
   const topCustomers = useMemo(() => {
     return customers
@@ -226,7 +257,7 @@ function ReportsContent() {
     );
   }
 
-  const technicians = profiles.filter((p) => p.role === 'technician');
+  const technicians = scopedProfiles.filter((p) => p.role === 'technician');
   const hasFilters =
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
@@ -247,6 +278,7 @@ function ReportsContent() {
   const exportFullPartsCsv = () => {
     const headers = [
       'Código',
+      'Departamento',
       'Tipo',
       'Cliente',
       'Equipo',
@@ -260,7 +292,7 @@ function ReportsContent() {
       'Resolución',
       'Copias B/N',
       'Copias Color',
-      'Materiales / Repuestos',
+      'Productos / Materiales',
     ];
     const rows = filteredTasks.map((t) => {
       const hours =
@@ -272,6 +304,7 @@ function ReportsContent() {
         .join(' | ');
       return [
         t.code,
+        DEPARTMENT_META[resolveDepartment(t.department)].label,
         TASK_TYPE_META[resolveTaskType(t)].label,
         t.customer?.name || '',
         t.equipment_ref || '',
@@ -303,7 +336,7 @@ function ReportsContent() {
           ? 'Todos'
           : techFilter === 'unassigned'
           ? 'Sin asignar'
-          : profiles.find((p) => p.id === techFilter)?.full_name || 'Todos';
+          : scopedProfiles.find((p) => p.id === techFilter)?.full_name || 'Todos';
       const custLabel =
         customerFilter === 'all'
           ? 'Todos'
@@ -316,6 +349,7 @@ function ReportsContent() {
       const { downloadReportPDF } = await import('@/lib/report-pdf-generator');
       await downloadReportPDF({
         variant,
+        departmentScope: effectiveScope,
         generatedBy: profile.full_name,
         filters: {
           dateFrom: dateFrom || undefined,
@@ -333,8 +367,8 @@ function ReportsContent() {
           formatted: b.formatted,
         })),
         topParts: topConsumedParts,
-        partsCatalog,
-        profiles,
+        partsCatalog: scopedPartsCatalog,
+        profiles: scopedProfiles,
         techStats: techStats.map((r) => ({
           name: r.tech.full_name,
           total: r.total,
@@ -363,7 +397,8 @@ function ReportsContent() {
             <BarChart3 size={22} className="text-navy" /> Informes Operativos SAT
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
-            {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} en el período seleccionado
+            {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} en el período seleccionado · Ámbito:{' '}
+            <strong>{getScopeDisplayLabel(effectiveScope)}</strong>
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -564,20 +599,20 @@ function ReportsContent() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Repuestos más consumidos */}
+            {/* Productos y Servicios más consumidos */}
             <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto">
               <h2 className="text-base font-bold text-charcoal mb-4 flex items-center gap-2">
-                <Package size={18} className="text-magenta" /> Repuestos Más Consumidos
+                <Package size={18} className="text-magenta" /> Productos / Servicios Más Consumidos
               </h2>
               {topConsumedParts.length === 0 ? (
                 <p className="text-sm text-mid-grey">
-                  No se han registrado repuestos en los partes filtrados.
+                  No se han registrado productos ni servicios en los partes filtrados.
                 </p>
               ) : (
                 <table className="w-full text-left border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                      <th className="py-2 pr-3">Repuesto</th>
+                      <th className="py-2 pr-3">Producto / Servicio</th>
                       <th className="py-2 px-2">Ref.</th>
                       <th className="py-2 px-2 text-center">Partes</th>
                       <th className="py-2 pl-2 text-right">Unidades</th>

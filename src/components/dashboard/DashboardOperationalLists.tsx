@@ -18,6 +18,7 @@ import {
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { TaskCard } from '@/components/ui/TaskCard';
 import { formatRelativeAge, getScheduledDateTag } from '@/lib/dashboard-helpers';
+import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -34,6 +35,7 @@ interface DashboardOperationalListsProps {
   scheduledInstallations: Task[];
   unscheduledInstallations: Task[];
   isCoord: boolean;
+  showDepartment?: boolean;
 }
 
 type SectionViewFilter = 'all' | 'open' | 'scheduled' | 'unscheduled';
@@ -51,6 +53,7 @@ export function DashboardOperationalLists({
   scheduledInstallations,
   unscheduledInstallations,
   isCoord,
+  showDepartment = false,
 }: DashboardOperationalListsProps) {
   const [sectionView, setSectionView] = useState<SectionViewFilter>('all');
   const [openTypeFilter, setOpenTypeFilter] = useState<TaskType | 'all'>('all');
@@ -201,7 +204,7 @@ export function DashboardOperationalLists({
                         })}
                       </span>
                     </div>
-                    <TaskCard task={task} />
+                    <TaskCard task={task} showDepartment={showDepartment} />
                   </div>
                 ))}
               </div>
@@ -268,6 +271,7 @@ export function DashboardOperationalLists({
                     task={task}
                     mode="scheduled"
                     showAssignee={isCoord}
+                    showDepartment={showDepartment}
                   />
                 ))}
               </div>
@@ -337,6 +341,7 @@ export function DashboardOperationalLists({
                     task={task}
                     mode="unscheduled"
                     showAssignee={isCoord}
+                    showDepartment={showDepartment}
                   />
                 ))}
               </div>
@@ -365,11 +370,16 @@ function InstallationCard({
   task,
   mode,
   showAssignee,
+  showDepartment = false,
 }: {
   task: Task;
   mode: 'scheduled' | 'unscheduled';
   showAssignee: boolean;
+  showDepartment?: boolean;
 }) {
+  const deptMeta = showDepartment
+    ? DEPARTMENT_META[resolveDepartment(task.department)]
+    : null;
   const address = [
     task.site_address || task.customer?.address,
     task.site_city || task.customer?.city,
@@ -403,6 +413,13 @@ function InstallationCard({
               <span className="text-xs font-extrabold tracking-wider text-navy uppercase">
                 {task.code}
               </span>
+              {deptMeta && (
+                <span
+                  className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase border rounded-xs ${deptMeta.badgeClass}`}
+                >
+                  {deptMeta.label}
+                </span>
+              )}
               <TaskTypeBadge taskType="installation" />
               {mode === 'scheduled' && scheduleTag ? (
                 <span

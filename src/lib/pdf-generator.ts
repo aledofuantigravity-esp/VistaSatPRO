@@ -8,6 +8,7 @@ import {
   type PdfVariant,
 } from '@/lib/pdf-helpers';
 import { getSlaStatus } from '@/lib/sla';
+import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -478,6 +479,11 @@ export function generateTaskPDF(
   ];
 
   const serviceRows: InfoRow[] = [
+    {
+      label: 'Dpto.',
+      value: DEPARTMENT_META[resolveDepartment(task.department)].label,
+      bold: true,
+    },
     {
       label: 'Técnico',
       value: sanitizePdfText(task.assignee?.full_name || 'Sin asignar'),

@@ -1,5 +1,6 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { useAppCache } from '@/store/app-cache';
+import { resolveDepartment } from '@/lib/departments';
+import { useAppCache, type CustomerTaskSummaryRow } from '@/store/app-cache';
 import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
 
 const CUSTOMERS_CACHE_TTL_MS = 45_000;
@@ -64,13 +65,23 @@ export async function listCustomerTaskCounts(options?: {
 
     const { data, error } = await supabase
       .from('tasks')
-      .select('customer_id, status')
+      .select('customer_id, status, department')
       .is('deleted_at', null);
 
     if (error) throw new Error(error.message);
 
     const counts: Record<string, { total: number; active: number }> = {};
-    for (const row of (data || []) as Array<{ customer_id: string; status: string }>) {
+    const summaries: CustomerTaskSummaryRow[] = [];
+    for (const row of (data || []) as Array<{
+      customer_id: string;
+      status: string;
+      department?: string | null;
+    }>) {
+      summaries.push({
+        customer_id: row.customer_id,
+        status: row.status,
+        department: resolveDepartment(row.department),
+      });
       const entry = counts[row.customer_id] || { total: 0, active: 0 };
       entry.total += 1;
       const st = normalizeTaskStatus(row.status);
@@ -80,7 +91,7 @@ export async function listCustomerTaskCounts(options?: {
       counts[row.customer_id] = entry;
     }
 
-    useAppCache.getState().setCustomerCounts(counts);
+    useAppCache.getState().setCustomerCounts(counts, summaries);
     return counts;
   })().finally(() => {
     if (inFlightCounts === run) inFlightCounts = null;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, FileText, PackagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 import { listPartsCatalog, updateTaskFields } from '@/lib/data-service';
+import { resolveDepartment } from '@/lib/departments';
 import { describeMaterialsDiff } from '@/lib/task-layout';
 import { useAppCache } from '@/store/app-cache';
 import type { MaterialItem, PartCatalogItem, Profile, Task, TaskType } from '@/types/database';
@@ -51,7 +52,10 @@ export function TaskMaterialsSection({
   }, [allowModify, partsLoadedAt]);
 
   const suggestions = useMemo(() => {
-    const active = cachedParts.filter((p) => p.is_active);
+    const taskDept = resolveDepartment(task.department);
+    const active = cachedParts.filter(
+      (p) => p.is_active && resolveDepartment(p.department) === taskDept
+    );
     if (!matName.trim()) return active.slice(0, 6);
     const q = matName.trim().toLowerCase();
     return active
@@ -63,7 +67,7 @@ export function TaskMaterialsSection({
           .includes(q)
       )
       .slice(0, 6);
-  }, [cachedParts, matName]);
+  }, [cachedParts, matName, task.department]);
 
   if (taskType === 'task' || taskType === 'installation') {
     return null;
@@ -344,7 +348,7 @@ export function TaskMaterialsSection({
             {showSuggestions && suggestions.length > 0 && (
               <div className="absolute left-0 right-0 top-full z-20 mt-1 bg-white border border-border rounded-sm shadow-elevated max-h-52 overflow-y-auto divide-y divide-border/60">
                 <div className="px-2.5 py-1 bg-off-white text-[10px] font-extrabold uppercase tracking-wider text-mid-grey">
-                  Catálogo de repuestos
+                  Catálogo de Productos / Servicios
                 </div>
                 {suggestions.map((part) => (
                   <button

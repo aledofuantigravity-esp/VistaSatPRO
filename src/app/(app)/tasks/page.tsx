@@ -34,6 +34,14 @@ import {
   type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
 import { bulkUpdateTasks, listProfiles, listTasks, restoreTask } from '@/lib/data-service';
+import {
+  DEPARTMENT_META,
+  filterProfilesByDepartmentScope,
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+  getScopeDisplayLabel,
+  resolveDepartment,
+} from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import {
   computeDateRangeFromPreset,
@@ -115,6 +123,9 @@ function TasksContent() {
   const cachedTasks = useAppCache((s) => s.tasks);
   const tasksLoadedAt = useAppCache((s) => s.tasksLoadedAt);
   const cachedProfiles = useAppCache((s) => s.profiles);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
 
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [profiles, setProfiles] = useState<Profile[]>(cachedProfiles);
@@ -197,6 +208,7 @@ function TasksContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
   const needDeleted = tab === 'trash' || trashLoaded;
 
   const load = useCallback(
@@ -206,7 +218,11 @@ function TasksContent() {
       const hasCached = useAppCache.getState().tasksLoadedAt !== null;
       if (!silent && !hasCached) setLoading(true);
       try {
-        const viewer = { id: profileId, role: profileRole } as Profile;
+        const viewer = {
+          id: profileId,
+          role: profileRole,
+          department: profileDepartment,
+        } as Profile;
         const shouldLoadProfs =
           isCoord && useAppCache.getState().profiles.length === 0;
         const [t, p] = await Promise.all([
@@ -222,7 +238,7 @@ function TasksContent() {
         setLoading(false);
       }
     },
-    [profileId, profileRole, isCoord, needDeleted]
+    [profileId, profileRole, profileDepartment, isCoord, needDeleted]
   );
 
   useEffect(() => {
@@ -242,7 +258,11 @@ function TasksContent() {
     }
     trashPrefetchedRef.current = true;
     const timer = setTimeout(() => {
-      const viewer = { id: profileId, role: profileRole } as Profile;
+      const viewer = {
+        id: profileId,
+        role: profileRole,
+        department: profileDepartment,
+      } as Profile;
       void listTasks(viewer, { includeDeleted: true, force: false })
         .then((allTasks) => {
           setTasks(allTasks);
@@ -253,11 +273,16 @@ function TasksContent() {
         });
     }, 350);
     return () => clearTimeout(timer);
-  }, [profileId, profileRole, loading, trashLoaded]);
+  }, [profileId, profileRole, profileDepartment, loading, trashLoaded]);
+
+  const scopedTasks = useMemo(
+    () => filterTasksByDepartmentScope(tasks, effectiveScope),
+    [tasks, effectiveScope]
+  );
 
   const partitioned = useMemo(
-    () => partitionTasksByTab(tasks, profile),
-    [tasks, profile]
+    () => partitionTasksByTab(scopedTasks, profile),
+    [scopedTasks, profile]
   );
 
   // Contadores rápidos dentro de la pestaña Abiertas
@@ -340,6 +365,7 @@ function TasksContent() {
   const exportTasksCsv = (sourceList: Task[], suffix = '') => {
     const headers = [
       'Código',
+      'Departamento',
       'Tipo',
       'Cliente',
       'Equipo',
@@ -353,6 +379,7 @@ function TasksContent() {
     ];
     const rows = sourceList.map((t) => [
       t.code,
+      DEPARTMENT_META[resolveDepartment(t.department)].label,
       TASK_TYPE_META[resolveTaskType(t)].label,
       t.customer?.name || '',
       t.equipment_ref || '',
@@ -374,7 +401,22 @@ function TasksContent() {
 
   if (!profile) return null;
 
-  const technicians = profiles.filter((p) => p.role === 'technician' && p.is_active);
+  const technicians = filterProfilesByDepartmentScope(profiles, effectiveScope).filter(
+    (p) => p.role === 'technician' && p.is_active
+  );
+  const selectedTaskDepartments = new Set(
+    scopedTasks
+      .filter((t) => selectedIds.has(t.id))
+      .map((t) => resolveDepartment(t.department))
+  );
+  const bulkSingleDepartment =
+    selectedTaskDepartments.size === 1
+      ? Array.from(selectedTaskDepartments)[0]
+      : null;
+  const bulkTechnicians =
+    bulkSingleDepartment !== null
+      ? technicians.filter((tech) => resolveDepartment(tech.department) === bulkSingleDepartment)
+      : [];
 
   const advancedFilterCount =
     (priorityFilter !== 'all' ? 1 : 0) +
@@ -682,7 +724,11 @@ function TasksContent() {
     setExportingPdf(true);
     try {
       const { downloadTasksPDF } = await import('@/lib/tasks-pdf-generator');
-      await downloadTasksPDF({ tasks, viewer: profile });
+      await downloadTasksPDF({
+        tasks: scopedTasks,
+        viewer: profile,
+        departmentScope: effectiveScope,
+      });
     } catch (err) {
       setFeedbackBanner(
         err instanceof Error ? err.message : 'No se pudo generar el PDF de partes abiertos.'
@@ -727,7 +773,9 @@ function TasksContent() {
           <p className="text-[11px] sm:text-xs text-mid-grey mt-0.5 truncate">
             {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} mostrado
             {filteredTasks.length === 1 ? '' : 's'} ·{' '}
-            {isCoord ? 'Todos los usuarios' : 'Solo mis partes asignados'}
+            {isCoord
+              ? `Ámbito: ${getScopeDisplayLabel(effectiveScope)}`
+              : `Solo mis partes asignados (${getScopeDisplayLabel(effectiveScope)})`}
           </p>
         </div>
 
@@ -1134,12 +1182,17 @@ function TasksContent() {
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={bulkTech}
+              disabled={selectedTaskDepartments.size > 1}
               onChange={(e) => setBulkTech(e.target.value)}
-              className="px-2.5 py-1.5 bg-white text-charcoal text-xs font-semibold rounded-xs"
+              className="px-2.5 py-1.5 bg-white text-charcoal text-xs font-semibold rounded-xs disabled:opacity-60"
               aria-label="Reasignar técnico en lote"
             >
-              <option value="">Reasignar técnico...</option>
-              {technicians.map((t) => (
+              <option value="">
+                {selectedTaskDepartments.size > 1
+                  ? 'Selecciona solo un departamento para reasignar'
+                  : 'Reasignar técnico...'}
+              </option>
+              {bulkTechnicians.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.full_name}
                 </option>
@@ -1675,6 +1728,7 @@ function TasksContent() {
                   task={t}
                   dateContext="trash"
                   compactMobile={mobileDensity === 'compact'}
+                  showDepartment={showDepartmentBadge}
                 />
                 <div className="bg-danger/10 border border-t-0 border-danger/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs rounded-b-md">
                   <div className="min-w-0">
@@ -1705,6 +1759,7 @@ function TasksContent() {
                 task={t}
                 dateContext={tab}
                 compactMobile={mobileDensity === 'compact'}
+                showDepartment={showDepartmentBadge}
                 selectable={canBulkAct}
                 selected={selectedIds.has(t.id)}
                 onToggleSelect={() => toggleSelect(t.id)}

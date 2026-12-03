@@ -27,8 +27,15 @@ import {
   updateCustomer,
 } from '@/lib/data-service';
 import { matchesAllTokens } from '@/lib/search-helpers';
+import {
+  DEPARTMENT_META,
+  filterTasksByDepartmentScope,
+  getEffectiveDepartmentScope,
+  matchesDepartmentScope,
+  resolveDepartment,
+} from '@/lib/departments';
 import { useAppCache } from '@/store/app-cache';
-import type { Customer, Profile, Task } from '@/types/database';
+import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
 
 export default function CustomersPage() {
   return <CustomersContent />;
@@ -39,6 +46,10 @@ function CustomersContent() {
   const cachedCustomers = useAppCache((s) => s.customers);
   const customersLoadedAt = useAppCache((s) => s.customersLoadedAt);
   const cachedCounts = useAppCache((s) => s.customerCounts);
+  const cachedTaskSummaries = useAppCache((s) => s.customerTaskSummaries);
+  const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
 
   const [customers, setCustomers] = useState<Customer[]>(cachedCustomers);
   const [counts, setCounts] = useState<Record<string, { total: number; active: number }>>(
@@ -72,6 +83,7 @@ function CustomersContent() {
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
+  const profileDepartment = profile?.department ?? null;
 
   const load = useCallback(
     async (silent = false) => {
@@ -107,7 +119,11 @@ function CustomersContent() {
     let active = true;
     const t = setTimeout(() => {
       setLoadingCustomerTasks(true);
-      const viewer = { id: profileId, role: profileRole } as Profile;
+      const viewer = {
+        id: profileId,
+        role: profileRole,
+        department: profileDepartment,
+      } as Profile;
       void listTasksByCustomer(selectedCustomer.id, viewer)
         .then((list) => {
           if (active) setSelectedCustomerTasks(list);
@@ -123,7 +139,28 @@ function CustomersContent() {
       active = false;
       clearTimeout(t);
     };
-  }, [selectedCustomer, profileId, profileRole]);
+  }, [selectedCustomer, profileId, profileRole, profileDepartment]);
+
+  const effectiveCounts = useMemo(() => {
+    if (cachedTaskSummaries.length === 0) return counts;
+    const next: Record<string, { total: number; active: number }> = {};
+    for (const row of cachedTaskSummaries) {
+      if (!matchesDepartmentScope(row.department, effectiveScope)) continue;
+      const entry = next[row.customer_id] || { total: 0, active: 0 };
+      entry.total += 1;
+      const st = normalizeTaskStatus(row.status);
+      if (st !== 'completed' && st !== 'cancelled') {
+        entry.active += 1;
+      }
+      next[row.customer_id] = entry;
+    }
+    return next;
+  }, [cachedTaskSummaries, counts, effectiveScope]);
+
+  const scopedSelectedCustomerTasks = useMemo(
+    () => filterTasksByDepartmentScope(selectedCustomerTasks, effectiveScope),
+    [selectedCustomerTasks, effectiveScope]
+  );
 
   // Abrir detalle automáticamente si viene `?selected=<id>` desde Búsqueda Global
   useEffect(() => {
@@ -318,7 +355,7 @@ function CustomersContent() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((c) => {
-            const cCount = counts[c.id] || { total: 0, active: 0 };
+            const cCount = effectiveCounts[c.id] || { total: 0, active: 0 };
 
             return (
               <div
@@ -539,26 +576,35 @@ function CustomersContent() {
                 </h3>
                 {loadingCustomerTasks ? (
                   <div className="h-20 bg-off-white rounded-sm animate-pulse" />
-                ) : selectedCustomerTasks.length === 0 ? (
+                ) : scopedSelectedCustomerTasks.length === 0 ? (
                   <p className="text-xs text-mid-grey py-3">
-                    Este cliente aún no tiene partes de trabajo registrados.
+                    Este cliente aún no tiene partes de trabajo registrados en el ámbito activo.
                   </p>
                 ) : (
                   <div className="divide-y divide-border border border-border rounded-sm">
-                    {selectedCustomerTasks.map((t) => (
-                      <Link
-                        key={t.id}
-                        href={`/tasks/${t.id}`}
-                        className="flex items-center justify-between gap-3 p-3 hover:bg-off-white transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs font-extrabold text-navy">
-                              {t.code}
-                            </span>
-                            <StatusBadge status={t.status} />
-                            <PriorityBadge priority={t.priority} />
-                          </div>
+                    {scopedSelectedCustomerTasks.map((t) => {
+                      const deptMeta = DEPARTMENT_META[resolveDepartment(t.department)];
+                      return (
+                        <Link
+                          key={t.id}
+                          href={`/tasks/${t.id}`}
+                          className="flex items-center justify-between gap-3 p-3 hover:bg-off-white transition-colors"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-xs font-extrabold text-navy">
+                                {t.code}
+                              </span>
+                              {showDepartmentBadge && (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase border rounded-xs ${deptMeta.badgeClass}`}
+                                >
+                                  {deptMeta.label}
+                                </span>
+                              )}
+                              <StatusBadge status={t.status} />
+                              <PriorityBadge priority={t.priority} />
+                            </div>
                           <p className="text-xs text-charcoal font-medium truncate mt-1">
                             {t.equipment_ref ? `${t.equipment_ref} — ` : ''}
                             {t.problem_desc}
@@ -568,9 +614,10 @@ function CustomersContent() {
                             {t.assignee?.full_name || 'Sin asignar'}
                           </p>
                         </div>
-                        <ChevronRight size={16} className="text-mid-grey flex-shrink-0" />
-                      </Link>
-                    ))}
+                          <ChevronRight size={16} className="text-mid-grey flex-shrink-0" />
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>

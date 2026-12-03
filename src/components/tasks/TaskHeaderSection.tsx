@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
+import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import type { SlaInfo } from '@/lib/sla';
 import {
   TASK_PRIORITY_META,
@@ -27,6 +28,7 @@ interface TaskHeaderSectionProps {
   sla: SlaInfo | null;
   isCoord: boolean;
   isDeleted: boolean;
+  showDepartment?: boolean;
   technicians: Profile[];
   fullAddress: string;
   phone: string | null | undefined;
@@ -44,6 +46,7 @@ export function TaskHeaderSection({
   sla,
   isCoord,
   isDeleted,
+  showDepartment = false,
   technicians,
   fullAddress,
   phone,
@@ -55,6 +58,9 @@ export function TaskHeaderSection({
   onChangePriority,
 }: TaskHeaderSectionProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const deptMeta = showDepartment
+    ? DEPARTMENT_META[resolveDepartment(task.department)]
+    : null;
 
   return (
     <div className="bg-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 border border-border/60">
@@ -124,6 +130,13 @@ export function TaskHeaderSection({
         )}
 
         <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {deptMeta && (
+            <span
+              className={`px-2 py-0.5 text-[11px] font-extrabold uppercase border rounded-sm ${deptMeta.badgeClass}`}
+            >
+              {deptMeta.label}
+            </span>
+          )}
           <TaskTypeBadge taskType={taskType} />
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
