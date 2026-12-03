@@ -147,3 +147,20 @@ export function canManageTargetUser(
   if (target.role === 'admin') return false;
   return resolveDepartment(actor.department) === resolveDepartment(target.department);
 }
+
+/**
+ * Indica si el actor puede eliminar por completo al usuario objetivo:
+ * - Solo un Administrador puede eliminar usuarios.
+ * - Nunca puede eliminarse a sí mismo.
+ * - Si el objetivo es Administrador, debe quedar al menos otro Administrador activo.
+ */
+export function canDeleteTargetUser(
+  actor: Pick<Profile, 'id' | 'role'>,
+  target: Pick<Profile, 'id' | 'role'>,
+  otherActiveAdminCount = 1
+): boolean {
+  if (actor.role !== 'admin') return false;
+  if (actor.id === target.id) return false;
+  if (target.role === 'admin' && otherActiveAdminCount < 1) return false;
+  return true;
+}

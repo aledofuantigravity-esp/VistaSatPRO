@@ -170,6 +170,40 @@ export async function adminResetUserPassword(
   };
 }
 
+/**
+ * Elimina por completo la cuenta de un usuario (Auth + perfil) desde Administrador,
+ * reasignando opcionalmente sus partes abiertos a otro técnico del mismo departamento.
+ */
+export async function adminDeleteUser(
+  targetUserId: string,
+  options?: { reassignTo?: string | null }
+): Promise<{ reassignedTasks: number }> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reassignTo: options?.reassignTo ?? null }),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    reassignedTasks?: number;
+    error?: string;
+  };
+
+  if (!res.ok) {
+    throw new Error(json.error || 'No se pudo eliminar el usuario.');
+  }
+
+  const cache = useAppCache.getState();
+  cache.removeProfile(targetUserId);
+  cache.invalidateTasks();
+  return { reassignedTasks: Number(json.reassignedTasks ?? 0) };
+}
+
 export async function adminListUserPushSubscriptions(
   targetUserId: string
 ): Promise<PushSubscriptionRecord[]> {

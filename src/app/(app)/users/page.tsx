@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   Check,
   Clock,
@@ -26,6 +27,7 @@ import { Button } from '@/components/ui/Button';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
 import { useAuth } from '@/hooks/useAuth';
 import {
+  canDeleteTargetUser,
   canManageTargetUser,
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
@@ -36,6 +38,7 @@ import {
   resolveDepartment,
 } from '@/lib/departments';
 import {
+  adminDeleteUser,
   adminListUserPushSubscriptions,
   adminResetUserPassword,
   adminRevokeUserPushSubscription,
@@ -120,6 +123,17 @@ function UsersContent() {
     text: string;
   } | null>(null);
 
+  // Eliminación permanente de usuario (exclusivo Administrador)
+  const [pageBanner, setPageBanner] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [deletingTarget, setDeletingTarget] = useState<Profile | null>(null);
+  const [reassignTechId, setReassignTechId] = useState('');
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [deletingUser, setDeletingUser] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const profileId = profile?.id;
   const profileRole = profile?.role;
   const profileDepartment = profile?.department ?? null;
@@ -186,6 +200,16 @@ function UsersContent() {
               ? prev.map((p) => (p.id === updated.id ? updated : p))
               : [...prev, updated]
           );
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'profiles' },
+        (payload) => {
+          const deletedId = (payload.old as { id?: string } | undefined)?.id;
+          if (!deletedId) return;
+          useAppCache.getState().removeProfile(deletedId);
+          setUsers((prev) => prev.filter((p) => p.id !== deletedId));
         }
       )
       .subscribe();
@@ -470,12 +494,97 @@ function UsersContent() {
     }
   };
 
+  const getDeleteReassignCandidates = (target: Profile): Profile[] => {
+    return users.filter((candidate) => {
+      if (candidate.id === target.id) return false;
+      if (!candidate.is_active || candidate.role !== 'technician') return false;
+      if (target.role === 'admin') return true;
+      return resolveDepartment(candidate.department) === resolveDepartment(target.department);
+    });
+  };
+
+  const getOpenTasksCountForUser = (targetId: string): number =>
+    tasks.filter(
+      (t) =>
+        t.assigned_to === targetId &&
+        !t.deleted_at &&
+        t.status !== 'completed' &&
+        t.status !== 'cancelled'
+    ).length;
+
+  const openDeleteUserModal = (target: Profile) => {
+    const otherAdmins = users.filter(
+      (u) => u.id !== target.id && u.role === 'admin' && u.is_active
+    ).length;
+    if (!canDeleteTargetUser(profile, target, otherAdmins)) return;
+
+    const candidates = getDeleteReassignCandidates(target);
+    const openCount = getOpenTasksCountForUser(target.id);
+    setReassignTechId(openCount > 0 && candidates[0] ? candidates[0].id : '');
+    setDeleteConfirmed(false);
+    setDeleteError(null);
+    setDeletingTarget(target);
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deletingTarget || !deleteConfirmed) return;
+    setDeletingUser(true);
+    setDeleteError(null);
+    const targetName = deletingTarget.full_name;
+    const targetId = deletingTarget.id;
+
+    try {
+      const { reassignedTasks } = await adminDeleteUser(targetId, {
+        reassignTo: reassignTechId || null,
+      });
+      setUsers((prev) => prev.filter((item) => item.id !== targetId));
+      setDeletingTarget(null);
+      setShowCreate(false);
+      setEditingUser(null);
+      setPageBanner({
+        type: 'ok',
+        text:
+          reassignedTasks > 0
+            ? `Usuario "${targetName}" eliminado por completo (${reassignedTasks} parte(s) abiertos reasignados).`
+            : `Usuario "${targetName}" eliminado por completo. Se conservan todos los partes e historial.`,
+      });
+      setTimeout(() => setPageBanner(null), 5000);
+      await load(true);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'No se pudo eliminar el usuario.'
+      );
+    } finally {
+      setDeletingUser(false);
+    }
+  };
+
   const onlineCount = visibleUsers.filter((u) =>
     isUserRecentlyActive(u, liveOnlineIds, profile.id)
   ).length;
 
   return (
     <div className="p-4 sm:p-6 space-y-5">
+      {pageBanner && (
+        <div
+          role="status"
+          className={`p-3 border-l-4 text-xs font-bold shadow-card flex items-center justify-between gap-3 ${
+            pageBanner.type === 'ok'
+              ? 'bg-navy text-white border-magenta'
+              : 'bg-danger/10 text-danger border-danger'
+          }`}
+        >
+          <span>{pageBanner.text}</span>
+          <button
+            type="button"
+            onClick={() => setPageBanner(null)}
+            className="opacity-80 hover:opacity-100"
+            aria-label="Cerrar aviso"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
@@ -509,6 +618,14 @@ function UsersContent() {
             const online = u.is_active && isUserRecentlyActive(u, liveOnlineIds, profile.id);
             const notifSummary = summarizeNotificationPreferences(u);
             const canManage = canManageTargetUser(profile, u);
+            const otherActiveAdminsForTarget = users.filter(
+              (item) => item.id !== u.id && item.role === 'admin' && item.is_active
+            ).length;
+            const canDeleteUser = canDeleteTargetUser(
+              profile,
+              u,
+              otherActiveAdminsForTarget
+            );
             const deptBadgeMeta =
               u.role === 'admin' ? null : DEPARTMENT_META[resolveDepartment(u.department)];
 
@@ -659,6 +776,17 @@ function UsersContent() {
                             </>
                           )}
                         </button>
+
+                        {canDeleteUser && (
+                          <button
+                            type="button"
+                            onClick={() => openDeleteUserModal(u)}
+                            className="px-2.5 py-1.5 text-xs font-bold border border-danger/40 text-danger hover:bg-danger/5 inline-flex items-center gap-1"
+                            aria-label={`Eliminar usuario ${u.full_name}`}
+                          >
+                            <Trash2 size={13} /> Eliminar
+                          </button>
+                        )}
                       </>
                     )}
                   </div>
@@ -1153,6 +1281,36 @@ function UsersContent() {
                         <KeyRound size={14} /> Cambiar contraseña y cerrar sesión
                       </Button>
                     </div>
+
+                    {isAdmin &&
+                      canDeleteTargetUser(
+                        profile,
+                        editingUser,
+                        users.filter(
+                          (item) =>
+                            item.id !== editingUser.id &&
+                            item.role === 'admin' &&
+                            item.is_active
+                        ).length
+                      ) && (
+                        <div className="mt-4 pt-4 border-t border-danger/30 space-y-2">
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-danger flex items-center gap-1.5">
+                            <Trash2 size={13} /> Eliminación permanente de cuenta
+                          </p>
+                          <p className="text-xs text-dark-grey">
+                            Elimina por completo este usuario de la aplicación y su acceso en Auth.
+                            Sus partes e historial permanecerán intactos.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            onClick={() => openDeleteUserModal(editingUser)}
+                          >
+                            <Trash2 size={14} /> Eliminar usuario por completo...
+                          </Button>
+                        </div>
+                      )}
                   </div>
                 )}
 
@@ -1180,6 +1338,116 @@ function UsersContent() {
                 </div>
               )}
             </form>
+          </div>
+        </div>
+      )}
+
+      {deletingTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-charcoal/80 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !deletingUser && setDeletingTarget(null)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-md rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden flex flex-col max-h-[90dvh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-danger text-white px-5 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle size={18} className="flex-shrink-0" />
+                <h2 className="text-base font-bold truncate">Eliminar Usuario</h2>
+              </div>
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => setDeletingTarget(null)}
+                className="p-1 text-white/80 hover:text-white disabled:opacity-50"
+                aria-label="Cerrar confirmación de borrado"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="p-3 bg-danger/5 border-l-4 border-danger text-xs text-charcoal space-y-1">
+                <p className="font-bold text-sm">{deletingTarget.full_name}</p>
+                <p className="text-mid-grey">
+                  {deletingTarget.email} · {getUserRoleDisplayLabel(deletingTarget)}
+                </p>
+                <p className="pt-1 leading-relaxed">
+                  Esta acción <strong>elimina la cuenta por completo e irreversiblemente</strong>{' '}
+                  de VistaSatPRO y cierra todas sus sesiones activas. Los partes, notas,
+                  adjuntos y clientes se conservarán intactos.
+                </p>
+              </div>
+
+              {getOpenTasksCountForUser(deletingTarget.id) > 0 && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="delete-user-reassign"
+                    className="block text-xs font-bold uppercase text-dark-grey"
+                  >
+                    Tiene {getOpenTasksCountForUser(deletingTarget.id)} parte(s) abiertos asignados:
+                  </label>
+                  <select
+                    id="delete-user-reassign"
+                    value={reassignTechId}
+                    onChange={(e) => setReassignTechId(e.target.value)}
+                    disabled={deletingUser}
+                    className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal"
+                  >
+                    <option value="">Dejar sin técnico asignado</option>
+                    {getDeleteReassignCandidates(deletingTarget).map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        Reasignar a: {candidate.full_name} ({getUserRoleDisplayLabel(candidate)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <label className="flex items-start gap-2.5 text-xs text-charcoal cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={deleteConfirmed}
+                  disabled={deletingUser}
+                  onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                  className="mt-0.5 accent-danger w-4 h-4 flex-shrink-0"
+                />
+                <span>
+                  Entiendo que esta cuenta se eliminará de forma permanente y no se podrá
+                  recuperar.
+                </span>
+              </label>
+
+              {deleteError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-danger/10 border-l-4 border-danger text-xs font-semibold text-danger"
+                >
+                  {deleteError}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 bg-off-white border-t border-border grid grid-cols-2 gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deletingUser}
+                onClick={() => setDeletingTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                isLoading={deletingUser}
+                disabled={!deleteConfirmed}
+                onClick={() => void handleConfirmDeleteUser()}
+              >
+                <Trash2 size={15} /> Eliminar definitivamente
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -8,7 +8,7 @@ import {
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
 } from '@/lib/notification-preferences';
-import { canManageTargetUser, resolveDepartment } from '@/lib/departments';
+import { canDeleteTargetUser, canManageTargetUser, resolveDepartment } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
 import type { Department, NotificationLevel, UserRole } from '@/types/database';
 
@@ -317,6 +317,216 @@ export async function PATCH(
     captureMonitoringError(error, { route: '/api/admin/users/[id]' });
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Error actualizando usuario' },
+      { status: 500 }
+    );
+  }
+}
+
+const deleteUserSchema = z
+  .object({
+    reassignTo: z.string().uuid('Técnico de reasignación inválido').nullable().optional(),
+  })
+  .optional();
+
+/**
+ * DELETE /api/admin/users/[id]
+ * Exclusivo para el Administrador activo.
+ * Elimina por completo la cuenta en Supabase Auth y profiles conservando los partes e historial
+ * (opcionalmente reasignando los partes abiertos a otro técnico activo del mismo departamento).
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const rl = await checkRateLimit(`admin-users-delete:${getClientIp(request)}`, 10, 60_000);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
+    const { id: targetId } = await params;
+    const idCheck = targetIdSchema.safeParse(targetId);
+    if (!idCheck.success) {
+      return NextResponse.json({ error: 'Identificador de usuario inválido' }, { status: 400 });
+    }
+
+    const supabaseServer = await getSupabaseServerClient();
+    const supabaseAdmin = getSupabaseAdminClient();
+    if (!supabaseServer || !supabaseAdmin) {
+      return NextResponse.json(
+        { error: 'Supabase Admin no configurado en el servidor' },
+        { status: 503 }
+      );
+    }
+
+    const {
+      data: { user },
+    } = await supabaseServer.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
+    }
+
+    const { data: callerProfile } = await supabaseAdmin
+      .from('profiles')
+      .select('role, is_active')
+      .eq('id', user.id)
+      .single();
+
+    if (!callerProfile?.is_active || callerProfile.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'Solo un Administrador activo puede eliminar usuarios por completo.' },
+        { status: 403 }
+      );
+    }
+
+    if (targetId === user.id) {
+      return NextResponse.json(
+        { error: 'No puedes eliminar tu propia cuenta de Administrador.' },
+        { status: 400 }
+      );
+    }
+
+    const { data: targetCurrent } = await supabaseAdmin
+      .from('profiles')
+      .select('id, role, department, is_active')
+      .eq('id', targetId)
+      .single();
+
+    if (!targetCurrent) {
+      return NextResponse.json({ error: 'Usuario objetivo no encontrado.' }, { status: 404 });
+    }
+
+    const { count: otherActiveAdmins } = await supabaseAdmin
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .eq('role', 'admin')
+      .eq('is_active', true)
+      .neq('id', targetId);
+
+    if (
+      !canDeleteTargetUser(
+        { id: user.id, role: 'admin' },
+        { id: targetCurrent.id, role: targetCurrent.role as UserRole },
+        otherActiveAdmins ?? 0
+      )
+    ) {
+      return NextResponse.json(
+        { error: 'No puedes eliminar al último Administrador activo del sistema.' },
+        { status: 400 }
+      );
+    }
+
+    let rawBody: unknown = {};
+    try {
+      const text = await request.text();
+      if (text.trim()) rawBody = JSON.parse(text);
+    } catch {
+      return NextResponse.json({ error: 'Cuerpo JSON inválido.' }, { status: 400 });
+    }
+
+    const parsedBody = deleteUserSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        { error: parsedBody.error.issues[0]?.message || 'Parámetros de eliminación inválidos.' },
+        { status: 400 }
+      );
+    }
+
+    const reassignTo = parsedBody.data?.reassignTo ?? null;
+    if (reassignTo) {
+      if (reassignTo === targetId) {
+        return NextResponse.json(
+          { error: 'No puedes reasignar los partes al mismo usuario que estás eliminando.' },
+          { status: 400 }
+        );
+      }
+
+      const { data: reassignProfile } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, department, is_active')
+        .eq('id', reassignTo)
+        .single();
+
+      if (
+        !reassignProfile ||
+        !reassignProfile.is_active ||
+        reassignProfile.role !== 'technician'
+      ) {
+        return NextResponse.json(
+          { error: 'El técnico seleccionado para reasignar partes debe estar activo.' },
+          { status: 400 }
+        );
+      }
+
+      if (
+        targetCurrent.role !== 'admin' &&
+        resolveDepartment(reassignProfile.department) !==
+          resolveDepartment(targetCurrent.department)
+      ) {
+        return NextResponse.json(
+          { error: 'El técnico de reasignación debe pertenecer al mismo departamento.' },
+          { status: 400 }
+        );
+      }
+    }
+
+    const { data: prepData, error: prepErr } = await supabaseAdmin.rpc(
+      'prepare_delete_user',
+      {
+        p_target_id: targetId,
+        p_actor_id: user.id,
+        p_reassign_to: reassignTo,
+      }
+    );
+
+    if (prepErr) {
+      const msg = (prepErr.message || '').toLowerCase();
+      if (
+        prepErr.code === '42883' ||
+        prepErr.code === 'PGRST202' ||
+        msg.includes('prepare_delete_user')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Falta ejecutar la migración SQL 0025 (prepare_delete_user) en Supabase antes de eliminar usuarios.',
+          },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json(
+        { error: prepErr.message || 'No se pudo desvincular el historial del usuario.' },
+        { status: 400 }
+      );
+    }
+
+    const { error: deleteAuthErr } = await supabaseAdmin.auth.admin.deleteUser(targetId);
+    if (deleteAuthErr) {
+      return NextResponse.json(
+        {
+          error:
+            deleteAuthErr.message || 'No se pudo eliminar la cuenta en Supabase Auth.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const reassignedTasks = Number(
+      (prepData as { reassigned_tasks?: number } | null)?.reassigned_tasks ?? 0
+    );
+
+    return NextResponse.json({
+      ok: true,
+      deletedUserId: targetId,
+      reassignedTasks,
+    });
+  } catch (error) {
+    captureMonitoringError(error, { route: '/api/admin/users/[id]:DELETE' });
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error ? error.message : 'Error eliminando el usuario.',
+      },
       { status: 500 }
     );
   }

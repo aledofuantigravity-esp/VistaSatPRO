@@ -87,6 +87,7 @@ interface AppCacheState {
 
   setProfiles: (profiles: Profile[]) => void;
   upsertProfile: (profile: Profile) => void;
+  removeProfile: (profileId: string) => void;
 
   setPartsCatalog: (parts: PartCatalogItem[]) => void;
   invalidatePartsCatalog: () => void;
@@ -193,6 +194,12 @@ export const useAppCache = create<AppCacheState>((set) => ({
         profilesLoadedAt: Date.now(),
       };
     }),
+
+  removeProfile: (profileId) =>
+    set((state) => ({
+      profiles: state.profiles.filter((p) => p.id !== profileId),
+      profilesLoadedAt: Date.now(),
+    })),
 
   setPartsCatalog: (parts) =>
     set({

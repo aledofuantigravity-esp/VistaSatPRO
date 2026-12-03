@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canDeleteTargetUser,
   canManageTargetUser,
   filterPartsByDepartmentScope,
   filterProfilesByDepartmentScope,
@@ -132,5 +133,25 @@ describe('departments helpers', () => {
 
     expect(canManageTargetUser(techTech, techTech)).toBe(false);
     expect(canManageTargetUser(techProj, coordProj)).toBe(false);
+  });
+
+  it('restringe la eliminación completa de usuarios únicamente al Administrador', () => {
+    const admin = makeProfile({ id: 'a1', role: 'admin', department: null });
+    const otherAdmin = makeProfile({ id: 'a2', role: 'admin', department: null });
+    const coordTech = makeProfile({ id: 'c-t', role: 'coordinator', department: 'tech' });
+    const techTech = makeProfile({ id: 't-t', role: 'technician', department: 'tech' });
+
+    // Admin puede eliminar técnicos, coordinadores u otros admin si queda al menos 1 admin activo
+    expect(canDeleteTargetUser(admin, techTech, 1)).toBe(true);
+    expect(canDeleteTargetUser(admin, coordTech, 1)).toBe(true);
+    expect(canDeleteTargetUser(admin, otherAdmin, 1)).toBe(true);
+
+    // Nunca puede eliminarse a sí mismo ni al último admin activo
+    expect(canDeleteTargetUser(admin, admin, 1)).toBe(false);
+    expect(canDeleteTargetUser(admin, otherAdmin, 0)).toBe(false);
+
+    // Coordinadores y técnicos nunca pueden eliminar cuentas por completo
+    expect(canDeleteTargetUser(coordTech, techTech, 2)).toBe(false);
+    expect(canDeleteTargetUser(techTech, coordTech, 2)).toBe(false);
   });
 });

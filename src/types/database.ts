@@ -198,7 +198,7 @@ export interface Task {
   meter_bw?: number | null;
   meter_color?: number | null;
   // Auditoría y borrado lógico
-  created_by: string;
+  created_by: string | null;
   created_at: string;
   updated_at: string;
   deleted_at?: string | null;
@@ -217,7 +217,7 @@ export interface Task {
 export interface TaskComment {
   id: string;
   task_id: string;
-  author_id: string;
+  author_id: string | null;
   body: string;
   created_at: string;
   author?: Profile;
@@ -226,7 +226,7 @@ export interface TaskComment {
 export interface TaskHistoryItem {
   id: string;
   task_id: string;
-  actor_id: string;
+  actor_id: string | null;
   event_type: TaskHistoryEventType;
   field_name: string | null;
   old_value: string | null;
@@ -240,7 +240,7 @@ export interface TaskHistoryItem {
 export interface Attachment {
   id: string;
   task_id: string;
-  uploaded_by: string;
+  uploaded_by: string | null;
   storage_path: string;
   public_url: string;
   file_name: string;
@@ -267,7 +267,7 @@ export interface PushSubscriptionRecord {
 export interface AppNotification {
   id: string;
   recipient_id: string;
-  actor_id: string;
+  actor_id: string | null;
   task_id: string | null;
   type: NotificationType;
   title: string;
