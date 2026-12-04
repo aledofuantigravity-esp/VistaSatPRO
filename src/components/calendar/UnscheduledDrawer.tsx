@@ -2,8 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { CalendarPlus, ExternalLink, Inbox, X } from 'lucide-react';
+import { CalendarPlus, Check, ExternalLink, Inbox, X } from 'lucide-react';
 import { PriorityBadge, TaskTypeBadge } from '@/components/ui/Badge';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import { type Task } from '@/types/database';
 
@@ -13,6 +17,7 @@ interface UnscheduledDrawerProps {
   selectedDayKey: string;
   savingTaskId: string | null;
   onAssignToSelectedDay: (task: Task) => Promise<void>;
+  onConfirmSuggested?: (task: Task, suggestedDates: string[]) => Promise<void>;
   onOpenDatePicker: (task: Task) => void;
   onClose: () => void;
 }
@@ -23,6 +28,7 @@ export function UnscheduledDrawer({
   selectedDayKey,
   savingTaskId,
   onAssignToSelectedDay,
+  onConfirmSuggested,
   onOpenDatePicker,
   onClose,
 }: UnscheduledDrawerProps) {
@@ -92,6 +98,10 @@ export function UnscheduledDrawer({
         ) : (
           activeList.map((task) => {
             const isSaving = savingTaskId === task.id;
+            const suggestedDates =
+              tab === 'installations'
+                ? getEffectiveInstallationSuggestedDates(task)
+                : [];
             return (
               <div
                 key={task.id}
@@ -117,17 +127,33 @@ export function UnscheduledDrawer({
                   <p className="text-[11px] text-dark-grey mt-0.5 truncate">
                     Técnico: {task.assignee?.full_name || 'Sin asignar'}
                   </p>
+                  {suggestedDates.length > 0 && (
+                    <p className="text-[11px] font-semibold text-petrol mt-1">
+                      Sugeridas: {formatInstallationDatesSummary(suggestedDates, 'short')}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    disabled={isSaving}
-                    onClick={() => void onAssignToSelectedDay(task)}
-                    className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-navy hover:bg-navy-dark text-white text-[11px] font-bold rounded-xs disabled:opacity-50"
-                  >
-                    <CalendarPlus size={12} /> Fijar {selectedDayShort}
-                  </button>
+                  {suggestedDates.length > 0 && onConfirmSuggested ? (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void onConfirmSuggested(task, suggestedDates)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-petrol hover:bg-navy text-white text-[11px] font-bold rounded-xs disabled:opacity-50"
+                    >
+                      <Check size={12} /> Confirmar sugeridas
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void onAssignToSelectedDay(task)}
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-navy hover:bg-navy-dark text-white text-[11px] font-bold rounded-xs disabled:opacity-50"
+                    >
+                      <CalendarPlus size={12} /> Fijar {selectedDayShort}
+                    </button>
+                  )}
                   <button
                     type="button"
                     disabled={isSaving}

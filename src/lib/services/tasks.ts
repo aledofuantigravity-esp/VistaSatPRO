@@ -17,6 +17,8 @@ import {
   deriveLegacyMerchandiseSummary,
   normalizeMerchandiseChecks,
 } from '@/lib/merchandise-checks';
+import { normalizeDateKeys } from '@/lib/installation-dates';
+import { dateInputToIso } from '@/lib/task-dates';
 import {
   filterProfilesByDepartmentScope,
   filterTasksByDepartmentScope,
@@ -388,6 +390,8 @@ export async function createTask(
     estimated_duration?: number | null;
     due_date?: string | null;
     scheduled_date?: string | null;
+    scheduled_dates?: string[];
+    suggested_dates?: string[];
     merchandise_check_done?: boolean | null;
     merchandise_check_notes?: string | null;
     meter_bw?: number | null;
@@ -431,22 +435,47 @@ export async function createTask(
       : [];
   const normalizedCrmDeliveryNote =
     effectiveType === 'cxc_incident' ? input.crm_delivery_note?.trim() || null : null;
+  const normalizedScheduledDates =
+    effectiveType === 'installation' ? normalizeDateKeys(input.scheduled_dates) : [];
+  const normalizedSuggestedDates =
+    effectiveType === 'installation' && actor.role !== 'technician'
+      ? normalizeDateKeys(input.suggested_dates)
+      : [];
+  const derivedScheduledDate =
+    effectiveType === 'installation'
+      ? normalizedScheduledDates.length > 0
+        ? dateInputToIso(normalizedScheduledDates[0])
+        : input.scheduled_date ?? null
+      : input.scheduled_date ?? null;
 
   const {
     installation_products: _ignoredProducts,
     crm_delivery_note: _ignoredDeliveryNote,
     department: _ignoredDepartment,
+    scheduled_dates: _ignoredScheduledDates,
+    suggested_dates: _ignoredSuggestedDates,
+    scheduled_date: _ignoredScheduledDate,
     ...restInput
   } = input;
   void _ignoredProducts;
   void _ignoredDeliveryNote;
   void _ignoredDepartment;
+  void _ignoredScheduledDates;
+  void _ignoredSuggestedDates;
+  void _ignoredScheduledDate;
 
   const normalizedInput = {
     ...restInput,
     task_type: effectiveType,
     department: effectiveDepartment,
     assigned_to: effectiveAssignedTo,
+    scheduled_date: derivedScheduledDate,
+    ...(effectiveType === 'installation' && normalizedScheduledDates.length > 0
+      ? { scheduled_dates: normalizedScheduledDates }
+      : {}),
+    ...(effectiveType === 'installation' && normalizedSuggestedDates.length > 0
+      ? { suggested_dates: normalizedSuggestedDates }
+      : {}),
     ...(effectiveType === 'cxc_incident' && normalizedCrmDeliveryNote
       ? { crm_delivery_note: normalizedCrmDeliveryNote }
       : {}),
@@ -490,6 +519,14 @@ export async function createTask(
     if (isMissingColumnError(error, 'department')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0024 (departamentos Tech / Project) en Supabase.'
+      );
+    }
+    if (
+      isMissingColumnError(error, 'scheduled_dates') ||
+      isMissingColumnError(error, 'suggested_dates')
+    ) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0026 (fechas múltiples en instalaciones) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'createTask' });
@@ -788,6 +825,8 @@ export async function updateTaskFields(
     estimated_duration: number | null;
     due_date: string | null;
     scheduled_date: string | null;
+    scheduled_dates: string[];
+    suggested_dates: string[];
     merchandise_check_done: boolean | null;
     merchandise_check_notes: string | null;
     merchandise_checked_at: string | null;
@@ -835,6 +874,26 @@ export async function updateTaskFields(
       installation_products: normalizeInstallationProducts(
         normalizedPatch.installation_products
       ),
+    };
+  }
+  if (normalizedPatch.scheduled_dates !== undefined) {
+    const cleanScheduled = normalizeDateKeys(normalizedPatch.scheduled_dates);
+    normalizedPatch = {
+      ...normalizedPatch,
+      scheduled_dates: cleanScheduled,
+      scheduled_date:
+        cleanScheduled.length > 0 ? dateInputToIso(cleanScheduled[0]) : null,
+    };
+  }
+  if (normalizedPatch.suggested_dates !== undefined) {
+    if (actor.role === 'technician') {
+      throw new Error(
+        'Solo un coordinador o administrador puede modificar las fechas sugeridas.'
+      );
+    }
+    normalizedPatch = {
+      ...normalizedPatch,
+      suggested_dates: normalizeDateKeys(normalizedPatch.suggested_dates),
     };
   }
   if (normalizedPatch.merchandise_checks !== undefined) {
@@ -955,6 +1014,14 @@ export async function updateTaskFields(
     if (isMissingColumnError(error, 'department')) {
       throw new Error(
         'Falta ejecutar la migración SQL 0024 (departamentos Tech / Project) en Supabase.'
+      );
+    }
+    if (
+      isMissingColumnError(error, 'scheduled_dates') ||
+      isMissingColumnError(error, 'suggested_dates')
+    ) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0026 (fechas múltiples en instalaciones) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });

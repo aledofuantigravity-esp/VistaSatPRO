@@ -7,8 +7,12 @@ import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
 import { prefetchTaskDetail } from '@/lib/data-service';
 import { formatRelativeAge } from '@/lib/dashboard-helpers';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
 import { getSlaStatus } from '@/lib/sla';
-import { formatDateOnlyEs } from '@/lib/task-dates';
 import type { TaskListTab } from '@/lib/task-list-helpers';
 import {
   normalizeTaskStatus,
@@ -163,14 +167,32 @@ export const TaskCard = memo(function TaskCard({
         </div>
 
         <Link href={`/tasks/${task.id}`} className="block">
-          {taskType === 'installation' && task.scheduled_date && (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1">
-              <Calendar size={13} className="flex-shrink-0" />
-              <span>
-                Acordada: {formatDateOnlyEs(task.scheduled_date, 'short')}
-              </span>
-            </div>
-          )}
+          {taskType === 'installation' &&
+            (() => {
+              const schedDates = getEffectiveInstallationScheduledDates(task);
+              const suggDates = getEffectiveInstallationSuggestedDates(task);
+              if (schedDates.length > 0) {
+                return (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1">
+                    <Calendar size={13} className="flex-shrink-0" />
+                    <span>
+                      Acordada: {formatInstallationDatesSummary(schedDates, 'short')}
+                    </span>
+                  </div>
+                );
+              }
+              if (suggDates.length > 0) {
+                return (
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-navy/80 mb-1">
+                    <Calendar size={13} className="flex-shrink-0 text-magenta" />
+                    <span>
+                      Sugerida: {formatInstallationDatesSummary(suggDates, 'short')}
+                    </span>
+                  </div>
+                );
+              }
+              return null;
+            })()}
 
           {task.equipment_ref && (
             <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1.5">

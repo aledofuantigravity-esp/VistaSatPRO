@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { TaskCard } from '@/components/ui/TaskCard';
-import { formatRelativeAge, getScheduledDateTag } from '@/lib/dashboard-helpers';
+import { formatRelativeAge, getInstallationDatesTag } from '@/lib/dashboard-helpers';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
   deriveLegacyMerchandiseSummary,
@@ -391,9 +396,11 @@ function InstallationCard({
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
     : null;
 
+  const scheduledDates = getEffectiveInstallationScheduledDates(task);
+  const suggestedDates = getEffectiveInstallationSuggestedDates(task);
   const scheduleTag =
-    mode === 'scheduled' && task.scheduled_date
-      ? getScheduledDateTag(task.scheduled_date)
+    mode === 'scheduled' && scheduledDates.length > 0
+      ? getInstallationDatesTag(task)
       : null;
 
   return (
@@ -441,16 +448,11 @@ function InstallationCard({
         </div>
 
         {/* Destacado fecha programada o fecha de creación del parte */}
-        {mode === 'scheduled' && task.scheduled_date ? (
+        {mode === 'scheduled' && scheduledDates.length > 0 ? (
           <div className="p-2 bg-petrol/10 border border-petrol/20 rounded-xs text-xs font-bold text-petrol flex items-center gap-1.5">
             <CalendarCheck2 size={14} className="flex-shrink-0" />
             <span>
-              Cita:{' '}
-              {new Date(task.scheduled_date).toLocaleDateString('es-ES', {
-                weekday: 'short',
-                day: '2-digit',
-                month: 'short',
-              })}
+              Cita: {formatInstallationDatesSummary(scheduledDates, 'medium')}
             </span>
           </div>
         ) : (
@@ -463,7 +465,9 @@ function InstallationCard({
                 month: 'short',
                 year: 'numeric',
               })}{' '}
-              · Sin fecha acordada
+              {suggestedDates.length > 0
+                ? `· Sugeridas: ${formatInstallationDatesSummary(suggestedDates, 'short')}`
+                : '· Sin fecha acordada'}
             </span>
           </div>
         )}

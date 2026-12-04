@@ -1,4 +1,9 @@
 import { getSlaStatus } from '@/lib/sla';
+import {
+  getEffectiveInstallationScheduledDates,
+  getInstallationScheduleStatus,
+  getInstallationSortDateKey,
+} from '@/lib/installation-dates';
 import { calculateBusinessHours } from '@/lib/task-dates';
 import {
   normalizeTaskStatus,
@@ -170,19 +175,36 @@ export function sortOpenTasksByPriorityAndAge(tasks: Task[]): Task[] {
 }
 
 /**
+ * Genera etiqueta y estilo temporal para las fechas acordadas (1 o múltiples) de una instalación.
+ */
+export function getInstallationDatesTag(
+  task: Pick<Task, 'task_type' | 'scheduled_dates' | 'scheduled_date'>,
+  now = new Date()
+): { label: string; badgeClass: string; isPast: boolean } {
+  const status = getInstallationScheduleStatus(
+    getEffectiveInstallationScheduledDates(task),
+    now
+  );
+  return {
+    label: status.label,
+    badgeClass: status.badgeClass,
+    isPast: status.isPast,
+  };
+}
+
+/**
  * Instalaciones abiertas con fecha acordada asignada, ordenadas por la más próxima a ejecutarse.
  */
-export function getScheduledInstallations(tasks: Task[]): Task[] {
+export function getScheduledInstallations(tasks: Task[], now = new Date()): Task[] {
   return tasks
     .filter(
       (t) =>
         isOpenTask(t) &&
         resolveTaskType(t) === 'installation' &&
-        Boolean(t.scheduled_date)
+        getEffectiveInstallationScheduledDates(t).length > 0
     )
-    .sort(
-      (a, b) =>
-        new Date(a.scheduled_date!).getTime() - new Date(b.scheduled_date!).getTime()
+    .sort((a, b) =>
+      getInstallationSortDateKey(a, now).localeCompare(getInstallationSortDateKey(b, now))
     );
 }
 
@@ -195,7 +217,7 @@ export function getUnscheduledInstallations(tasks: Task[]): Task[] {
       (t) =>
         isOpenTask(t) &&
         resolveTaskType(t) === 'installation' &&
-        !t.scheduled_date
+        getEffectiveInstallationScheduledDates(t).length === 0
     )
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 }

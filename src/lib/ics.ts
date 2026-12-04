@@ -1,4 +1,10 @@
 import { isOpenTask } from '@/lib/dashboard-helpers';
+import {
+  getEffectiveInstallationScheduledDates,
+  groupConsecutiveDateRanges,
+  shiftDateKey,
+} from '@/lib/installation-dates';
+import { toDateInputValue } from '@/lib/task-dates';
 import { resolveTaskType, type Task } from '@/types/database';
 
 /**
@@ -19,6 +25,13 @@ export function formatIcsUtcDate(date: Date): string {
 }
 
 /**
+ * Formatea una clave YYYY-MM-DD como fecha pura RFC 5545 (YYYYMMDD).
+ */
+export function formatIcsDateOnly(dateKey: string): string {
+  return dateKey.replace(/-/g, '');
+}
+
+/**
  * Escapa caracteres especiales conforme a RFC 5545 para campos TEXT en archivos .ics.
  */
 export function escapeIcsText(text: string): string {
@@ -30,15 +43,11 @@ export function escapeIcsText(text: string): string {
 }
 
 /**
- * Genera el contenido iCalendar (.ics) para una instalación con fecha acordada.
+ * Genera el contenido iCalendar (.ics) para una instalación con 1 o múltiples días acordados.
+ * Agrupa automáticamente días consecutivos en bloques de día completo (VALUE=DATE) y conserva
+ * compatibilidad horaria cuando la instalación tiene una única fecha con hora específica.
  */
 export function generateInstallationIcs(task: Task): string {
-  const start = task.scheduled_date ? new Date(task.scheduled_date) : new Date(task.created_at);
-  const safeStart = Number.isNaN(start.getTime()) ? new Date() : start;
-  const durationMinutes =
-    task.estimated_duration && task.estimated_duration > 0 ? task.estimated_duration : 120;
-  const end = new Date(safeStart.getTime() + durationMinutes * 60_000);
-
   const customerName = task.customer?.name || 'Cliente';
   const locationParts = [
     task.site_address || task.customer?.address,
@@ -61,21 +70,74 @@ export function generateInstallationIcs(task: Task): string {
     `Detalle: ${task.problem_desc}`,
   ].filter(Boolean);
 
+  const scheduledDates = getEffectiveInstallationScheduledDates(task);
+  const dtStamp = formatIcsUtcDate(new Date());
+  const eventLines: string[] = [];
+
+  if (scheduledDates.length > 1) {
+    const blocks = groupConsecutiveDateRanges(scheduledDates);
+    blocks.forEach((block, idx) => {
+      const exclusiveEnd = shiftDateKey(block.end, 1);
+      const suffix =
+        blocks.length > 1
+          ? ` (Tramo ${idx + 1}/${blocks.length} · ${scheduledDates.length} días)`
+          : ` (${scheduledDates.length} días)`;
+      eventLines.push(
+        'BEGIN:VEVENT',
+        `UID:${task.id}-seg-${idx + 1}@vistasatpro`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART;VALUE=DATE:${formatIcsDateOnly(block.start)}`,
+        `DTEND;VALUE=DATE:${formatIcsDateOnly(exclusiveEnd)}`,
+        `SUMMARY:${escapeIcsText(`Instalación ${task.code}${suffix} — ${customerName}`)}`,
+        ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
+        `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+        'END:VEVENT'
+      );
+    });
+  } else if (scheduledDates.length === 1 && !task.scheduled_date) {
+    const exclusiveEnd = shiftDateKey(scheduledDates[0], 1);
+    eventLines.push(
+      'BEGIN:VEVENT',
+      `UID:${task.id}@vistasatpro`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART;VALUE=DATE:${formatIcsDateOnly(scheduledDates[0])}`,
+      `DTEND;VALUE=DATE:${formatIcsDateOnly(exclusiveEnd)}`,
+      `SUMMARY:${escapeIcsText(`Instalación ${task.code} — ${customerName}`)}`,
+      ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
+      `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+      'END:VEVENT'
+    );
+  } else {
+    const start = task.scheduled_date
+      ? new Date(task.scheduled_date)
+      : new Date(task.created_at);
+    const safeStart = Number.isNaN(start.getTime()) ? new Date() : start;
+    const durationMinutes =
+      task.estimated_duration && task.estimated_duration > 0
+        ? task.estimated_duration
+        : 120;
+    const end = new Date(safeStart.getTime() + durationMinutes * 60_000);
+
+    eventLines.push(
+      'BEGIN:VEVENT',
+      `UID:${task.id}@vistasatpro`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART:${formatIcsUtcDate(safeStart)}`,
+      `DTEND:${formatIcsUtcDate(end)}`,
+      `SUMMARY:${escapeIcsText(`Instalación ${task.code} — ${customerName}`)}`,
+      ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
+      `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+      'END:VEVENT'
+    );
+  }
+
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//VistaSatPRO//Agenda Instalaciones//ES',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    'BEGIN:VEVENT',
-    `UID:${task.id}@vistasatpro`,
-    `DTSTAMP:${formatIcsUtcDate(new Date())}`,
-    `DTSTART:${formatIcsUtcDate(safeStart)}`,
-    `DTEND:${formatIcsUtcDate(end)}`,
-    `SUMMARY:${escapeIcsText(`Instalación ${task.code} — ${customerName}`)}`,
-    ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
-    `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
-    'END:VEVENT',
+    ...eventLines,
     'END:VCALENDAR',
   ];
 
@@ -99,8 +161,9 @@ export function downloadInstallationIcs(task: Task): void {
 }
 
 /**
- * Detecta solapamientos de horario entre instalaciones abiertas asignadas al mismo técnico.
- * Por defecto asume una duración estimada de 120 minutos si `estimated_duration` no está fijada.
+ * Detecta solapamientos entre instalaciones abiertas asignadas al mismo técnico.
+ * - Si ambas instalaciones son de 1 único día con hora explícita en el mismo día, compara sus ventanas horarias.
+ * - Si alguna abarca múltiples días (o no tiene hora diferenciada), detecta conflicto en cualquier día compartido.
  */
 export function detectInstallationConflicts(tasks: Task[]): Map<string, Task[]> {
   const conflicts = new Map<string, Task[]>();
@@ -109,19 +172,43 @@ export function detectInstallationConflicts(tasks: Task[]): Map<string, Task[]> 
     (t) =>
       isOpenTask(t) &&
       resolveTaskType(t) === 'installation' &&
-      Boolean(t.scheduled_date) &&
-      Boolean(t.assigned_to)
+      Boolean(t.assigned_to) &&
+      getEffectiveInstallationScheduledDates(t).length > 0
   );
 
-  // Agrupar por técnico asignado
-  const byTech = new Map<string, Array<{ task: Task; startMs: number; endMs: number }>>();
+  interface TechScheduleEntry {
+    task: Task;
+    dateKeys: string[];
+    dateKeySet: Set<string>;
+    singleTimedRange: { dateKey: string; startMs: number; endMs: number } | null;
+  }
+
+  const byTech = new Map<string, TechScheduleEntry[]>();
+
   for (const t of candidates) {
-    const startMs = new Date(t.scheduled_date!).getTime();
-    if (Number.isNaN(startMs)) continue;
-    const durMin = t.estimated_duration && t.estimated_duration > 0 ? t.estimated_duration : 120;
-    const endMs = startMs + durMin * 60_000;
+    const dateKeys = getEffectiveInstallationScheduledDates(t);
+    let singleTimedRange: TechScheduleEntry['singleTimedRange'] = null;
+
+    if (dateKeys.length === 1 && t.scheduled_date) {
+      const startMs = new Date(t.scheduled_date).getTime();
+      if (!Number.isNaN(startMs)) {
+        const durMin =
+          t.estimated_duration && t.estimated_duration > 0 ? t.estimated_duration : 120;
+        singleTimedRange = {
+          dateKey: toDateInputValue(t.scheduled_date) || dateKeys[0],
+          startMs,
+          endMs: startMs + durMin * 60_000,
+        };
+      }
+    }
+
     const list = byTech.get(t.assigned_to!) || [];
-    list.push({ task: t, startMs, endMs });
+    list.push({
+      task: t,
+      dateKeys,
+      dateKeySet: new Set(dateKeys),
+      singleTimedRange,
+    });
     byTech.set(t.assigned_to!, list);
   }
 
@@ -131,7 +218,21 @@ export function detectInstallationConflicts(tasks: Task[]): Map<string, Task[]> 
       for (let j = i + 1; j < items.length; j++) {
         const a = items[i];
         const b = items[j];
-        if (a.startMs < b.endMs && b.startMs < a.endMs) {
+        const sharesAnyDay = a.dateKeys.some((d) => b.dateKeySet.has(d));
+        if (!sharesAnyDay) continue;
+
+        let overlaps = true;
+        if (
+          a.singleTimedRange &&
+          b.singleTimedRange &&
+          a.singleTimedRange.dateKey === b.singleTimedRange.dateKey
+        ) {
+          overlaps =
+            a.singleTimedRange.startMs < b.singleTimedRange.endMs &&
+            b.singleTimedRange.startMs < a.singleTimedRange.endMs;
+        }
+
+        if (overlaps) {
           const prevA = conflicts.get(a.task.id) || [];
           prevA.push(b.task);
           conflicts.set(a.task.id, prevA);

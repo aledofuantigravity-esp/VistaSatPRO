@@ -5,6 +5,7 @@ import {
 } from '@/lib/dashboard-helpers';
 import { calculateBusinessHours } from '@/lib/task-dates';
 import { getUserRoleDisplayLabel } from '@/lib/departments';
+import { getEffectiveInstallationScheduledDates } from '@/lib/installation-dates';
 import { getSlaStatus } from '@/lib/sla';
 import {
   normalizeTaskStatus,
@@ -529,8 +530,12 @@ export function computeReportAnalytics(input: {
   const instTasks = tasks.filter((t) => resolveTaskType(t) === 'installation');
   const instOpen = instTasks.filter(isOpenTask).length;
   const instCompleted = instTasks.filter((t) => normalizeTaskStatus(t.status) === 'completed').length;
-  const instScheduled = instTasks.filter((t) => isOpenTask(t) && Boolean(t.scheduled_date)).length;
-  const instUnscheduled = instTasks.filter((t) => isOpenTask(t) && !t.scheduled_date).length;
+  const instScheduled = instTasks.filter(
+    (t) => isOpenTask(t) && getEffectiveInstallationScheduledDates(t).length > 0
+  ).length;
+  const instUnscheduled = instTasks.filter(
+    (t) => isOpenTask(t) && getEffectiveInstallationScheduledDates(t).length === 0
+  ).length;
   const merchChecked = instTasks.filter((t) => t.merchandise_check_done === true).length;
   const merchPending = Math.max(0, instTasks.length - merchChecked);
   const physAttached = instTasks.filter((t) => t.physical_work_order_attached === true).length;

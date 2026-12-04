@@ -189,4 +189,81 @@ describe('calendar-helpers', () => {
     expect(buildCalendarGridDays(new Date('2026-12-10T12:00:00Z'), 'month')).toHaveLength(42);
     expect(buildCalendarGridDays(new Date('2026-12-10T12:00:00Z'), 'week')).toHaveLength(7);
   });
+
+  it('soporta instalaciones multi-día (>3 días) y fechas sugeridas visibles hasta confirmar acordadas', () => {
+    const multiInst = makeTask({
+      id: 'inst-5days',
+      code: 'VS-2026-0050',
+      task_type: 'installation',
+      scheduled_dates: [
+        '2026-12-09',
+        '2026-12-10',
+        '2026-12-11',
+        '2026-12-14',
+        '2026-12-15',
+      ],
+      suggested_dates: ['2026-12-08'],
+    });
+    const suggOnlyInst = makeTask({
+      id: 'inst-sugg',
+      code: 'VS-2026-0051',
+      task_type: 'installation',
+      scheduled_date: null,
+      scheduled_dates: [],
+      suggested_dates: ['2026-12-12', '2026-12-13'],
+    });
+
+    const events = buildCalendarEvents([multiInst, suggOnlyInst], { todayKey });
+    const closedEvents = events.filter((e) => e.task.id === 'inst-5days');
+    expect(closedEvents).toHaveLength(5);
+    expect(closedEvents.map((e) => `${e.dayIndex}/${e.totalDays}`)).toEqual([
+      '1/5',
+      '2/5',
+      '3/5',
+      '4/5',
+      '5/5',
+    ]);
+    // Aunque empezó el 09 y todayKey es 10, NO está atrasada porque sigue hasta el 15
+    expect(closedEvents.every((e) => !e.isOverdue)).toBe(true);
+    expect(getOverduePlannedEvents(events, todayKey)).toEqual([]);
+
+    const suggEvents = events.filter((e) => e.task.id === 'inst-sugg');
+    expect(suggEvents.map((e) => e.kind)).toEqual([
+      'installation_suggested',
+      'installation_suggested',
+    ]);
+
+    // La instalación solo con sugeridas sigue pendiente de fecha acordada
+    const unsched = getUnscheduledOpenTasks([multiInst, suggOnlyInst]);
+    expect(unsched.installations.map((t) => t.code)).toEqual(['VS-2026-0051']);
+
+    // KPIs cuentan partes únicos, no días multiplicados
+    const kpis = computeCalendarPeriodKpis(
+      events,
+      unsched.installations.length,
+      '2026-12-01',
+      '2026-12-31',
+      todayKey
+    );
+    expect(kpis).toEqual({
+      installationsInPeriod: 1,
+      installationsToday: 1,
+      suggestedInPeriod: 1,
+      unscheduledTotal: 1,
+      overdueCount: 0,
+    });
+  });
+
+  it('marca atrasada una instalación multi-día solo tras vencer su último día sin duplicar filas', () => {
+    const lateInst = makeTask({
+      id: 'inst-late',
+      code: 'VS-2026-0060',
+      task_type: 'installation',
+      scheduled_dates: ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08'],
+    });
+    const events = buildCalendarEvents([lateInst], { todayKey });
+    const overdue = getOverduePlannedEvents(events, todayKey);
+    expect(overdue).toHaveLength(1);
+    expect(overdue[0].dateKey).toBe('2026-12-08');
+  });
 });

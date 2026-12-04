@@ -10,6 +10,11 @@ import {
 import { getSlaStatus } from '@/lib/sla';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
+import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
   getMerchandiseCheckStatusLabel,
@@ -17,7 +22,6 @@ import {
 } from '@/lib/merchandise-checks';
 import {
   calculateElapsedDaysAndHours,
-  formatDateOnlyEs,
   formatFullDayDateTime,
   getEffectiveClosedAt,
 } from '@/lib/task-dates';
@@ -349,6 +353,13 @@ export function generateTaskPDF(
       : 'Fuera de SLA'
     : 'Sin límite SLA';
 
+  const instScheduledDates = getEffectiveInstallationScheduledDates(task);
+  const instSuggestedDates = getEffectiveInstallationSuggestedDates(task);
+  const instScheduledSummary =
+    instScheduledDates.length > 0
+      ? formatInstallationDatesSummary(instScheduledDates, 'short')
+      : null;
+
   const kpis: Array<{
     accent: RgbTuple;
     label: string;
@@ -379,14 +390,16 @@ export function generateTaskPDF(
       : {
           accent: COLOR.INFO,
           label:
-            taskType === 'installation' && task.scheduled_date
-              ? 'FECHA ACORDADA'
+            taskType === 'installation' && instScheduledSummary
+              ? instScheduledDates.length > 1
+                ? 'FECHAS ACORDADAS'
+                : 'FECHA ACORDADA'
               : task.completed_at
               ? 'FECHA DE CIERRE'
               : 'FECHA APERTURA',
           value:
-            taskType === 'installation' && task.scheduled_date
-              ? formatDateOnlyEs(task.scheduled_date, 'short')
+            taskType === 'installation' && instScheduledSummary
+              ? instScheduledSummary
               : task.completed_at
               ? formatDateTimeEs(task.completed_at)
               : formatDateTimeEs(task.created_at),
@@ -764,21 +777,30 @@ export function generateTaskPDF(
     const instW = (CW - instGap * 2) / 3;
     const instH = 18.5;
 
-    // Tarjeta 1: Fecha acordada
+    // Tarjeta 1: Fecha(s) acordada(s) o sugerida(s)
+    const schedDisplay =
+      instScheduledDates.length > 0
+        ? formatInstallationDatesSummary(instScheduledDates, 'short')
+        : instSuggestedDates.length > 0
+        ? `Sug.: ${formatInstallationDatesSummary(instSuggestedDates, 'short')}`
+        : 'Pendiente de acordar';
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
     doc.roundedRect(M, y, instW, instH, 1.2, 1.2, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
-    doc.text('FECHA ACORDADA', M + 3, y + 4.8);
-    doc.setFontSize(8.8);
-    setColorText(task.scheduled_date ? COLOR.NAVY : COLOR.WARNING);
     doc.text(
-      task.scheduled_date ? formatDateOnlyEs(task.scheduled_date, 'short') : 'Pendiente de acordar',
+      instScheduledDates.length > 1 ? 'FECHAS ACORDADAS' : 'FECHA ACORDADA',
       M + 3,
-      y + 11.2
+      y + 4.8
     );
+    doc.setFontSize(schedDisplay.length > 22 ? 7.4 : 8.5);
+    setColorText(instScheduledDates.length > 0 ? COLOR.NAVY : COLOR.WARNING);
+    const schedLines = (
+      doc.splitTextToSize(sanitizePdfText(schedDisplay), instW - 6) as string[]
+    ).slice(0, 2);
+    doc.text(schedLines, M + 3, y + 10.6);
 
     // Tarjeta 2: Cotejo de mercancía (soporta múltiples albaranes)
     const merchandiseChecks = getEffectiveMerchandiseChecks(task);

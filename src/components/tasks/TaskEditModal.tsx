@@ -3,12 +3,18 @@
 import { useEffect, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { listCustomers, updateTaskFields } from '@/lib/data-service';
 import {
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
   resolveDepartment,
 } from '@/lib/departments';
+import {
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+  normalizeDateKeys,
+} from '@/lib/installation-dates';
 import { toDatetimeLocalValue } from '@/lib/sla';
 import { dateInputToIso, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
@@ -68,6 +74,12 @@ export function TaskEditModal({
   const [editSiteCity, setEditSiteCity] = useState(task.site_city || '');
   const [editScheduledDate, setEditScheduledDate] = useState(
     toDateInputValue(task.scheduled_date)
+  );
+  const [editScheduledDates, setEditScheduledDates] = useState<string[]>(() =>
+    getEffectiveInstallationScheduledDates(task)
+  );
+  const [editSuggestedDates, setEditSuggestedDates] = useState<string[]>(() =>
+    getEffectiveInstallationSuggestedDates(task)
   );
   const [editDueDate, setEditDueDate] = useState(toDatetimeLocalValue(task.due_date));
 
@@ -157,10 +169,24 @@ export function TaskEditModal({
       patch.site_city = editSiteCity.trim() || null;
     }
     if (isCoord) {
-      const nextScheduledIso = dateInputToIso(editScheduledDate);
-      const prevScheduledKey = toDateInputValue(task.scheduled_date);
-      if (editScheduledDate !== prevScheduledKey) {
-        patch.scheduled_date = nextScheduledIso;
+      if (taskType === 'installation') {
+        const nextSched = normalizeDateKeys(editScheduledDates);
+        const prevSched = getEffectiveInstallationScheduledDates(task);
+        if (JSON.stringify(nextSched) !== JSON.stringify(prevSched)) {
+          patch.scheduled_dates = nextSched;
+        }
+
+        const nextSugg = normalizeDateKeys(editSuggestedDates);
+        const prevSugg = getEffectiveInstallationSuggestedDates(task);
+        if (JSON.stringify(nextSugg) !== JSON.stringify(prevSugg)) {
+          patch.suggested_dates = nextSugg;
+        }
+      } else {
+        const nextScheduledIso = dateInputToIso(editScheduledDate);
+        const prevScheduledKey = toDateInputValue(task.scheduled_date);
+        if (editScheduledDate !== prevScheduledKey) {
+          patch.scheduled_date = nextScheduledIso;
+        }
       }
 
       const nextDueIso = editDueDate.trim() ? new Date(editDueDate).toISOString() : null;
@@ -393,34 +419,65 @@ export function TaskEditModal({
             </div>
           </div>
 
-          {isCoord && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  {taskType === 'installation'
-                    ? 'Fecha acordada de instalación'
-                    : 'Fecha sugerida de intervención'}
-                </label>
-                <input
-                  type="date"
-                  value={editScheduledDate}
-                  onChange={(e) => setEditScheduledDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                />
+          {isCoord &&
+            (taskType === 'installation' ? (
+              <div className="space-y-3">
+                <div className="p-3 bg-off-white/70 border border-border rounded-sm">
+                  <InstallationMultiDatePicker
+                    value={editScheduledDates}
+                    onChange={setEditScheduledDates}
+                    label="Fechas acordadas de instalación"
+                    compact
+                    suggestedQuickDates={editSuggestedDates}
+                    suggestedQuickLabel="Copiar sugeridas"
+                  />
+                </div>
+                <div className="p-3 bg-off-white/70 border border-border rounded-sm">
+                  <InstallationMultiDatePicker
+                    value={editSuggestedDates}
+                    onChange={setEditSuggestedDates}
+                    label="Fechas sugeridas orientativas"
+                    compact
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Fecha límite SLA
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={editDueDate}
+                    onChange={(e) => setEditDueDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  Fecha límite SLA
-                </label>
-                <input
-                  type="datetime-local"
-                  value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Fecha sugerida de intervención
+                  </label>
+                  <input
+                    type="date"
+                    value={editScheduledDate}
+                    onChange={(e) => setEditScheduledDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Fecha límite SLA
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={editDueDate}
+                    onChange={(e) => setEditDueDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  />
+                </div>
               </div>
-            </div>
-          )}
+            ))}
 
           <p className="text-[11px] text-mid-grey">
             Todos los cambios quedarán registrados con tu nombre y fecha en el historial

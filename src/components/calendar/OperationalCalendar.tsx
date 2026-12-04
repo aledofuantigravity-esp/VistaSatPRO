@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CalendarDays,
   CalendarPlus,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -50,6 +51,12 @@ import {
   getEffectiveMerchandiseChecks,
   getMerchandiseDeliveryNotes,
 } from '@/lib/merchandise-checks';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+  normalizeDateKeys,
+} from '@/lib/installation-dates';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import {
   DEPARTMENT_META,
@@ -57,6 +64,7 @@ import {
   resolveDepartment,
 } from '@/lib/departments';
 import {
+  resolveTaskType,
   TASK_TYPE_META,
   type AdminDepartmentScope,
   type Profile,
@@ -86,25 +94,34 @@ function CalendarEventCard({
   showDepartment = false,
   onOpenSchedule,
   onOpenReassign,
+  onConfirmSuggested,
 }: {
   ev: CalendarEvent;
   savingTaskId: string | null;
   showDepartment?: boolean;
   onOpenSchedule: (task: Task) => void;
   onOpenReassign: (task: Task) => void;
+  onConfirmSuggested?: (task: Task, suggestedDates: string[]) => Promise<void>;
 }) {
   const t = ev.task;
   const deptMeta = showDepartment
     ? DEPARTMENT_META[resolveDepartment(t.department)]
     : null;
   const isInstClosed = ev.kind === 'installation_closed';
+  const isInstSuggested = ev.kind === 'installation_suggested';
+  const isInstAny = isInstClosed || isInstSuggested;
   const isSla = ev.kind === 'sla_due';
   const isUrgentOrHigh = t.priority === 'urgent' || t.priority === 'high';
   const isSaving = savingTaskId === t.id;
 
-  const merchChecks = isInstClosed ? getEffectiveMerchandiseChecks(t) : [];
-  const merchSummary = isInstClosed ? deriveLegacyMerchandiseSummary(merchChecks) : null;
-  const albaranes = isInstClosed
+  const dayCounterLabel =
+    ev.totalDays && ev.totalDays > 1 && ev.dayIndex
+      ? `Día ${ev.dayIndex}/${ev.totalDays}`
+      : null;
+
+  const merchChecks = isInstAny ? getEffectiveMerchandiseChecks(t) : [];
+  const merchSummary = isInstAny ? deriveLegacyMerchandiseSummary(merchChecks) : null;
+  const albaranes = isInstAny
     ? getMerchandiseDeliveryNotes({ merchandise_checks: merchChecks })
     : [];
 
@@ -115,6 +132,8 @@ function CalendarEventCard({
           ? 'bg-danger/5 border-danger/40'
           : isInstClosed
           ? 'bg-petrol/[0.04] border-petrol/40'
+          : isInstSuggested
+          ? 'bg-petrol/[0.03] border-dashed border-petrol/60'
           : isSla
           ? 'bg-warning/5 border-warning/40'
           : 'bg-off-white/70 border-dashed border-navy/40'
@@ -134,6 +153,12 @@ function CalendarEventCard({
           {isInstClosed ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-petrol text-white rounded-xs">
               <CalendarClock size={10} /> Instalación · Cerrada
+              {dayCounterLabel ? ` (${dayCounterLabel})` : ''}
+            </span>
+          ) : isInstSuggested ? (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase border border-dashed border-petrol text-petrol bg-petrol/10 rounded-xs">
+              <CalendarClock size={10} /> Inst. · Sugerida
+              {dayCounterLabel ? ` (${dayCounterLabel})` : ''}
             </span>
           ) : isSla ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-warning/20 text-warning border border-warning/40 rounded-xs">
@@ -187,7 +212,7 @@ function CalendarEventCard({
                 .join(' · ')}
             </p>
           )}
-          {!isInstClosed && t.problem_desc?.trim() && (
+          {!isInstAny && t.problem_desc?.trim() && (
             <p className="text-[11px] text-dark-grey line-clamp-1 mt-0.5">
               {t.problem_desc}
             </p>
@@ -197,19 +222,42 @@ function CalendarEventCard({
             <strong className="text-charcoal">
               {t.assignee?.full_name || 'Sin asignar'}
             </strong>
+            {isInstAny && ev.totalDays && ev.totalDays > 1 && (
+              <span className="text-petrol font-semibold">
+                {' · '}
+                {formatInstallationDatesSummary(
+                  isInstClosed
+                    ? getEffectiveInstallationScheduledDates(t)
+                    : getEffectiveInstallationSuggestedDates(t),
+                  'short'
+                )}
+              </span>
+            )}
           </p>
         </div>
       </div>
 
       {/* Acciones rápidas */}
       <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+        {isInstSuggested && onConfirmSuggested && (
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() =>
+              void onConfirmSuggested(t, getEffectiveInstallationSuggestedDates(t))
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-petrol hover:bg-navy text-white text-[11px] font-bold rounded-xs disabled:opacity-50"
+          >
+            <Check size={12} /> Confirmar
+          </button>
+        )}
         <button
           type="button"
           disabled={isSaving}
           onClick={() => onOpenSchedule(t)}
           className="px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-navy rounded-xs disabled:opacity-50"
         >
-          Cambiar fecha
+          {isInstAny ? 'Cambiar fechas' : 'Cambiar fecha'}
         </button>
         <button
           type="button"
@@ -219,7 +267,7 @@ function CalendarEventCard({
         >
           <UserCheck size={12} /> Técnico
         </button>
-        {isInstClosed && t.scheduled_date && (
+        {isInstClosed && getEffectiveInstallationScheduledDates(t).length > 0 && (
           <button
             type="button"
             onClick={() => downloadInstallationIcs(t)}
@@ -391,21 +439,49 @@ export function OperationalCalendar({
     setTimeout(() => setFeedback(null), 3800);
   };
 
-  const handleSaveDate = async (task: Task, dateKey: string | null) => {
+  const handleSaveDate = async (
+    task: Task,
+    nextSchedule: string | string[] | null
+  ) => {
     setSavingTaskId(task.id);
     try {
-      const nextIso = dateKey ? `${dateKey}T12:00:00.000Z` : null;
-      await updateTaskFields(task.id, { scheduled_date: nextIso }, currentUser);
-      setScheduleModalState(null);
-      const isInst = task.task_type === 'installation';
-      showToast(
-        nextIso
-          ? `${isInst ? 'Fecha cerrada' : 'Fecha sugerida'} fijada para ${task.code} (${formatDateOnlyEs(
-              nextIso,
-              'short'
-            )}).`
-          : `Fecha eliminada en ${task.code}.`
-      );
+      const isInst = resolveTaskType(task) === 'installation';
+      if (isInst) {
+        const nextDates = Array.isArray(nextSchedule)
+          ? normalizeDateKeys(nextSchedule)
+          : nextSchedule
+          ? normalizeDateKeys([nextSchedule])
+          : [];
+        await updateTaskFields(
+          task.id,
+          { scheduled_dates: nextDates },
+          currentUser
+        );
+        setScheduleModalState(null);
+        showToast(
+          nextDates.length > 0
+            ? `Fechas acordadas fijadas para ${task.code}: ${formatInstallationDatesSummary(
+                nextDates,
+                'short'
+              )}.`
+            : `Fechas acordadas eliminadas en ${task.code}.`
+        );
+      } else {
+        const singleKey = Array.isArray(nextSchedule)
+          ? nextSchedule[0] || null
+          : nextSchedule;
+        const nextIso = singleKey ? `${singleKey}T12:00:00.000Z` : null;
+        await updateTaskFields(task.id, { scheduled_date: nextIso }, currentUser);
+        setScheduleModalState(null);
+        showToast(
+          nextIso
+            ? `Fecha sugerida fijada para ${task.code} (${formatDateOnlyEs(
+                nextIso,
+                'short'
+              )}).`
+            : `Fecha eliminada en ${task.code}.`
+        );
+      }
       await onRefresh();
     } catch (err) {
       showToast(
@@ -902,8 +978,12 @@ export function OperationalCalendar({
             Instalación (fecha cerrada)
           </span>
           <span className="inline-flex items-center gap-1.5">
+            <span className="w-3 h-2.5 rounded-xs border border-dashed border-petrol bg-petrol/10 inline-block" />
+            Instalación (sugerida)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-2.5 rounded-xs border border-dashed border-navy bg-navy/10 inline-block" />
-            RMA / CXC / Tarea (fecha sugerida)
+            RMA / CXC / Tarea (sugerida)
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-danger inline-block" />
@@ -969,6 +1049,9 @@ export function OperationalCalendar({
                           showDepartment={departmentScope === 'all'}
                           onOpenSchedule={(task) => setScheduleModalState({ task })}
                           onOpenReassign={setReassignTask}
+                          onConfirmSuggested={(task, dates) =>
+                            handleSaveDate(task, dates)
+                          }
                         />
                       ))}
                     </div>
@@ -993,7 +1076,9 @@ export function OperationalCalendar({
                       (e) => e.kind === 'installation_closed'
                     );
                     const sugItems = items.filter(
-                      (e) => e.kind === 'task_suggested'
+                      (e) =>
+                        e.kind === 'task_suggested' ||
+                        e.kind === 'installation_suggested'
                     );
                     const slaItems = items.filter((e) => e.kind === 'sla_due');
                     const hasUrgentOrOverdue = items.some(
@@ -1037,13 +1122,20 @@ export function OperationalCalendar({
                         <div className="space-y-1 mt-1 hidden sm:block w-full">
                           {items.slice(0, 3).map((ev) => {
                             const isInst = ev.kind === 'installation_closed';
+                            const isInstSug = ev.kind === 'installation_suggested';
                             const isSla = ev.kind === 'sla_due';
+                            const dayTag =
+                              ev.totalDays && ev.totalDays > 1 && ev.dayIndex
+                                ? ` [${ev.dayIndex}/${ev.totalDays}]`
+                                : '';
                             return (
                               <div
                                 key={ev.id}
                                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs truncate ${
                                   isInst
                                     ? 'bg-petrol text-white'
+                                    : isInstSug
+                                    ? 'border border-dashed border-petrol text-petrol bg-petrol/10'
                                     : isSla
                                     ? 'bg-warning/20 text-warning border border-warning/40'
                                     : `border border-dashed ${getSuggestedBorderClasses(
@@ -1051,7 +1143,8 @@ export function OperationalCalendar({
                                       )}`
                                 }`}
                               >
-                                {ev.task.code} · {ev.task.customer?.name || 'Cliente'}
+                                {ev.task.code}
+                                {dayTag} · {ev.task.customer?.name || 'Cliente'}
                               </div>
                             );
                           })}
@@ -1129,6 +1222,9 @@ export function OperationalCalendar({
                         showDepartment={departmentScope === 'all'}
                         onOpenSchedule={(task) => setScheduleModalState({ task })}
                         onOpenReassign={setReassignTask}
+                        onConfirmSuggested={(task, dates) =>
+                          handleSaveDate(task, dates)
+                        }
                       />
                     ))}
                   </div>
@@ -1147,6 +1243,7 @@ export function OperationalCalendar({
               selectedDayKey={selectedDayKey}
               savingTaskId={savingTaskId}
               onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
+              onConfirmSuggested={(task, dates) => handleSaveDate(task, dates)}
               onOpenDatePicker={(task) =>
                 setScheduleModalState({ task, initialDateKey: selectedDayKey })
               }
@@ -1172,6 +1269,7 @@ export function OperationalCalendar({
               selectedDayKey={selectedDayKey}
               savingTaskId={savingTaskId}
               onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
+              onConfirmSuggested={(task, dates) => handleSaveDate(task, dates)}
               onOpenDatePicker={(task) =>
                 setScheduleModalState({ task, initialDateKey: selectedDayKey })
               }

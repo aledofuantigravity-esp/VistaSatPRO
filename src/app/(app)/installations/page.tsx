@@ -30,6 +30,7 @@ const InstallationsCalendarView = dynamic(
     ),
   }
 );
+import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { TaskCard } from '@/components/ui/TaskCard';
 import { useAuth } from '@/hooks/useAuth';
 import { isOpenTask } from '@/lib/dashboard-helpers';
@@ -39,8 +40,14 @@ import {
   getEffectiveDepartmentScope,
 } from '@/lib/departments';
 import { detectInstallationConflicts, downloadInstallationIcs } from '@/lib/ics';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+  getInstallationSortDateKey,
+  normalizeDateKeys,
+} from '@/lib/installation-dates';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
-import { dateInputToIso, formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
 
@@ -66,9 +73,9 @@ function InstallationsContent() {
   );
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Modal rápido para asignar fecha acordada
+  // Modal rápido para asignar fecha(s) acordada(s)
   const [schedulingTask, setSchedulingTask] = useState<Task | null>(null);
-  const [scheduleInput, setScheduleInput] = useState('');
+  const [scheduleDates, setScheduleDates] = useState<string[]>([]);
   const [savingDate, setSavingDate] = useState(false);
 
   const profileId = profile?.id;
@@ -117,7 +124,10 @@ function InstallationsContent() {
   const pendingDateList = useMemo(
     () =>
       searched.filter(
-        (t) => !t.scheduled_date && t.status !== 'completed' && t.status !== 'cancelled'
+        (t) =>
+          getEffectiveInstallationScheduledDates(t).length === 0 &&
+          t.status !== 'completed' &&
+          t.status !== 'cancelled'
       ),
     [searched]
   );
@@ -125,8 +135,15 @@ function InstallationsContent() {
   const scheduledList = useMemo(
     () =>
       searched
-        .filter((t) => Boolean(t.scheduled_date) && t.status !== 'completed' && t.status !== 'cancelled')
-        .sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || '')),
+        .filter(
+          (t) =>
+            getEffectiveInstallationScheduledDates(t).length > 0 &&
+            t.status !== 'completed' &&
+            t.status !== 'cancelled'
+        )
+        .sort((a, b) =>
+          getInstallationSortDateKey(a).localeCompare(getInstallationSortDateKey(b))
+        ),
     [searched]
   );
 
@@ -143,7 +160,9 @@ function InstallationsContent() {
 
   const openScheduleModal = (task: Task) => {
     setSchedulingTask(task);
-    setScheduleInput(toDateInputValue(task.scheduled_date));
+    const existing = getEffectiveInstallationScheduledDates(task);
+    const suggested = getEffectiveInstallationSuggestedDates(task);
+    setScheduleDates(existing.length > 0 ? existing : suggested);
   };
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
@@ -151,13 +170,19 @@ function InstallationsContent() {
     if (!schedulingTask) return;
     setSavingDate(true);
     try {
-      const nextIso = dateInputToIso(scheduleInput);
-      await updateTaskFields(schedulingTask.id, { scheduled_date: nextIso }, profile);
+      const cleanDates = normalizeDateKeys(scheduleDates);
+      await updateTaskFields(
+        schedulingTask.id,
+        { scheduled_dates: cleanDates },
+        profile
+      );
       setSchedulingTask(null);
       setFeedback(
-        nextIso
-          ? `Fecha acordada asignada a ${schedulingTask.code}.`
-          : `Fecha acordada eliminada en ${schedulingTask.code}.`
+        cleanDates.length > 0
+          ? `Planificación de ${cleanDates.length} ${
+              cleanDates.length === 1 ? 'día' : 'días'
+            } asignada a ${schedulingTask.code}.`
+          : `Fechas acordadas eliminadas en ${schedulingTask.code}.`
       );
       setTimeout(() => setFeedback(null), 3500);
       await load(true);
@@ -330,6 +355,7 @@ function InstallationsContent() {
       ) : viewMode === 'calendar' ? (
         <InstallationsCalendarView
           scheduledInstallations={scheduledList}
+          suggestedInstallations={pendingDateList}
           allOpenTasks={allOpenTasks}
           conflicts={conflicts}
           onChangeSchedule={openScheduleModal}
@@ -357,23 +383,32 @@ function InstallationsContent() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {pendingDateList.map((t) => (
-                    <div key={t.id} className="space-y-0">
-                      <TaskCard task={t} showDepartment={showDepartmentBadge} />
-                      <div className="bg-magenta/10 border border-t-0 border-magenta/30 px-4 py-2 flex items-center justify-between gap-2 rounded-b-md">
-                        <span className="text-xs font-bold text-magenta">
-                          Sin fecha de instalación acordada
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => openScheduleModal(t)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-navy text-white text-xs font-bold hover:bg-navy-dark"
-                        >
-                          <Calendar size={13} /> Asignar fecha
-                        </button>
+                  {pendingDateList.map((t) => {
+                    const suggDates = getEffectiveInstallationSuggestedDates(t);
+                    return (
+                      <div key={t.id} className="space-y-0">
+                        <TaskCard task={t} showDepartment={showDepartmentBadge} />
+                        <div className="bg-magenta/10 border border-t-0 border-magenta/30 px-4 py-2 flex flex-wrap items-center justify-between gap-2 rounded-b-md">
+                          <span className="text-xs font-bold text-magenta">
+                            {suggDates.length > 0
+                              ? `Sugeridas: ${formatInstallationDatesSummary(
+                                  suggDates,
+                                  'short'
+                                )}`
+                              : 'Sin fecha de instalación acordada'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openScheduleModal(t)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-navy text-white text-xs font-bold hover:bg-navy-dark"
+                          >
+                            <Calendar size={13} />{' '}
+                            {suggDates.length > 0 ? 'Confirmar / Elegir' : 'Asignar fechas'}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -419,7 +454,10 @@ function InstallationsContent() {
                           >
                             {hasConflict && <AlertTriangle size={13} />}
                             Programada:{' '}
-                            {t.scheduled_date ? formatDateOnlyEs(t.scheduled_date, 'medium') : ''}
+                            {formatInstallationDatesSummary(
+                              getEffectiveInstallationScheduledDates(t),
+                              'medium'
+                            )}
                           </span>
                           <div className="flex items-center gap-3">
                             <button
@@ -498,18 +536,16 @@ function InstallationsContent() {
             </div>
 
             <form onSubmit={handleSaveSchedule} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                  Fecha acordada
-                </label>
-                <input
-                  type="date"
-                  aria-label="Fecha acordada"
-                  value={scheduleInput}
-                  onChange={(e) => setScheduleInput(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal"
-                />
-              </div>
+              <InstallationMultiDatePicker
+                value={scheduleDates}
+                onChange={setScheduleDates}
+                label="Fechas acordadas (1 o varios días)"
+                compact
+                suggestedQuickDates={getEffectiveInstallationSuggestedDates(
+                  schedulingTask
+                )}
+                suggestedQuickLabel="Usar sugeridas"
+              />
 
               <div className="flex justify-end gap-2">
                 <Button
@@ -521,7 +557,9 @@ function InstallationsContent() {
                   Cancelar
                 </Button>
                 <Button type="submit" variant="accent" size="sm" isLoading={savingDate}>
-                  Guardar fecha
+                  {scheduleDates.length > 1
+                    ? `Guardar ${scheduleDates.length} fechas`
+                    : 'Guardar fecha'}
                 </Button>
               </div>
             </form>

@@ -18,6 +18,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { useAuth } from '@/hooks/useAuth';
 import {
   createCustomer,
@@ -31,6 +32,7 @@ import {
   DEPARTMENT_ORDER,
   resolveDepartment,
 } from '@/lib/departments';
+import { formatInstallationDatesSummary } from '@/lib/installation-dates';
 import { dateInputToIso, formatDateOnlyEs } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
@@ -118,6 +120,7 @@ function NewTaskContent() {
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
   const [suggestedDate, setSuggestedDate] = useState('');
+  const [suggestedInstallationDates, setSuggestedInstallationDates] = useState<string[]>([]);
   const [dueDate, setDueDate] = useState('');
 
   const isTechnician = profile?.role === 'technician';
@@ -409,6 +412,10 @@ function NewTaskContent() {
             !isTechnician && taskType !== 'installation' && suggestedDate
               ? dateInputToIso(suggestedDate)
               : null,
+          suggested_dates:
+            !isTechnician && taskType === 'installation' && suggestedInstallationDates.length > 0
+              ? suggestedInstallationDates
+              : undefined,
           merchandise_check_done: taskType === 'installation' ? null : undefined,
           meter_bw: parsedBw,
           meter_color: parsedColor,
@@ -1261,33 +1268,46 @@ function NewTaskContent() {
             )}
 
             {!isTechnician && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {taskType !== 'installation' && (
+              <div className="space-y-3">
+                {taskType === 'installation' ? (
+                  <div className="p-3.5 bg-off-white/70 border border-border rounded-sm">
+                    <InstallationMultiDatePicker
+                      value={suggestedInstallationDates}
+                      onChange={setSuggestedInstallationDates}
+                      label="Fechas sugeridas de instalación (opcional)"
+                      helperText="Propón una o varias fechas orientativas (seguidas o salteadas). Aparecerán en el Calendario como sugeridas hasta que se confirmen las fechas acordadas con el cliente."
+                    />
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {taskType !== 'installation' && (
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                        Fecha sugerida de intervención (opcional)
+                      </label>
+                      <input
+                        type="date"
+                        value={suggestedDate}
+                        onChange={(e) => setSuggestedDate(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                      />
+                      <p className="text-[11px] text-mid-grey mt-1">
+                        Aparecerá en el Calendario operativo como fecha orientativa.
+                      </p>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Fecha sugerida de intervención (opcional)
+                      Fecha límite SLA (opcional)
                     </label>
                     <input
-                      type="date"
-                      value={suggestedDate}
-                      onChange={(e) => setSuggestedDate(e.target.value)}
+                      type="datetime-local"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
                       className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                     />
-                    <p className="text-[11px] text-mid-grey mt-1">
-                      Aparecerá en el Calendario operativo como fecha orientativa.
-                    </p>
                   </div>
-                )}
-                <div>
-                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Fecha límite SLA (opcional)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                  />
                 </div>
               </div>
             )}
@@ -1319,8 +1339,13 @@ function NewTaskContent() {
                     {problemDesc.trim() || 'No especificada (opcional)'}
                   </p>
                   <p>
-                    <strong>Fecha de instalación:</strong> Pendiente de fijar por el técnico
-                    dentro del parte
+                    <strong>Fechas sugeridas:</strong>{' '}
+                    {!isTechnician && suggestedInstallationDates.length > 0
+                      ? `${formatInstallationDatesSummary(
+                          suggestedInstallationDates,
+                          'full'
+                        )} (pendiente de confirmar con cliente)`
+                      : 'Pendiente de acordar dentro del parte'}
                   </p>
                   <p>
                     <strong>Productos a instalar:</strong>{' '}

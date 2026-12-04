@@ -319,7 +319,12 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         const t = ev.task;
         const tt = resolveTaskType(t);
         const isInstClosed = ev.kind === 'installation_closed';
+        const isInstSuggested = ev.kind === 'installation_suggested';
         const isSla = ev.kind === 'sla_due';
+        const dayCounter =
+          ev.totalDays && ev.totalDays > 1 && ev.dayIndex
+            ? ` · DIA ${ev.dayIndex}/${ev.totalDays}`
+            : '';
 
         const subDetails: string[] = [];
         const loc = [t.site_city || t.customer?.city, t.site_address]
@@ -328,7 +333,7 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         const mainText = [t.equipment_ref, loc].filter(Boolean).join(' — ');
         if (mainText) subDetails.push(mainText);
 
-        if (isInstClosed) {
+        if (isInstClosed || isInstSuggested) {
           const checks = getEffectiveMerchandiseChecks(t);
           const merchSummary = deriveLegacyMerchandiseSummary(checks);
           const albaranes = getMerchandiseDeliveryNotes({ merchandise_checks: checks });
@@ -370,7 +375,9 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         doc.text(sanitizePdfText(t.code), M + 4, y + 4.8);
 
         const kindTag = isInstClosed
-          ? 'INSTALACION · CERRADA'
+          ? `INSTALACION · CERRADA${dayCounter}`
+          : isInstSuggested
+          ? `INST. · SUGERIDA${dayCounter}`
           : isSla
           ? `VENC. SLA ${ev.timeLabel}`
           : `${TASK_TYPE_META[tt].shortLabel.toUpperCase()} · SUGERIDA`;

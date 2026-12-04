@@ -1,11 +1,15 @@
 import {
   computeResolutionStatsByType,
   formatRelativeAge,
-  getScheduledDateTag,
+  getInstallationDatesTag,
   isOpenTask,
   PRIORITY_SORT_ORDER,
   type TaskTypeResolutionStat,
 } from '@/lib/dashboard-helpers';
+import {
+  getEffectiveInstallationScheduledDates,
+  getInstallationSortDateKey,
+} from '@/lib/installation-dates';
 import { getSlaStatus } from '@/lib/sla';
 import { getScopedTasksForRole } from '@/lib/task-list-helpers';
 import {
@@ -139,8 +143,11 @@ export function buildTasksPdfData(input: {
     if (tt === 'cxc_incident') cxc.push(t);
     else if (tt === 'rma_incident') rma.push(t);
     else if (tt === 'installation') {
-      if (t.scheduled_date) installationsScheduled.push(t);
-      else installationsUnscheduled.push(t);
+      if (getEffectiveInstallationScheduledDates(t).length > 0) {
+        installationsScheduled.push(t);
+      } else {
+        installationsUnscheduled.push(t);
+      }
     } else {
       tasksList.push(t);
     }
@@ -156,15 +163,20 @@ export function buildTasksPdfData(input: {
         reason: `${sla.label} (${formatRelativeAge(t.created_at, now)})`,
         isUrgent: sla.state === 'overdue' || t.priority === 'urgent',
       });
-    } else if (tt === 'installation' && t.scheduled_date) {
-      const schedTag = getScheduledDateTag(t.scheduled_date, now);
-      if (schedTag.isPast || schedTag.label === 'Hoy' || schedTag.label === 'Mañana') {
+    } else if (tt === 'installation' && getEffectiveInstallationScheduledDates(t).length > 0) {
+      const schedTag = getInstallationDatesTag(t, now);
+      if (
+        schedTag.isPast ||
+        schedTag.label.startsWith('Hoy') ||
+        schedTag.label.startsWith('Mañana') ||
+        schedTag.label.startsWith('En curso')
+      ) {
         immediateAlerts.push({
           code: t.code,
           customerName,
           typeLabel,
           reason: `Instalación acordada: ${schedTag.label}`,
-          isUrgent: schedTag.isPast || schedTag.label === 'Hoy',
+          isUrgent: schedTag.isPast || schedTag.label.startsWith('Hoy'),
         });
       }
     }
@@ -173,8 +185,10 @@ export function buildTasksPdfData(input: {
   cxc.sort(compareByPriorityAndOldest);
   rma.sort(compareByPriorityAndOldest);
   installationsScheduled.sort((a, b) => {
-    const dateDiff = toMs(a.scheduled_date) - toMs(b.scheduled_date);
-    if (dateDiff !== 0) return dateDiff;
+    const keyDiff = getInstallationSortDateKey(a, now).localeCompare(
+      getInstallationSortDateKey(b, now)
+    );
+    if (keyDiff !== 0) return keyDiff;
     return compareByPriorityAndOldest(a, b);
   });
   installationsUnscheduled.sort(compareByPriorityAndOldest);

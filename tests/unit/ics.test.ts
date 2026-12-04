@@ -94,4 +94,35 @@ describe('ics & conflict detection', () => {
     expect(conflicts.has('b')).toBe(true);
     expect(conflicts.has('c')).toBe(false);
   });
+
+  it('genera VEVENT VALUE=DATE agrupando tramos consecutivos en multi-día y detecta conflictos en días posteriores', () => {
+    const multi = makeInstall({
+      id: 'm-1',
+      code: 'VS-2026-0200',
+      scheduled_date: '2026-12-12T12:00:00.000Z',
+      scheduled_dates: [
+        '2026-12-12',
+        '2026-12-13',
+        '2026-12-14',
+        '2026-12-18',
+      ],
+    });
+    const ics = generateInstallationIcs(multi);
+    expect(ics).toContain('DTSTART;VALUE=DATE:20261212');
+    expect(ics).toContain('DTEND;VALUE=DATE:20261215');
+    expect(ics).toContain('DTSTART;VALUE=DATE:20261218');
+    expect(ics).toContain('DTEND;VALUE=DATE:20261219');
+    expect(ics).toContain('Tramo 1/2 · 4 días');
+
+    const overlappingFourthDay = makeInstall({
+      id: 'm-2',
+      code: 'VS-2026-0201',
+      assigned_to: 'tech-1',
+      scheduled_date: '2026-12-18T12:00:00.000Z',
+      scheduled_dates: ['2026-12-18', '2026-12-19'],
+    });
+    const conflicts = detectInstallationConflicts([multi, overlappingFourthDay]);
+    expect(conflicts.has('m-1')).toBe(true);
+    expect(conflicts.has('m-2')).toBe(true);
+  });
 });

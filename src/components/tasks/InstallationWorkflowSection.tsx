@@ -18,12 +18,20 @@ import {
   XSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import {
   deleteTaskAttachment,
   updateTaskFields,
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { downloadInstallationIcs } from '@/lib/ics';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+  isValidDateKey,
+  normalizeDateKeys,
+} from '@/lib/installation-dates';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -33,7 +41,7 @@ import {
   validateMerchandiseCheckAction,
 } from '@/lib/merchandise-checks';
 import { isSafePreviewUrl } from '@/lib/security';
-import { dateInputToIso, formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
+import { formatDateOnlyEs } from '@/lib/task-dates';
 import type {
   Attachment,
   AttachmentKind,
@@ -895,6 +903,300 @@ function InstallationMerchandiseChecksCard({
   );
 }
 
+function formatScheduleDayLabel(dateKey: string): string {
+  if (!isValidDateKey(dateKey)) return dateKey;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  return dt.toLocaleDateString('es-ES', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+function InstallationScheduleCard({
+  task,
+  scheduledDates,
+  suggestedDates,
+  currentUser,
+  isDeleted,
+  onChanged,
+  onFeedback,
+}: {
+  task: Task;
+  scheduledDates: string[];
+  suggestedDates: string[];
+  currentUser: Profile;
+  isDeleted: boolean;
+  onChanged: () => Promise<void>;
+  onFeedback: (msg: string) => void;
+}) {
+  const canEditSuggested = currentUser.role !== 'technician';
+  const [scheduledDraft, setScheduledDraft] = useState<string[]>(scheduledDates);
+  const [suggestedDraft, setSuggestedDraft] = useState<string[]>(suggestedDates);
+  const [editingSuggested, setEditingSuggested] = useState(false);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [savingSuggested, setSavingSuggested] = useState(false);
+
+  const isScheduledDirty =
+    JSON.stringify(normalizeDateKeys(scheduledDraft)) !==
+    JSON.stringify(normalizeDateKeys(scheduledDates));
+  const isSuggestedDirty =
+    JSON.stringify(normalizeDateKeys(suggestedDraft)) !==
+    JSON.stringify(normalizeDateKeys(suggestedDates));
+
+  const persistScheduledDates = async (nextDates: string[], successMsg: string) => {
+    setSavingSchedule(true);
+    try {
+      const clean = normalizeDateKeys(nextDates);
+      await updateTaskFields(task.id, { scheduled_dates: clean }, currentUser);
+      onFeedback(successMsg);
+      await onChanged();
+    } catch (err) {
+      onFeedback(
+        err instanceof Error ? err.message : 'No se pudieron guardar las fechas.'
+      );
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
+  const handleSaveScheduled = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = normalizeDateKeys(scheduledDraft);
+    const msg =
+      clean.length === 0
+        ? 'Fechas acordadas de instalación eliminadas.'
+        : clean.length === 1
+        ? 'Fecha acordada de instalación guardada.'
+        : `Planificación de ${clean.length} días guardada.`;
+    await persistScheduledDates(clean, msg);
+  };
+
+  const handleConfirmSuggested = async () => {
+    await persistScheduledDates(
+      suggestedDates,
+      suggestedDates.length === 1
+        ? 'Fecha sugerida confirmada como fecha acordada.'
+        : `${suggestedDates.length} fechas sugeridas confirmadas como acordadas.`
+    );
+  };
+
+  const handleSaveSuggested = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditSuggested) return;
+    setSavingSuggested(true);
+    try {
+      const clean = normalizeDateKeys(suggestedDraft);
+      await updateTaskFields(task.id, { suggested_dates: clean }, currentUser);
+      setEditingSuggested(false);
+      onFeedback(
+        clean.length > 0
+          ? 'Fechas sugeridas de instalación actualizadas.'
+          : 'Fechas sugeridas eliminadas.'
+      );
+      await onChanged();
+    } catch (err) {
+      onFeedback(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron guardar las fechas sugeridas.'
+      );
+    } finally {
+      setSavingSuggested(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
+          <Calendar size={16} className="text-magenta" /> Planificación de la Instalación
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {scheduledDates.length > 0 && (
+            <button
+              type="button"
+              onClick={() => downloadInstallationIcs(task)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-off-white border border-border text-xs font-bold text-navy hover:bg-navy/5 rounded-xs"
+            >
+              <CalendarPlus size={14} className="text-magenta" /> Añadir a calendario (.ics)
+            </button>
+          )}
+          {!isDeleted && canEditSuggested && (
+            <button
+              type="button"
+              onClick={() => setEditingSuggested((prev) => !prev)}
+              className="px-2.5 py-1.5 bg-off-white border border-border text-[11px] font-bold text-dark-grey hover:border-navy rounded-xs"
+            >
+              {editingSuggested
+                ? 'Ocultar sugeridas'
+                : suggestedDates.length > 0
+                ? 'Editar sugeridas'
+                : '+ Fechas sugeridas'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Banner de fechas sugeridas cuando todavía NO hay fecha acordada firme */}
+      {suggestedDates.length > 0 && scheduledDates.length === 0 && (
+        <div className="p-3 bg-petrol/[0.06] border border-dashed border-petrol rounded-sm space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-petrol">
+                Fechas sugeridas propuestas ({suggestedDates.length}{' '}
+                {suggestedDates.length === 1 ? 'día' : 'días'})
+              </p>
+              <p className="text-xs font-bold text-navy">
+                {formatInstallationDatesSummary(suggestedDates, 'full')}
+              </p>
+            </div>
+            {!isDeleted && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                isLoading={savingSchedule}
+                onClick={() => void handleConfirmSuggested()}
+              >
+                Confirmar sugeridas como acordadas
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {suggestedDates.map((d, i) => (
+              <span
+                key={d}
+                className="px-2 py-0.5 bg-white border border-petrol/30 text-[11px] font-semibold text-petrol rounded-xs"
+              >
+                {suggestedDates.length > 1 ? `Día ${i + 1}: ` : ''}
+                {formatScheduleDayLabel(d)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Estado actual de fechas firmes acordadas */}
+      <div className="space-y-2">
+        <p className="text-xs text-dark-grey">
+          {scheduledDates.length > 0 ? (
+            <>
+              Fechas acordadas:{' '}
+              <strong className="text-navy">
+                {formatInstallationDatesSummary(scheduledDates, 'full')}
+              </strong>
+            </>
+          ) : task.scheduled_date ? (
+            <>
+              Programada para:{' '}
+              <strong className="text-navy">
+                {formatDateOnlyEs(task.scheduled_date, 'full')}
+              </strong>
+            </>
+          ) : (
+            'Pendiente de acordar fecha(s) firme(s) con el cliente.'
+          )}
+        </p>
+
+        {scheduledDates.length > 1 && (
+          <div className="flex flex-wrap gap-1.5">
+            {scheduledDates.map((d, idx) => (
+              <span
+                key={d}
+                className="px-2.5 py-1 bg-petrol/10 border border-petrol/30 text-xs font-bold text-petrol rounded-xs"
+              >
+                Día {idx + 1}/{scheduledDates.length}: {formatScheduleDayLabel(d)}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {suggestedDates.length > 0 && scheduledDates.length > 0 && (
+          <p className="text-[11px] text-mid-grey">
+            Referencia sugerida inicialmente:{' '}
+            <span className="font-semibold text-dark-grey">
+              {formatInstallationDatesSummary(suggestedDates, 'medium')}
+            </span>
+          </p>
+        )}
+      </div>
+
+      {/* Edición de fechas acordadas (técnicos, coordinadores y admin) */}
+      {!isDeleted && (
+        <form
+          onSubmit={handleSaveScheduled}
+          className="pt-2 border-t border-border/70 space-y-2.5"
+        >
+          <InstallationMultiDatePicker
+            value={scheduledDraft}
+            onChange={setScheduledDraft}
+            label="Fechas acordadas con el cliente"
+            helperText="Puedes fijar 1 solo día o varios días (seguidos o salteados, sin límite)."
+            disabled={savingSchedule}
+            suggestedQuickDates={suggestedDates}
+            suggestedQuickLabel="Copiar sugeridas"
+          />
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              size="sm"
+              variant="secondary"
+              isLoading={savingSchedule}
+              disabled={!isScheduledDirty && scheduledDates.length === 0}
+            >
+              {scheduledDraft.length > 1
+                ? `Guardar ${scheduledDraft.length} fechas acordadas`
+                : 'Guardar fecha acordada'}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {/* Edición de fechas sugeridas (solo Admin / Coordinador) */}
+      {!isDeleted && canEditSuggested && editingSuggested && (
+        <form
+          onSubmit={handleSaveSuggested}
+          className="p-3.5 bg-off-white border border-border rounded-sm space-y-2.5"
+        >
+          <InstallationMultiDatePicker
+            value={suggestedDraft}
+            onChange={setSuggestedDraft}
+            label="Fechas sugeridas orientativas (Admin / Coordinador)"
+            helperText="Se mostrarán en el Calendario mientras la instalación no tenga fechas firmes acordadas."
+            disabled={savingSuggested}
+            compact
+          />
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSuggestedDraft(suggestedDates);
+                setEditingSuggested(false);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              isLoading={savingSuggested}
+              disabled={!isSuggestedDirty}
+            >
+              Guardar fechas sugeridas
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 export function InstallationWorkflowSection({
   task,
   orderAttachments,
@@ -904,11 +1206,6 @@ export function InstallationWorkflowSection({
   onChanged,
   onFeedback,
 }: InstallationWorkflowSectionProps) {
-  const [scheduledInput, setScheduledInput] = useState(
-    toDateInputValue(task.scheduled_date)
-  );
-  const [savingSchedule, setSavingSchedule] = useState(false);
-
   const [uploadingOrder, setUploadingOrder] = useState(false);
   const [uploadingInterest, setUploadingInterest] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -945,25 +1242,6 @@ export function InstallationWorkflowSection({
       setSafePdfObjectUrl(null);
     };
   }, [previewDoc]);
-
-  const handleSaveScheduledDate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavingSchedule(true);
-    try {
-      const nextIso = dateInputToIso(scheduledInput);
-      await updateTaskFields(task.id, { scheduled_date: nextIso }, currentUser);
-      onFeedback(
-        nextIso
-          ? 'Fecha acordada de instalación guardada.'
-          : 'Fecha acordada de instalación eliminada.'
-      );
-      await onChanged();
-    } catch (err) {
-      onFeedback(err instanceof Error ? err.message : 'No se pudo guardar la fecha.');
-    } finally {
-      setSavingSchedule(false);
-    }
-  };
 
   const uploadDocuments = async (files: File[], kind: AttachmentKind) => {
     const isInterest = kind === 'interest_document';
@@ -1023,6 +1301,12 @@ export function InstallationWorkflowSection({
   const productsKey = JSON.stringify(savedProducts);
   const effectiveChecks = getEffectiveMerchandiseChecks(task);
   const checksKey = JSON.stringify(effectiveChecks);
+  const savedScheduledDates = getEffectiveInstallationScheduledDates(task);
+  const savedSuggestedDates = getEffectiveInstallationSuggestedDates(task);
+  const scheduleKey = JSON.stringify({
+    sched: savedScheduledDates,
+    sugg: savedSuggestedDates,
+  });
 
   return (
     <div className="space-y-4">
@@ -1080,54 +1364,17 @@ export function InstallationWorkflowSection({
         }
       />
 
-      {/* 3. Fecha acordada para la instalación (solo fecha, sin hora) */}
-      <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-            <Calendar size={16} className="text-magenta" /> Fecha Acordada para la Instalación
-          </h2>
-          {task.scheduled_date && (
-            <button
-              type="button"
-              onClick={() => downloadInstallationIcs(task)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-off-white border border-border text-xs font-bold text-navy hover:bg-navy/5 rounded-xs"
-            >
-              <CalendarPlus size={14} className="text-magenta" /> Añadir a calendario (.ics)
-            </button>
-          )}
-        </div>
-
-        <p className="text-xs text-dark-grey">
-          {task.scheduled_date ? (
-            <>
-              Programada para:{' '}
-              <strong className="text-navy">
-                {formatDateOnlyEs(task.scheduled_date, 'full')}
-              </strong>
-            </>
-          ) : (
-            'Pendiente de acordar fecha con el cliente.'
-          )}
-        </p>
-
-        {!isDeleted && (
-          <form
-            onSubmit={handleSaveScheduledDate}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <input
-              type="date"
-              aria-label="Fecha acordada de instalación"
-              value={scheduledInput}
-              onChange={(e) => setScheduledInput(e.target.value)}
-              className="flex-1 min-w-[220px] px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            />
-            <Button type="submit" size="sm" variant="secondary" isLoading={savingSchedule}>
-              Guardar fecha acordada
-            </Button>
-          </form>
-        )}
-      </div>
+      {/* 3. Planificación multi-día para la instalación */}
+      <InstallationScheduleCard
+        key={scheduleKey}
+        task={task}
+        scheduledDates={savedScheduledDates}
+        suggestedDates={savedSuggestedDates}
+        currentUser={currentUser}
+        isDeleted={isDeleted}
+        onChanged={onChanged}
+        onFeedback={onFeedback}
+      />
 
       {/* 4. Checklist: Cotejo de mercancía con múltiples albaranes */}
       <InstallationMerchandiseChecksCard

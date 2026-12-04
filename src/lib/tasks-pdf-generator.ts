@@ -1,5 +1,10 @@
 import { jsPDF } from 'jspdf';
-import { formatRelativeAge, getScheduledDateTag } from '@/lib/dashboard-helpers';
+import { formatRelativeAge, getInstallationDatesTag } from '@/lib/dashboard-helpers';
+import {
+  formatInstallationDatesSummary,
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -11,7 +16,6 @@ import {
   getScopeDisplayLabel,
 } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
-import { formatDateOnlyEs } from '@/lib/task-dates';
 import { buildTasksPdfData } from '@/lib/tasks-pdf-data';
 import {
   normalizeTaskStatus,
@@ -586,9 +590,10 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       ].filter(Boolean);
       detailHeader = bits.join(' · ');
     } else if (tt === 'installation') {
-      const schedTag = task.scheduled_date
-        ? getScheduledDateTag(task.scheduled_date, now).label
-        : null;
+      const schedDates = getEffectiveInstallationScheduledDates(task);
+      const suggDates = getEffectiveInstallationSuggestedDates(task);
+      const schedTag =
+        schedDates.length > 0 ? getInstallationDatesTag(task, now).label : null;
       const effectiveChecks = getEffectiveMerchandiseChecks(task);
       const merchSummary = deriveLegacyMerchandiseSummary(effectiveChecks);
       const deliveryNotes = getMerchandiseDeliveryNotes({
@@ -605,10 +610,12 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
           ? `Cotejo: ${merchSummary.doneCount}/${merchSummary.totalCount}`
           : 'Cotejo: Pendiente';
       const bits = [
-        task.scheduled_date
-          ? `Fecha acordada: ${formatDateOnlyEs(task.scheduled_date, 'short')}${
+        schedDates.length > 0
+          ? `Acordada: ${formatInstallationDatesSummary(schedDates, 'short')}${
               schedTag ? ` (${schedTag})` : ''
             }`
+          : suggDates.length > 0
+          ? `Sugerida: ${formatInstallationDatesSummary(suggDates, 'short')} (pend. confirmar)`
           : 'Fecha acordada: Pendiente de asignar',
         task.equipment_ref ? `Equipo: ${task.equipment_ref}` : null,
         merchLabel,

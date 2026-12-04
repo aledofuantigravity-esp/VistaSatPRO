@@ -1,8 +1,16 @@
 import { isOpenTask, PRIORITY_SORT_ORDER } from '@/lib/dashboard-helpers';
+import {
+  getEffectiveInstallationScheduledDates,
+  getEffectiveInstallationSuggestedDates,
+} from '@/lib/installation-dates';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
 import { normalizeTaskStatus, resolveTaskType, type Task, type TaskType } from '@/types/database';
 
-export type CalendarEventKind = 'installation_closed' | 'task_suggested' | 'sla_due';
+export type CalendarEventKind =
+  | 'installation_closed'
+  | 'installation_suggested'
+  | 'task_suggested'
+  | 'sla_due';
 export type CalendarCategoryFilter = 'all' | 'installations' | 'suggested';
 export type CalendarViewMode = 'month' | 'week' | 'agenda';
 
@@ -15,6 +23,8 @@ export interface CalendarEvent {
   isOverdue: boolean;
   isCompleted: boolean;
   timeLabel: string;
+  dayIndex?: number;
+  totalDays?: number;
 }
 
 export interface CalendarGridCell {
@@ -109,13 +119,15 @@ function compareTasksPriorityAndDate(a: Task, b: Task): number {
 
 const EVENT_KIND_ORDER: Record<CalendarEventKind, number> = {
   installation_closed: 0,
-  task_suggested: 1,
-  sla_due: 2,
+  installation_suggested: 1,
+  task_suggested: 2,
+  sla_due: 3,
 };
 
 /**
  * Construye y ordena los eventos del Calendario Operativo:
- * - Instalaciones con fecha cerrada (`installation_closed`)
+ * - Instalaciones con fechas cerradas (`installation_closed`, expandidas 1 evento por día sin límite)
+ * - Instalaciones sin fecha cerrada pero con fechas sugeridas (`installation_suggested`)
  * - Resto de tareas (RMA / CXC / Tarea) con fecha sugerida (`task_suggested`)
  * - Opcionalmente vencimientos SLA (`sla_due`)
  */
@@ -153,28 +165,64 @@ export function buildCalendarEvents(
     const open = isOpenTask(t);
     const completed = normStatus === 'completed';
 
-    if (t.scheduled_date) {
-      const dateKey = toLocalDateKey(t.scheduled_date);
-      if (dateKey) {
-        const kind: CalendarEventKind =
-          tt === 'installation' ? 'installation_closed' : 'task_suggested';
-        const matchesCat =
-          category === 'all' ||
-          (category === 'installations' && kind === 'installation_closed') ||
-          (category === 'suggested' && kind === 'task_suggested');
+    if (tt === 'installation') {
+      const schedDays = getEffectiveInstallationScheduledDates(t);
+      const suggDays = getEffectiveInstallationSuggestedDates(t);
 
-        if (matchesCat) {
-          events.push({
-            id: `${kind === 'installation_closed' ? 'inst' : 'sug'}-${t.id}`,
-            kind,
-            dateKey,
-            task: t,
-            taskType: tt,
-            isOverdue: open && dateKey < todayKey,
-            isCompleted: completed,
-            timeLabel: 'Todo el día',
+      if (schedDays.length > 0) {
+        if (category === 'all' || category === 'installations') {
+          const isTaskOverdue = open && schedDays[schedDays.length - 1] < todayKey;
+          schedDays.forEach((dateKey, idx) => {
+            events.push({
+              id: `inst-${t.id}-${dateKey}`,
+              kind: 'installation_closed',
+              dateKey,
+              task: t,
+              taskType: tt,
+              isOverdue: isTaskOverdue,
+              isCompleted: completed,
+              timeLabel: 'Todo el día',
+              dayIndex: idx + 1,
+              totalDays: schedDays.length,
+            });
           });
         }
+      } else if (suggDays.length > 0) {
+        if (
+          category === 'all' ||
+          category === 'suggested' ||
+          category === 'installations'
+        ) {
+          const isTaskOverdue = open && suggDays[suggDays.length - 1] < todayKey;
+          suggDays.forEach((dateKey, idx) => {
+            events.push({
+              id: `inst-sug-${t.id}-${dateKey}`,
+              kind: 'installation_suggested',
+              dateKey,
+              task: t,
+              taskType: tt,
+              isOverdue: isTaskOverdue,
+              isCompleted: completed,
+              timeLabel: 'Todo el día',
+              dayIndex: idx + 1,
+              totalDays: suggDays.length,
+            });
+          });
+        }
+      }
+    } else if (t.scheduled_date) {
+      const dateKey = toLocalDateKey(t.scheduled_date);
+      if (dateKey && (category === 'all' || category === 'suggested')) {
+        events.push({
+          id: `sug-${t.id}`,
+          kind: 'task_suggested',
+          dateKey,
+          task: t,
+          taskType: tt,
+          isOverdue: open && dateKey < todayKey,
+          isCompleted: completed,
+          timeLabel: 'Todo el día',
+        });
       }
     }
 
@@ -224,25 +272,33 @@ export function groupEventsByDay(events: CalendarEvent[]): Map<string, CalendarE
 }
 
 /**
- * Devuelve instalaciones cerradas y tareas con fecha sugerida abiertas cuya fecha ya pasó.
+ * Devuelve eventos abiertos cuya fecha (o última fecha en instalaciones multi-día) ya pasó,
+ * deduplicando por parte para no repetir una misma instalación atrasada varias veces.
  */
 export function getOverduePlannedEvents(
   events: CalendarEvent[],
   todayKey: string
 ): CalendarEvent[] {
-  return events
-    .filter(
-      (ev) =>
-        ev.kind !== 'sla_due' &&
-        !ev.isCompleted &&
-        isOpenTask(ev.task) &&
-        ev.dateKey < todayKey
-    )
-    .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const byTaskId = new Map<string, CalendarEvent>();
+
+  for (const ev of events) {
+    if (ev.kind === 'sla_due' || ev.isCompleted || !isOpenTask(ev.task)) continue;
+    if (!ev.isOverdue || ev.dateKey >= todayKey) continue;
+
+    const existing = byTaskId.get(ev.task.id);
+    if (!existing || ev.dateKey > existing.dateKey) {
+      byTaskId.set(ev.task.id, ev);
+    }
+  }
+
+  return Array.from(byTaskId.values()).sort((a, b) =>
+    a.dateKey.localeCompare(b.dateKey)
+  );
 }
 
 /**
  * Devuelve partes abiertos sin fecha cerrada/sugerida, separados en Instalaciones y Resto de tareas.
+ * Las instalaciones con solo `suggested_dates` siguen considerándose pendientes de fecha acordada.
  */
 export function getUnscheduledOpenTasks(
   tasks: Task[],
@@ -256,15 +312,16 @@ export function getUnscheduledOpenTasks(
 
   for (const t of tasks) {
     if (!isOpenTask(t)) continue;
-    if (t.scheduled_date) continue;
     if (techId !== 'all' && t.assigned_to !== techId) continue;
     if (searchQuery && !matchesAllTokens(buildTaskSearchHaystack(t), searchQuery)) {
       continue;
     }
 
     if (resolveTaskType(t) === 'installation') {
-      installations.push(t);
-    } else {
+      if (getEffectiveInstallationScheduledDates(t).length === 0) {
+        installations.push(t);
+      }
+    } else if (!t.scheduled_date) {
       otherTasks.push(t);
     }
   }
@@ -300,14 +357,14 @@ function formatDayGroupTitle(dateKey: string, todayKey: string, tomorrowKey: str
 
 /**
  * Construye grupos cronológicos para la vista Agenda:
- * bloque inicial de Atrasadas (si hay abiertas < hoy) + Hoy + Mañana + próximos días.
+ * bloque inicial de Atrasadas (si hay abiertas cuyo último día ya venció) + Hoy + Mañana + próximos días.
  */
 export function buildAgendaGroups(
   events: CalendarEvent[],
   todayKey: string = toLocalDateKey(new Date())
 ): AgendaGroup[] {
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
-  const overdueEvents = events.filter((e) => !e.isCompleted && e.dateKey < todayKey);
+  const overdueEvents = getOverduePlannedEvents(events, todayKey);
   const upcomingOrCompleted = events.filter(
     (e) => e.dateKey >= todayKey || e.isCompleted
   );
@@ -321,7 +378,7 @@ export function buildAgendaGroups(
       isOverdue: true,
       isToday: false,
       isTomorrow: false,
-      events: [...overdueEvents].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
+      events: overdueEvents,
     });
   }
 
@@ -345,7 +402,7 @@ export function buildAgendaGroups(
 }
 
 /**
- * Calcula los 4 KPIs rápidos del período visible del Calendario.
+ * Calcula los 4 KPIs rápidos del período visible del Calendario contando partes únicos.
  */
 export function computeCalendarPeriodKpis(
   events: CalendarEvent[],
@@ -354,33 +411,39 @@ export function computeCalendarPeriodKpis(
   periodEndKey: string,
   todayKey: string = toLocalDateKey(new Date())
 ): CalendarPeriodKpis {
-  let installationsInPeriod = 0;
-  let installationsToday = 0;
-  let suggestedInPeriod = 0;
-  let overdueCount = 0;
+  const instInPeriodIds = new Set<string>();
+  const instTodayIds = new Set<string>();
+  const suggestedInPeriodIds = new Set<string>();
+  const overdueTaskIds = new Set<string>();
 
   for (const ev of events) {
     if (ev.kind === 'sla_due') continue;
 
-    if (!ev.isCompleted && ev.dateKey < todayKey) {
-      overdueCount += 1;
+    if (!ev.isCompleted && ev.isOverdue && ev.dateKey < todayKey) {
+      overdueTaskIds.add(ev.task.id);
     }
 
     if (ev.kind === 'installation_closed' && ev.dateKey === todayKey) {
-      installationsToday += 1;
+      instTodayIds.add(ev.task.id);
     }
 
     if (ev.dateKey >= periodStartKey && ev.dateKey <= periodEndKey) {
-      if (ev.kind === 'installation_closed') installationsInPeriod += 1;
-      else if (ev.kind === 'task_suggested') suggestedInPeriod += 1;
+      if (ev.kind === 'installation_closed') {
+        instInPeriodIds.add(ev.task.id);
+      } else if (
+        ev.kind === 'task_suggested' ||
+        ev.kind === 'installation_suggested'
+      ) {
+        suggestedInPeriodIds.add(ev.task.id);
+      }
     }
   }
 
   return {
-    installationsInPeriod,
-    installationsToday,
-    suggestedInPeriod,
+    installationsInPeriod: instInPeriodIds.size,
+    installationsToday: instTodayIds.size,
+    suggestedInPeriod: suggestedInPeriodIds.size,
     unscheduledTotal,
-    overdueCount,
+    overdueCount: overdueTaskIds.size,
   };
 }
