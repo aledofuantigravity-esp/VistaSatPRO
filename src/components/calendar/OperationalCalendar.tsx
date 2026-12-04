@@ -23,12 +23,17 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
+  CalendarDayPreview,
+  useCalendarDayPreview,
+} from '@/components/calendar/CalendarDayPreview';
+import {
   CalendarReassignModal,
   CalendarScheduleModal,
 } from '@/components/calendar/CalendarQuickModals';
 import { UnscheduledDrawer } from '@/components/calendar/UnscheduledDrawer';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { buildPreviewItemFromTask } from '@/lib/calendar-preview';
 import {
   addDaysToDateKey,
   buildAgendaGroups,
@@ -330,6 +335,8 @@ export function OperationalCalendar({
   const [exportingPdf, setExportingPdf] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const overdueRef = useRef<HTMLDivElement | null>(null);
+  const agendaRef = useRef<HTMLDivElement | null>(null);
+  const preview = useCalendarDayPreview(`${viewMode}-${toLocalDateKey(cursorDate)}`);
 
   const activeTechs = useMemo(
     () => technicians.filter((t) => t.role === 'technician' && t.is_active),
@@ -1096,12 +1103,37 @@ export function OperationalCalendar({
                     );
                     const isSelected = cell.dateKey === selectedDayKey;
                     const isToday = cell.dateKey === todayKey;
+                    const previewItems = items.map((ev) =>
+                      buildPreviewItemFromTask({
+                        id: ev.id,
+                        task: ev.task,
+                        kind: ev.kind,
+                        dayIndex: ev.dayIndex,
+                        totalDays: ev.totalDays,
+                        timeLabel: ev.timeLabel,
+                        isOverdue: ev.isOverdue,
+                      })
+                    );
 
                     return (
                       <button
                         key={cell.dateKey}
                         type="button"
-                        onClick={() => setSelectedDayKey(cell.dateKey)}
+                        onMouseEnter={(e) =>
+                          preview.onDayMouseEnter(
+                            cell.dateKey,
+                            previewItems,
+                            e.currentTarget
+                          )
+                        }
+                        onMouseLeave={preview.onDayMouseLeave}
+                        onClick={() =>
+                          preview.onDayClick(
+                            cell.dateKey,
+                            previewItems,
+                            setSelectedDayKey
+                          )
+                        }
                         className={`text-left p-1 sm:p-2 min-h-[62px] sm:min-h-[104px] flex flex-col justify-between transition-colors min-w-0 ${
                           !cell.inCurrentMonth
                             ? 'bg-off-white/60 text-light-grey'
@@ -1190,7 +1222,10 @@ export function OperationalCalendar({
               </div>
 
               {/* Agenda del día seleccionado */}
-              <div className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3">
+              <div
+                ref={agendaRef}
+                className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
                   <h3 className="text-sm font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
                     <Calendar size={15} className="text-magenta flex-shrink-0" />
@@ -1315,6 +1350,19 @@ export function OperationalCalendar({
           onSave={handleReassignTech}
         />
       )}
+
+      <CalendarDayPreview
+        hoverPreview={preview.hoverPreview}
+        mobilePreview={preview.mobilePreview}
+        popoverRef={preview.popoverRef}
+        showDepartment={departmentScope === 'all'}
+        onPopoverMouseEnter={preview.onPopoverMouseEnter}
+        onPopoverMouseLeave={preview.onPopoverMouseLeave}
+        onCloseAll={preview.closeAll}
+        onScrollToAgenda={() =>
+          agendaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      />
     </div>
   );
 }

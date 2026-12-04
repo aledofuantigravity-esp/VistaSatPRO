@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -12,7 +12,12 @@ import {
   ExternalLink,
   ShieldAlert,
 } from 'lucide-react';
+import {
+  CalendarDayPreview,
+  useCalendarDayPreview,
+} from '@/components/calendar/CalendarDayPreview';
 import { StatusBadge } from '@/components/ui/Badge';
+import { buildPreviewItemFromTask } from '@/lib/calendar-preview';
 import { downloadInstallationIcs } from '@/lib/ics';
 import {
   formatInstallationDatesSummary,
@@ -72,6 +77,8 @@ export function InstallationsCalendarView({
   const [showSla, setShowSla] = useState(true);
   const [cursorDate, setCursorDate] = useState(() => new Date());
   const [selectedDayKey, setSelectedDayKey] = useState(() => toLocalDateKey(new Date()));
+  const agendaRef = useRef<HTMLDivElement | null>(null);
+  const preview = useCalendarDayPreview(`${viewMode}-${toLocalDateKey(cursorDate)}`);
 
   const todayKey = toLocalDateKey(new Date());
 
@@ -315,16 +322,39 @@ export function InstallationsCalendarView({
           {calendarDays.map((cell) => {
             const items = eventsByDay.get(cell.dateKey) || [];
             const instItems = items.filter((e) => e.kind === 'installation');
+            const sugItems = items.filter((e) => e.kind === 'installation_suggested');
             const slaItems = items.filter((e) => e.kind === 'sla');
             const hasConflict = instItems.some((e) => e.hasConflict);
             const isSelected = cell.dateKey === selectedDayKey;
             const isToday = cell.dateKey === todayKey;
+            const previewItems = items.map((ev) =>
+              buildPreviewItemFromTask({
+                id: ev.id,
+                task: ev.task,
+                kind:
+                  ev.kind === 'installation'
+                    ? 'installation_closed'
+                    : ev.kind === 'installation_suggested'
+                      ? 'installation_suggested'
+                      : 'sla_due',
+                dayIndex: ev.dayIndex,
+                totalDays: ev.totalDays,
+                timeLabel: ev.timeLabel,
+                hasConflict: ev.hasConflict,
+              })
+            );
 
             return (
               <button
                 key={cell.dateKey}
                 type="button"
-                onClick={() => setSelectedDayKey(cell.dateKey)}
+                onMouseEnter={(e) =>
+                  preview.onDayMouseEnter(cell.dateKey, previewItems, e.currentTarget)
+                }
+                onMouseLeave={preview.onDayMouseLeave}
+                onClick={() =>
+                  preview.onDayClick(cell.dateKey, previewItems, setSelectedDayKey)
+                }
                 className={`text-left p-1.5 sm:p-2 min-h-[64px] sm:min-h-[96px] flex flex-col justify-between transition-colors min-w-0 ${
                   !cell.inCurrentMonth ? 'bg-off-white/60 text-light-grey' : 'bg-white text-charcoal'
                 } ${isSelected ? 'ring-2 ring-inset ring-magenta bg-magenta/5' : 'hover:bg-off-white'}`}
@@ -379,10 +409,15 @@ export function InstallationsCalendarView({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1 sm:hidden mt-1">
+                <div className="flex flex-wrap items-center gap-1 sm:hidden mt-1">
                   {instItems.length > 0 && (
                     <span className="inline-flex items-center justify-center px-1 min-w-[16px] h-4 rounded-full bg-petrol text-white text-[9px] font-bold">
                       {instItems.length}
+                    </span>
+                  )}
+                  {sugItems.length > 0 && (
+                    <span className="inline-flex items-center justify-center px-1 min-w-[16px] h-4 rounded-full border border-dashed border-petrol bg-petrol/10 text-petrol text-[9px] font-bold">
+                      {sugItems.length}
                     </span>
                   )}
                   {slaItems.length > 0 && (
@@ -398,7 +433,10 @@ export function InstallationsCalendarView({
       </div>
 
       {/* Agenda del día seleccionado */}
-      <div className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3">
+      <div
+        ref={agendaRef}
+        className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3"
+      >
         <div className="flex items-center justify-between border-b border-border pb-2">
           <h3 className="text-sm font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
             <Calendar size={15} className="text-magenta" /> Agenda del{' '}
@@ -528,6 +566,18 @@ export function InstallationsCalendarView({
           </div>
         )}
       </div>
+      <CalendarDayPreview
+        hoverPreview={preview.hoverPreview}
+        mobilePreview={preview.mobilePreview}
+        popoverRef={preview.popoverRef}
+        showDepartment={departmentScope === 'all'}
+        onPopoverMouseEnter={preview.onPopoverMouseEnter}
+        onPopoverMouseLeave={preview.onPopoverMouseLeave}
+        onCloseAll={preview.closeAll}
+        onScrollToAgenda={() =>
+          agendaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      />
     </div>
   );
 }
