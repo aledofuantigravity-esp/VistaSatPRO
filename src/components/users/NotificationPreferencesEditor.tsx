@@ -6,17 +6,21 @@ import {
   NOTIFICATION_PRESETS,
 } from '@/lib/notification-preferences';
 import {
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
+import {
   TASK_PRIORITY_META,
-  TASK_TYPE_META,
+  type Department,
   type NotificationPreferences,
   type NotificationScope,
   type TaskPriority,
-  type TaskType,
 } from '@/types/database';
 
 interface NotificationPreferencesEditorProps {
   value: NotificationPreferences;
   onChange: (next: NotificationPreferences) => void;
+  targetDepartment?: Department | null;
   isAdminView?: boolean;
   readOnly?: boolean;
 }
@@ -58,16 +62,33 @@ const PRIORITY_OPTIONS: Array<{ value: TaskPriority; label: string }> = [
 export function NotificationPreferencesEditor({
   value,
   onChange,
+  targetDepartment,
   readOnly = false,
 }: NotificationPreferencesEditorProps) {
   const disabled = readOnly;
   const isMuted = value.scope === 'none';
+  const scopeContext =
+    targetDepartment === 'project'
+      ? 'project'
+      : targetDepartment === 'tech'
+      ? 'tech'
+      : 'all';
+  const visibleTaskTypes = getVisibleTaskTypesForScope(scopeContext);
 
   const applyPreset = (presetBuild: () => NotificationPreferences) => {
     if (disabled) return;
     const preset = presetBuild();
     onChange({
       ...preset,
+      ...(targetDepartment === 'project'
+        ? {
+            task_types: {
+              ...preset.task_types,
+              rma_incident: false,
+              cxc_incident: false,
+            },
+          }
+        : {}),
       allow_user_override: false,
     });
   };
@@ -345,8 +366,12 @@ export function NotificationPreferencesEditor({
           3. Filtros por tipo de tarea y prioridad mínima
         </p>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-          {(Object.keys(TASK_TYPE_META) as TaskType[]).map((typeKey) => {
+        <div
+          className={`grid ${
+            visibleTaskTypes.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+          } gap-2 mb-3`}
+        >
+          {visibleTaskTypes.map((typeKey) => {
             const active = value.task_types[typeKey];
             return (
               <label
@@ -372,7 +397,9 @@ export function NotificationPreferencesEditor({
                   }
                   className="accent-navy w-4 h-4"
                 />
-                <span className="truncate">{TASK_TYPE_META[typeKey].shortLabel}</span>
+                <span className="truncate">
+                  {getTaskTypeShortLabel(typeKey, scopeContext)}
+                </span>
               </label>
             );
           })}

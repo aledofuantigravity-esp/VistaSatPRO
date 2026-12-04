@@ -36,7 +36,7 @@ import {
   getPushSupportStatus,
   subscribeToBrowserPush,
 } from '@/lib/push-client';
-import { getUserRoleDisplayLabel } from '@/lib/departments';
+import { getUserRoleDisplayLabel, resolveDepartment } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
 import {
   type NotificationPreferences,
@@ -328,6 +328,9 @@ function ProfileContentInner({
           value={notifPrefs}
           onChange={setNotifPrefs}
           readOnly
+          targetDepartment={
+            profile?.role === 'admin' ? null : resolveDepartment(profile?.department)
+          }
         />
       </div>
 

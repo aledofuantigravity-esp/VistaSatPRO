@@ -4,15 +4,24 @@ import {
   isOpenTask,
 } from '@/lib/dashboard-helpers';
 import { calculateBusinessHours } from '@/lib/task-dates';
-import { getUserRoleDisplayLabel } from '@/lib/departments';
+import {
+  getUserRoleDisplayLabel,
+  resolveDepartment,
+  type AdminDepartmentScope,
+} from '@/lib/departments';
 import { getEffectiveInstallationScheduledDates } from '@/lib/installation-dates';
 import { getSlaStatus } from '@/lib/sla';
+import {
+  getInstallationVocabulary,
+  getTaskTypeLabel,
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
 import {
   normalizeTaskStatus,
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
-  TASK_TYPE_META,
   type PartCatalogItem,
   type Profile,
   type Task,
@@ -360,8 +369,17 @@ export function computeReportAnalytics(input: {
   topCustomers?: Array<{ name: string; total: number; open: number }>;
   filters: ReportFiltersSummary;
   variant: ReportPdfVariant;
+  departmentScope?: AdminDepartmentScope;
 }): ReportAnalytics {
-  const { tasks, partsCatalog = [], profiles = [], filters, variant } = input;
+  const {
+    tasks,
+    partsCatalog = [],
+    profiles = [],
+    filters,
+    variant,
+    departmentScope = 'tech',
+  } = input;
+  const instVocab = getInstallationVocabulary(departmentScope);
   const total = tasks.length;
 
   let pending = 0;
@@ -446,7 +464,7 @@ export function computeReportAnalytics(input: {
 
   // Por tipo + tiempos medios
   const resStats = computeResolutionStatsByType(tasks);
-  const typeOrder: TaskType[] = ['installation', 'rma_incident', 'cxc_incident', 'task'];
+  const typeOrder = getVisibleTaskTypesForScope(departmentScope);
   const byType: ReportTypeStat[] = typeOrder.map((tt) => {
     const subset = tasks.filter((t) => resolveTaskType(t) === tt);
     const subOpen = subset.filter(isOpenTask).length;
@@ -454,8 +472,8 @@ export function computeReportAnalytics(input: {
     const rStat = resStats.byType.find((b) => b.taskType === tt);
     return {
       taskType: tt,
-      label: TASK_TYPE_META[tt].label,
-      shortLabel: TASK_TYPE_META[tt].shortLabel,
+      label: getTaskTypeLabel(tt, departmentScope),
+      shortLabel: getTaskTypeShortLabel(tt, departmentScope),
       total: subset.length,
       open: subOpen,
       completed: subDone,
@@ -507,7 +525,10 @@ export function computeReportAnalytics(input: {
       return {
         code: t.code,
         customerName: t.customer?.name || 'Cliente',
-        taskTypeLabel: TASK_TYPE_META[resolveTaskType(t)].shortLabel,
+        taskTypeLabel: getTaskTypeShortLabel(
+          resolveTaskType(t),
+          resolveDepartment(t.department)
+        ),
         priority: t.priority,
         priorityLabel: TASK_PRIORITY_META[t.priority].label,
         slaLabel: sla ? sla.shortLabel : 'Sin SLA',
@@ -727,9 +748,19 @@ export function computeReportAnalytics(input: {
       return `${prefix} ${entry && entry.avgHours !== null ? entry.avgFormatted : '—'}`;
     };
     if (durationHoursList.length > 0) {
-      insights.push(
-        `Tiempos medios de cierre: ${typeSeg('cxc_incident', 'CXC')}, ${typeSeg('rma_incident', 'RMA')}, ${typeSeg('installation', 'Instalaciones')}, ${typeSeg('task', 'Tareas')}.`
-      );
+      const segments =
+        departmentScope === 'project'
+          ? [
+              typeSeg('installation', instVocab.plural),
+              typeSeg('task', 'Tareas'),
+            ]
+          : [
+              typeSeg('cxc_incident', 'CXC'),
+              typeSeg('rma_incident', 'RMA'),
+              typeSeg('installation', instVocab.plural),
+              typeSeg('task', 'Tareas'),
+            ];
+      insights.push(`Tiempos medios de cierre: ${segments.join(', ')}.`);
     }
 
     if (slaTrackedCount > 0 && slaCompliancePct !== null) {
@@ -762,7 +793,7 @@ export function computeReportAnalytics(input: {
       );
     } else if (installationsSummary.total > 0) {
       insights.push(
-        `En Instalaciones (${installationsSummary.total}), el cotejo de mercancía alcanza el ${installationsSummary.merchandiseCheckedPct}% y se contabilizan ${totalInstallProductsUnits} unidad(es) de producto(s).`
+        `En ${instVocab.plural} (${installationsSummary.total}), el cotejo de mercancía alcanza el ${installationsSummary.merchandiseCheckedPct}% y se contabilizan ${totalInstallProductsUnits} unidad(es) de producto(s).`
       );
     }
   }

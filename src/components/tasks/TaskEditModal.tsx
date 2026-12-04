@@ -15,6 +15,10 @@ import {
   getEffectiveInstallationSuggestedDates,
   normalizeDateKeys,
 } from '@/lib/installation-dates';
+import {
+  getInstallationVocabulary,
+  isTaskTypeAllowedForDepartment,
+} from '@/lib/task-type-labels';
 import { toDatetimeLocalValue } from '@/lib/sla';
 import { dateInputToIso, toDateInputValue } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
@@ -106,8 +110,10 @@ export function TaskEditModal({
   const deptTechnicians = technicians.filter(
     (tech) => resolveDepartment(tech.department) === editDepartment
   );
+  const instVocab = getInstallationVocabulary(editDepartment);
 
   const handleSelectEditDepartment = (nextDept: Department) => {
+    if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) return;
     setEditDepartment(nextDept);
     const compatible = technicians.filter(
       (tech) => resolveDepartment(tech.department) === nextDept
@@ -248,13 +254,17 @@ export function TaskEditModal({
               <div className="grid grid-cols-2 gap-2">
                 {DEPARTMENT_ORDER.map((deptKey) => {
                   const active = editDepartment === deptKey;
+                  const allowedDept = isTaskTypeAllowedForDepartment(taskType, deptKey);
                   return (
                     <button
                       key={deptKey}
                       type="button"
+                      disabled={!allowedDept}
                       onClick={() => handleSelectEditDepartment(deptKey)}
                       className={`py-2 px-3 text-xs font-extrabold uppercase border rounded-xs transition-colors ${
-                        active
+                        !allowedDept
+                          ? 'bg-off-white text-mid-grey/50 border-border cursor-not-allowed'
+                          : active
                           ? deptKey === 'project'
                             ? 'bg-magenta text-white border-magenta'
                             : 'bg-navy text-white border-navy'
@@ -266,6 +276,11 @@ export function TaskEditModal({
                   );
                 })}
               </div>
+              {!isTaskTypeAllowedForDepartment(taskType, 'project') && (
+                <p className="text-[11px] text-mid-grey">
+                  Las incidencias RMA y CXC son exclusivas de Tech; no pueden moverse a Project.
+                </p>
+              )}
               {editDepartment !== resolveDepartment(task.department) && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -426,7 +441,7 @@ export function TaskEditModal({
                   <InstallationMultiDatePicker
                     value={editScheduledDates}
                     onChange={setEditScheduledDates}
-                    label="Fechas acordadas de instalación"
+                    label={`Fechas acordadas de ${instVocab.lowerSingular}`}
                     compact
                     suggestedQuickDates={editSuggestedDates}
                     suggestedQuickLabel="Copiar sugeridas"

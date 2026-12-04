@@ -42,6 +42,11 @@ import {
   getScopeDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
+import {
+  getTaskTypeLabel,
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
 import {
   computeDateRangeFromPreset,
@@ -63,7 +68,6 @@ import {
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
-  TASK_TYPE_META,
   type Profile,
   type Task,
   type TaskPriority,
@@ -319,13 +323,22 @@ function TasksContent() {
     [isCoord, partitioned, tab]
   );
 
+  const visibleTaskTypes = useMemo(
+    () => getVisibleTaskTypesForScope(effectiveScope),
+    [effectiveScope]
+  );
+  const effectiveTypeFilter: TaskType | 'all' =
+    typeFilter !== 'all' && !visibleTaskTypes.includes(typeFilter)
+      ? 'all'
+      : typeFilter;
+
   const filteredTasks = useMemo(
     () =>
       filterAndSortTasks(
         partitioned,
         {
           tab,
-          typeFilter,
+          typeFilter: effectiveTypeFilter,
           statusFilter,
           priorityFilter,
           slaFilter,
@@ -342,7 +355,7 @@ function TasksContent() {
     [
       partitioned,
       tab,
-      typeFilter,
+      effectiveTypeFilter,
       statusFilter,
       priorityFilter,
       slaFilter,
@@ -380,7 +393,7 @@ function TasksContent() {
     const rows = sourceList.map((t) => [
       t.code,
       DEPARTMENT_META[resolveDepartment(t.department)].label,
-      TASK_TYPE_META[resolveTaskType(t)].label,
+      getTaskTypeLabel(resolveTaskType(t), resolveDepartment(t.department)),
       t.customer?.name || '',
       t.equipment_ref || '',
       TASK_STATUS_META[t.status].label,
@@ -628,10 +641,10 @@ function TasksContent() {
       },
     });
   }
-  if (typeFilter !== 'all') {
+  if (effectiveTypeFilter !== 'all') {
     activeFilterChips.push({
       id: 'type',
-      label: `Tipo: ${TASK_TYPE_META[typeFilter].label}`,
+      label: `Tipo: ${getTaskTypeLabel(effectiveTypeFilter, effectiveScope)}`,
       onRemove: () => {
         setTypeFilter('all');
         resetPaginationAndSelection();
@@ -1080,9 +1093,8 @@ function TasksContent() {
         >
           Todos
         </button>
-        {(Object.keys(TASK_TYPE_META) as TaskType[]).map((key) => {
-          const meta = TASK_TYPE_META[key];
-          const active = typeFilter === key;
+        {visibleTaskTypes.map((key) => {
+          const active = effectiveTypeFilter === key;
           return (
             <button
               key={key}
@@ -1097,7 +1109,7 @@ function TasksContent() {
                   : 'bg-white text-dark-grey border-border hover:border-navy'
               }`}
             >
-              {meta.shortLabel}
+              {getTaskTypeShortLabel(key, effectiveScope)}
             </button>
           );
         })}
@@ -1652,7 +1664,10 @@ function TasksContent() {
                         <Link href={`/tasks/${t.id}`} className="hover:underline">
                           {t.code}
                         </Link>
-                        <TaskTypeBadge taskType={resolveTaskType(t)} />
+                        <TaskTypeBadge
+                          taskType={resolveTaskType(t)}
+                          department={t.department}
+                        />
                       </div>
                     </td>
                     <td className="p-3 font-semibold text-charcoal">{t.customer?.name}</td>
@@ -1832,8 +1847,8 @@ function TasksContent() {
                   >
                     Todos
                   </button>
-                  {(Object.keys(TASK_TYPE_META) as TaskType[]).map((key) => {
-                    const active = typeFilter === key;
+                  {visibleTaskTypes.map((key) => {
+                    const active = effectiveTypeFilter === key;
                     return (
                       <button
                         key={key}
@@ -1848,7 +1863,7 @@ function TasksContent() {
                             : 'bg-off-white text-dark-grey border-border'
                         }`}
                       >
-                        {TASK_TYPE_META[key].shortLabel}
+                        {getTaskTypeShortLabel(key, effectiveScope)}
                       </button>
                     );
                   })}

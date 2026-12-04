@@ -5,6 +5,8 @@ import {
   type Profile,
 } from '@/types/database';
 
+export type { AdminDepartmentScope, Department };
+
 export const DEPARTMENT_META: Record<
   Department,
   {

@@ -59,13 +59,16 @@ import {
 } from '@/lib/installation-dates';
 import { formatDateOnlyEs } from '@/lib/task-dates';
 import {
+  getInstallationVocabulary,
+  getTaskTypeShortLabel,
+} from '@/lib/task-type-labels';
+import {
   DEPARTMENT_META,
   getScopeDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
 import {
   resolveTaskType,
-  TASK_TYPE_META,
   type AdminDepartmentScope,
   type Profile,
   type Task,
@@ -118,6 +121,8 @@ function CalendarEventCard({
     ev.totalDays && ev.totalDays > 1 && ev.dayIndex
       ? `Día ${ev.dayIndex}/${ev.totalDays}`
       : null;
+  const taskDept = resolveDepartment(t.department);
+  const taskInstVocab = getInstallationVocabulary(taskDept);
 
   const merchChecks = isInstAny ? getEffectiveMerchandiseChecks(t) : [];
   const merchSummary = isInstAny ? deriveLegacyMerchandiseSummary(merchChecks) : null;
@@ -152,12 +157,14 @@ function CalendarEventCard({
 
           {isInstClosed ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-petrol text-white rounded-xs">
-              <CalendarClock size={10} /> Instalación · Cerrada
+              <CalendarClock size={10} /> {taskInstVocab.singular} ·{' '}
+              {taskDept === 'project' ? 'Cerrado' : 'Cerrada'}
               {dayCounterLabel ? ` (${dayCounterLabel})` : ''}
             </span>
           ) : isInstSuggested ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase border border-dashed border-petrol text-petrol bg-petrol/10 rounded-xs">
-              <CalendarClock size={10} /> Inst. · Sugerida
+              <CalendarClock size={10} /> {taskInstVocab.short} ·{' '}
+              {taskDept === 'project' ? 'Sugerido' : 'Sugerida'}
               {dayCounterLabel ? ` (${dayCounterLabel})` : ''}
             </span>
           ) : isSla ? (
@@ -170,7 +177,7 @@ function CalendarEventCard({
                 ev.taskType
               )}`}
             >
-              {TASK_TYPE_META[ev.taskType].shortLabel} · Sugerida
+              {getTaskTypeShortLabel(ev.taskType, taskDept)} · Sugerida
             </span>
           )}
 
@@ -296,6 +303,8 @@ export function OperationalCalendar({
   onRefresh,
 }: OperationalCalendarProps) {
   const todayKey = toLocalDateKey(new Date());
+  const scopeVocab = getInstallationVocabulary(departmentScope);
+  const isProjectScope = departmentScope === 'project';
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
@@ -518,10 +527,10 @@ export function OperationalCalendar({
       );
       const categoryLabel =
         category === 'installations'
-          ? 'Solo instalaciones (cerradas)'
+          ? `Solo ${scopeVocab.lowerPlural} (${isProjectScope ? 'cerrados' : 'cerradas'})`
           : category === 'suggested'
           ? 'Solo tareas (sugeridas)'
-          : 'Todas (instalaciones + sugeridas)';
+          : `Todas (${scopeVocab.lowerPlural} + sugeridas)`;
       const techLabel =
         techId === 'all'
           ? 'Todos los técnicos'
@@ -543,6 +552,7 @@ export function OperationalCalendar({
         categoryLabel,
         techLabel: `${techLabel} · ${getScopeDisplayLabel(departmentScope)}`,
         generatedBy: currentUser.full_name,
+        departmentScope,
         events: periodEvents,
         kpis,
         todayKey,
@@ -590,7 +600,7 @@ export function OperationalCalendar({
             Calendario Operativo
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
-            Instalaciones con fecha cerrada y fechas sugeridas de intervención para el resto de partes
+            {scopeVocab.plural} con fecha cerrada y fechas sugeridas de intervención para el resto de partes
           </p>
         </div>
 
@@ -660,7 +670,7 @@ export function OperationalCalendar({
               category === 'installations' ? 'text-white/85' : 'text-mid-grey'
             }`}
           >
-            Instalaciones cerradas
+            {scopeVocab.plural} {isProjectScope ? 'cerrados' : 'cerradas'}
           </p>
         </button>
 
@@ -683,7 +693,7 @@ export function OperationalCalendar({
               category === 'suggested' ? 'text-white/85' : 'text-mid-grey'
             }`}
           >
-            Fechas sugeridas (RMA/CXC/Tarea)
+            Fechas sugeridas ({isProjectScope ? 'Tareas' : 'RMA/CXC/Tarea'})
           </p>
         </button>
 
@@ -899,7 +909,7 @@ export function OperationalCalendar({
             {(
               [
                 { id: 'all', label: 'Todo' },
-                { id: 'installations', label: 'Instalaciones' },
+                { id: 'installations', label: scopeVocab.plural },
                 { id: 'suggested', label: 'Sugeridas' },
               ] as const
             ).map((c) => (
@@ -975,15 +985,15 @@ export function OperationalCalendar({
         <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-mid-grey pt-1 border-t border-border/60">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-2.5 rounded-xs bg-petrol inline-block" />
-            Instalación (fecha cerrada)
+            {scopeVocab.singular} (fecha cerrada)
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-2.5 rounded-xs border border-dashed border-petrol bg-petrol/10 inline-block" />
-            Instalación (sugerida)
+            {scopeVocab.singular} ({isProjectScope ? 'sugerido' : 'sugerida'})
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-3 h-2.5 rounded-xs border border-dashed border-navy bg-navy/10 inline-block" />
-            RMA / CXC / Tarea (sugerida)
+            {isProjectScope ? 'Tarea (sugerida)' : 'RMA / CXC / Tarea (sugerida)'}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-danger inline-block" />
@@ -1010,7 +1020,7 @@ export function OperationalCalendar({
             <div className="space-y-3">
               {agendaGroups.length === 0 ? (
                 <div className="bg-white rounded-md shadow-card p-8 text-center text-xs text-mid-grey border border-border/60">
-                  No hay instalaciones cerradas ni tareas con fecha sugerida para los filtros seleccionados.
+                  No hay {scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para los filtros seleccionados.
                 </div>
               ) : (
                 agendaGroups.map((group) => (
@@ -1210,7 +1220,7 @@ export function OperationalCalendar({
 
                 {selectedDayEvents.length === 0 ? (
                   <p className="text-xs text-mid-grey py-2">
-                    No hay instalaciones cerradas ni tareas con fecha sugerida para este día.
+                    No hay {scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para este día.
                   </p>
                 ) : (
                   <div className="space-y-2.5">
@@ -1241,6 +1251,7 @@ export function OperationalCalendar({
               installations={unscheduled.installations}
               otherTasks={unscheduled.otherTasks}
               selectedDayKey={selectedDayKey}
+              departmentScope={departmentScope}
               savingTaskId={savingTaskId}
               onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
               onConfirmSuggested={(task, dates) => handleSaveDate(task, dates)}
@@ -1267,6 +1278,7 @@ export function OperationalCalendar({
               installations={unscheduled.installations}
               otherTasks={unscheduled.otherTasks}
               selectedDayKey={selectedDayKey}
+              departmentScope={departmentScope}
               savingTaskId={savingTaskId}
               onAssignToSelectedDay={(task) => handleSaveDate(task, selectedDayKey)}
               onConfirmSuggested={(task, dates) => handleSaveDate(task, dates)}

@@ -25,9 +25,11 @@ import {
   matchesDepartmentScope,
   resolveDepartment,
 } from '@/lib/departments';
+import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
   getTaskStatusLabel,
   normalizeTaskStatus,
+  resolveTaskType,
   TASK_PRIORITY_META,
   type AdminDepartmentScope,
   type Attachment,
@@ -148,14 +150,20 @@ export async function listTasks(
     const mapRows = (
       rows: Array<Task & { attachments?: Array<{ id: string }> }> | null
     ): Task[] =>
-      (rows || []).map((row) => {
-        const { attachments: rawAtts, ...rest } = row;
-        return {
-          ...rest,
-          status: normalizeTaskStatus(rest.status),
-          attachment_count: Array.isArray(rawAtts) ? rawAtts.length : 0,
-        };
-      });
+      (rows || [])
+        .map((row) => {
+          const { attachments: rawAtts, ...rest } = row;
+          return {
+            ...rest,
+            status: normalizeTaskStatus(rest.status),
+            attachment_count: Array.isArray(rawAtts) ? rawAtts.length : 0,
+          };
+        })
+        .filter((t) =>
+          viewer.role === 'admin'
+            ? true
+            : isTaskTypeAllowedForDepartment(resolveTaskType(t), viewer.department)
+        );
 
     let tasks: Task[];
 
@@ -407,6 +415,11 @@ export async function createTask(
     actor.role === 'admin'
       ? resolveDepartment(input.department)
       : resolveDepartment(actor.department);
+  if (!isTaskTypeAllowedForDepartment(effectiveType, effectiveDepartment)) {
+    throw new Error(
+      'En el departamento Project solo se permiten partes de tipo Montaje o Tarea.'
+    );
+  }
   const supabase = getSupabaseBrowserClient();
 
   const initialAssignedTo =
@@ -1482,7 +1495,13 @@ export async function globalSearch(
         .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
         .in('id', ids);
       return sortTasksBySearchRelevance(
-        filterTasksByDepartmentScope((hydrated || []) as Task[], effectiveScope),
+        filterTasksByDepartmentScope((hydrated || []) as Task[], effectiveScope).filter(
+          (t) =>
+            viewer.role === 'admin'
+              ? effectiveScope !== 'project' ||
+                isTaskTypeAllowedForDepartment(resolveTaskType(t), 'project')
+              : isTaskTypeAllowedForDepartment(resolveTaskType(t), viewer.department)
+        ),
         clean
       ).slice(0, 10);
     }
@@ -1558,7 +1577,13 @@ export async function globalSearch(
       }
     }
 
-    const scopedFallback = filterTasksByDepartmentScope(merged, effectiveScope);
+    const scopedFallback = filterTasksByDepartmentScope(merged, effectiveScope).filter(
+      (t) =>
+        viewer.role === 'admin'
+          ? effectiveScope !== 'project' ||
+            isTaskTypeAllowedForDepartment(resolveTaskType(t), 'project')
+          : isTaskTypeAllowedForDepartment(resolveTaskType(t), viewer.department)
+    );
     const tokenFiltered =
       cleanTokens.length > 1
         ? scopedFallback.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), clean))

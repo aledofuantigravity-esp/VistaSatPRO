@@ -1,4 +1,6 @@
-import type { MaterialItem, TaskType } from '@/types/database';
+import { resolveDepartment } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
+import type { Department, MaterialItem, TaskType } from '@/types/database';
 
 export type TaskDetailSectionKey =
   | 'description'
@@ -101,27 +103,38 @@ export function getTaskSectionOrder(taskType: TaskType): TaskDetailSectionKey[] 
 /**
  * Devuelve los accesos directos para la barra de navegación rápida de la ficha.
  */
-export function getTaskQuickNavItems(taskType: TaskType): TaskSectionNavItem[] {
+export function getTaskQuickNavItems(
+  taskType: TaskType,
+  department?: Department | null
+): TaskSectionNavItem[] {
+  const instVocab = getInstallationVocabulary(resolveDepartment(department));
   return getTaskSectionOrder(taskType)
     .filter((key) => key !== 'description')
     .map((key) => ({
       key,
       anchorId: SECTION_ANCHOR_IDS[key],
-      label: QUICK_NAV_LABELS[key] || key,
+      label:
+        key === 'installation_workflow'
+          ? instVocab.singular
+          : QUICK_NAV_LABELS[key] || key,
     }));
 }
 
 /**
  * Título y subtítulo contextuales del apartado de fotografías según tipo de parte.
  */
-export function getTaskGalleryMeta(taskType: TaskType): {
+export function getTaskGalleryMeta(
+  taskType: TaskType,
+  department?: Department | null
+): {
   title: string;
   subtitle: string;
 } {
+  const dept = resolveDepartment(department);
   switch (taskType) {
     case 'installation':
       return {
-        title: 'Fotos de la Instalación',
+        title: dept === 'project' ? 'Fotos del Montaje' : 'Fotos de la Instalación',
         subtitle: 'Evidencias del montaje final antes del cierre',
       };
     case 'cxc_incident':

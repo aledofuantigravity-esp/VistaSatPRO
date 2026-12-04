@@ -125,4 +125,15 @@ describe('ics & conflict detection', () => {
     expect(conflicts.has('m-1')).toBe(true);
     expect(conflicts.has('m-2')).toBe(true);
   });
+
+  it('usa SUMMARY con Montaje cuando department es project', () => {
+    const projInstall = makeInstall({
+      id: 'p-ics-1',
+      code: 'VS-2026-0888',
+      department: 'project',
+    });
+    const ics = generateInstallationIcs(projInstall);
+    expect(ics).toContain('SUMMARY:Montaje VS-2026-0888');
+    expect(ics).not.toContain('SUMMARY:Instalación VS-2026-0888');
+  });
 });

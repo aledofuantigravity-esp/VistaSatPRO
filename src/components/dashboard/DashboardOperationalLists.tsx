@@ -23,14 +23,22 @@ import {
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
-import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
+import {
+  DEPARTMENT_META,
+  resolveDepartment,
+  type AdminDepartmentScope,
+} from '@/lib/departments';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
 } from '@/lib/merchandise-checks';
 import {
+  getInstallationVocabulary,
+  getTaskTypeLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
+import {
   resolveTaskType,
-  TASK_TYPE_META,
   type Task,
   type TaskType,
 } from '@/types/database';
@@ -41,17 +49,10 @@ interface DashboardOperationalListsProps {
   unscheduledInstallations: Task[];
   isCoord: boolean;
   showDepartment?: boolean;
+  departmentScope?: AdminDepartmentScope;
 }
 
 type SectionViewFilter = 'all' | 'open' | 'scheduled' | 'unscheduled';
-
-const TYPE_FILTER_OPTIONS: Array<{ id: TaskType | 'all'; label: string }> = [
-  { id: 'all', label: 'Todos' },
-  { id: 'rma_incident', label: 'RMA' },
-  { id: 'cxc_incident', label: 'CXC' },
-  { id: 'task', label: 'Tarea' },
-  { id: 'installation', label: 'Instalación' },
-];
 
 export function DashboardOperationalLists({
   openTasks,
@@ -59,7 +60,26 @@ export function DashboardOperationalLists({
   unscheduledInstallations,
   isCoord,
   showDepartment = false,
+  departmentScope = 'all',
 }: DashboardOperationalListsProps) {
+  const instVocab = getInstallationVocabulary(departmentScope);
+  const typeFilterOptions = useMemo<Array<{ id: TaskType | 'all'; label: string }>>(
+    () => [
+      { id: 'all', label: 'Todos' },
+      ...getVisibleTaskTypesForScope(departmentScope).map((tt) => ({
+        id: tt,
+        label:
+          tt === 'installation'
+            ? instVocab.singular
+            : tt === 'rma_incident'
+              ? 'RMA'
+              : tt === 'cxc_incident'
+                ? 'CXC'
+                : 'Tarea',
+      })),
+    ],
+    [departmentScope, instVocab.singular]
+  );
   const [sectionView, setSectionView] = useState<SectionViewFilter>('all');
   const [openTypeFilter, setOpenTypeFilter] = useState<TaskType | 'all'>('all');
   const [showAllOpen, setShowAllOpen] = useState(false);
@@ -118,7 +138,7 @@ export function DashboardOperationalLists({
               : 'bg-off-white text-dark-grey hover:bg-navy/5'
           }`}
         >
-          Inst. con fecha ({scheduledInstallations.length})
+          {instVocab.short} con fecha ({scheduledInstallations.length})
         </button>
         <button
           type="button"
@@ -129,7 +149,7 @@ export function DashboardOperationalLists({
               : 'bg-off-white text-dark-grey hover:bg-navy/5'
           }`}
         >
-          Inst. sin fecha ({unscheduledInstallations.length})
+          {instVocab.short} sin fecha ({unscheduledInstallations.length})
         </button>
       </div>
 
@@ -162,7 +182,7 @@ export function DashboardOperationalLists({
 
           {/* Mini-filtro por tipo (envuelve limpio en móvil, cero scroll horizontal) */}
           <div className="flex flex-wrap gap-1.5">
-            {TYPE_FILTER_OPTIONS.map((opt) => {
+            {typeFilterOptions.map((opt) => {
               const countForType =
                 opt.id === 'all'
                   ? openTasks.length
@@ -191,7 +211,10 @@ export function DashboardOperationalLists({
               <p className="text-sm font-bold text-charcoal">
                 {openTypeFilter === 'all'
                   ? 'No hay partes pendientes de cierre'
-                  : `No hay partes abiertos de tipo ${TASK_TYPE_META[openTypeFilter].label}`}
+                  : `No hay partes abiertos de tipo ${getTaskTypeLabel(
+                      openTypeFilter,
+                      departmentScope
+                    )}`}
               </p>
             </div>
           ) : (
@@ -240,8 +263,8 @@ export function DashboardOperationalLists({
                 <CalendarCheck2 size={18} className="text-petrol flex-shrink-0" />
                 <h2 className="text-base sm:text-lg font-bold text-charcoal">
                   {isCoord
-                    ? 'Instalaciones con Fecha Asignada'
-                    : 'Mis Instalaciones con Fecha Asignada'}
+                    ? `${instVocab.plural} con Fecha Asignada`
+                    : `Mis ${instVocab.plural} con Fecha Asignada`}
                 </h2>
                 <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-petrol/15 text-petrol">
                   {scheduledInstallations.length}
@@ -256,7 +279,7 @@ export function DashboardOperationalLists({
               href="/installations"
               className="text-xs font-bold text-magenta uppercase tracking-wider hover:underline inline-flex items-center gap-1 flex-shrink-0"
             >
-              Ver Instalaciones <ArrowRight size={13} />
+              Ver {instVocab.plural} <ArrowRight size={13} />
             </Link>
           </div>
 
@@ -264,7 +287,7 @@ export function DashboardOperationalLists({
             <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
               <CalendarCheck2 size={28} className="text-mid-grey mx-auto mb-2" />
               <p className="text-sm font-bold text-charcoal">
-                No hay instalaciones programadas con fecha
+                No hay {instVocab.lowerPlural} con fecha programada
               </p>
             </div>
           ) : (
@@ -310,15 +333,16 @@ export function DashboardOperationalLists({
                 />
                 <h2 className="text-base sm:text-lg font-bold text-charcoal">
                   {isCoord
-                    ? 'Instalaciones Pendientes de Fecha'
-                    : 'Mis Instalaciones Sin Fecha Asignada'}
+                    ? `${instVocab.plural} Pendientes de Fecha`
+                    : `Mis ${instVocab.plural} Sin Fecha Asignada`}
                 </h2>
                 <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-amber-100 text-amber-800">
                   {unscheduledInstallations.length}
                 </span>
               </div>
               <p className="text-xs text-mid-grey mt-0.5">
-                Ordenadas de más antiguas a más recientes según fecha del parte de instalación
+                Orden de apertura (más antiguos primero) según fecha del parte de{' '}
+                {instVocab.lowerSingular}
               </p>
             </div>
 
@@ -334,7 +358,7 @@ export function DashboardOperationalLists({
             <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
               <CheckCircle2 size={28} className="text-success mx-auto mb-2" />
               <p className="text-sm font-bold text-charcoal">
-                Todas las instalaciones tienen fecha acordada
+                No quedan {instVocab.lowerPlural} sin fecha acordada
               </p>
             </div>
           ) : (
@@ -427,7 +451,7 @@ function InstallationCard({
                   {deptMeta.label}
                 </span>
               )}
-              <TaskTypeBadge taskType="installation" />
+              <TaskTypeBadge taskType="installation" department={task.department} />
               {mode === 'scheduled' && scheduleTag ? (
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${scheduleTag.badgeClass}`}

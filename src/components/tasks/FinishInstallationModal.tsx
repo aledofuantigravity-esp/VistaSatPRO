@@ -11,9 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { resolveDepartment } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
+import type { Department } from '@/types/database';
 
 interface FinishInstallationModalProps {
   taskCode: string;
+  department?: Department | null;
   submitting: boolean;
   error: string | null;
   onClose: () => void;
@@ -23,12 +27,14 @@ interface FinishInstallationModalProps {
 
 export function FinishInstallationModal({
   taskCode,
+  department,
   submitting,
   error,
   onClose,
   onFinishWithoutPhoto,
   onFinishWithPhoto,
 }: FinishInstallationModalProps) {
+  const instVocab = getInstallationVocabulary(resolveDepartment(department));
   const [step, setStep] = useState<'ask' | 'upload'>('ask');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -87,7 +93,7 @@ export function FinishInstallationModal({
           <div className="flex items-center gap-2 min-w-0">
             <FileCheck2 size={18} className="text-magenta flex-shrink-0" />
             <h3 id="finish-install-title" className="text-sm font-bold truncate">
-              Finalizar Instalación · {taskCode}
+              {instVocab.finishTitle} · {taskCode}
             </h3>
           </div>
           <button
@@ -118,7 +124,7 @@ export function FinishInstallationModal({
                 <p className="text-xs text-mid-grey leading-relaxed">
                   Si adjuntas la foto, quedará guardada en el parte finalizado como{' '}
                   <strong>Parte de trabajo físico</strong> y se incluirá en el PDF. Si eliges{' '}
-                  <strong>No</strong>, la instalación se cerrará dejando constancia de que no se ha
+                  <strong>No</strong>, {instVocab.articleLower} se cerrará dejando constancia de que no se ha
                   adjuntado parte físico.
                 </p>
               </div>
@@ -248,7 +254,7 @@ export function FinishInstallationModal({
                   isLoading={submitting}
                   onClick={handleConfirmUpload}
                 >
-                  <CheckCircle2 size={15} /> Subir y Finalizar Instalación
+                  <CheckCircle2 size={15} /> Subir y {instVocab.finishTitle}
                 </Button>
               </div>
             </>

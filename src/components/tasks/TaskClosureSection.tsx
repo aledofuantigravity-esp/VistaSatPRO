@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { CheckCircle2, FileDown, PenTool } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { refreshSignedUrl } from '@/lib/data-service';
+import { resolveDepartment } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import type { Task, TaskType } from '@/types/database';
 
 interface TaskClosureSectionProps {
@@ -33,6 +35,7 @@ export function TaskClosureSection({
   } | null>(null);
   const [retriedSigUrl, setRetriedSigUrl] = useState<string | null>(null);
 
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const signatureUrl =
     refreshedSig && refreshedSig.originalUrl === task.client_signature_url
       ? refreshedSig.freshUrl
@@ -56,7 +59,7 @@ export function TaskClosureSection({
       <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
         <PenTool size={16} className="text-magenta" />{' '}
         {taskType === 'installation'
-          ? 'Finalización de Instalación · Parte de Instalación PDF y Firma'
+          ? `Finalización de ${instVocab.singular} · Parte de ${instVocab.singular} PDF y Firma`
           : taskType === 'cxc_incident'
           ? 'Cierre de Incidencia CXC y Parte PDF'
           : taskType === 'task'
@@ -103,7 +106,7 @@ export function TaskClosureSection({
           {generatingPdf
             ? 'Generando PDF...'
             : taskType === 'installation'
-            ? 'Parte de Instalación (PDF)'
+            ? `Parte de ${instVocab.singular} (PDF)`
             : 'Descargar PDF'}
         </Button>
 
@@ -111,7 +114,7 @@ export function TaskClosureSection({
           <Button type="button" variant="accent" onClick={onCloseTask}>
             <CheckCircle2 size={16} />{' '}
             {taskType === 'installation'
-              ? 'Finalizar Instalación'
+              ? instVocab.finishTitle
               : taskType === 'cxc_incident'
               ? 'Cerrar Incidencia'
               : taskType === 'task'

@@ -38,6 +38,7 @@ import { listTasks, updateTaskFields } from '@/lib/data-service';
 import {
   filterTasksByDepartmentScope,
   getEffectiveDepartmentScope,
+  resolveDepartment,
 } from '@/lib/departments';
 import { detectInstallationConflicts, downloadInstallationIcs } from '@/lib/ics';
 import {
@@ -48,6 +49,7 @@ import {
   normalizeDateKeys,
 } from '@/lib/installation-dates';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
 
@@ -62,6 +64,7 @@ function InstallationsContent() {
   const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
   const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
   const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
+  const instVocab = getInstallationVocabulary(effectiveScope);
 
   const [allTasks, setAllTasks] = useState<Task[]>(cachedTasks);
   const [loading, setLoading] = useState(!tasksLoadedAt);
@@ -207,10 +210,10 @@ function InstallationsContent() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
-            <CalendarClock size={22} className="text-navy" /> Instalaciones
+            <CalendarClock size={22} className="text-navy" /> {instVocab.plural}
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
-            Control de instalaciones pendientes de fecha y calendario de instalaciones acordadas
+            Control de {instVocab.lowerPlural} pendientes de fecha y calendario de fechas acordadas
           </p>
         </div>
 
@@ -238,7 +241,7 @@ function InstallationsContent() {
 
           <Link href="/tasks/new?type=installation">
             <Button variant="accent" size="sm">
-              <Plus size={16} /> Nueva Instalación
+              <Plus size={16} /> {instVocab.newAction}
             </Button>
           </Link>
         </div>
@@ -341,7 +344,7 @@ function InstallationsContent() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar instalación por código, cliente, equipo o ciudad..."
+          placeholder={`Buscar ${instVocab.lowerSingular} por código, cliente, equipo o ciudad...`}
           className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal"
         />
       </div>
@@ -358,6 +361,7 @@ function InstallationsContent() {
           suggestedInstallations={pendingDateList}
           allOpenTasks={allOpenTasks}
           conflicts={conflicts}
+          departmentScope={effectiveScope}
           onChangeSchedule={openScheduleModal}
         />
       ) : (
@@ -367,7 +371,7 @@ function InstallationsContent() {
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-magenta flex items-center gap-2">
-                  <CalendarX2 size={16} /> Pendientes de asignar fecha de instalación (
+                  <CalendarX2 size={16} /> Pendientes de asignar fecha de {instVocab.lowerSingular} (
                   {pendingDateList.length})
                 </h2>
               </div>
@@ -375,10 +379,10 @@ function InstallationsContent() {
               {pendingDateList.length === 0 ? (
                 <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
                   <p className="text-sm font-bold text-charcoal">
-                    No hay instalaciones pendientes de fecha
+                    No hay {instVocab.lowerPlural} pendientes de fecha
                   </p>
                   <p className="text-xs text-mid-grey mt-1">
-                    Todas las instalaciones activas ya tienen una fecha acordada asignada.
+                    Todos los registros activos ya tienen una fecha acordada asignada.
                   </p>
                 </div>
               ) : (
@@ -395,7 +399,7 @@ function InstallationsContent() {
                                   suggDates,
                                   'short'
                                 )}`
-                              : 'Sin fecha de instalación acordada'}
+                              : `Sin fecha de ${instVocab.lowerSingular} acordada`}
                           </span>
                           <button
                             type="button"
@@ -419,18 +423,18 @@ function InstallationsContent() {
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-navy flex items-center gap-2">
-                  <Calendar size={16} className="text-petrol" /> Instalaciones con
-                  fecha de instalación ({scheduledList.length})
+                  <Calendar size={16} className="text-petrol" /> {instVocab.plural} con
+                  fecha acordada ({scheduledList.length})
                 </h2>
               </div>
 
               {scheduledList.length === 0 ? (
                 <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
                   <p className="text-sm font-bold text-charcoal">
-                    No hay instalaciones con fecha programada
+                    No hay {instVocab.lowerPlural} con fecha programada
                   </p>
                   <p className="text-xs text-mid-grey mt-1">
-                    Asigna una fecha futura desde la lista superior o al crear una nueva instalación.
+                    Asigna una fecha futura desde la lista superior o al crear {instVocab.articleLower}.
                   </p>
                 </div>
               ) : (
@@ -489,13 +493,13 @@ function InstallationsContent() {
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-border pb-2">
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-success flex items-center gap-2">
-                  <CheckCircle2 size={16} /> Instalaciones completadas ({completedList.length})
+                  <CheckCircle2 size={16} /> {instVocab.closedNounPlural} ({completedList.length})
                 </h2>
               </div>
 
               {completedList.length === 0 ? (
                 <div className="bg-white rounded-md p-6 text-center shadow-card">
-                  <p className="text-sm text-mid-grey">No hay instalaciones completadas aún.</p>
+                  <p className="text-sm text-mid-grey">No hay registros completados aún.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -522,7 +526,7 @@ function InstallationsContent() {
             <div className="flex items-center justify-between pb-2 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-charcoal">
-                  Fecha de Instalación · {schedulingTask.code}
+                  Fecha de {getInstallationVocabulary(resolveDepartment(schedulingTask.department)).singular} · {schedulingTask.code}
                 </h3>
                 <p className="text-xs text-mid-grey">{schedulingTask.customer?.name}</p>
               </div>

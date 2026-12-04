@@ -1045,6 +1045,7 @@ function UsersContent() {
                     <NotificationPreferencesEditor
                       value={notifDraft}
                       onChange={setNotifDraft}
+                      targetDepartment={role === 'admin' ? null : department}
                       isAdminView
                     />
 

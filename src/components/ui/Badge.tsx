@@ -1,16 +1,33 @@
+import { resolveDepartment } from '@/lib/departments';
+import { getTaskTypeShortLabel } from '@/lib/task-type-labels';
 import {
   TASK_PRIORITY_META,
   TASK_STATUS_META,
   TASK_TYPE_META,
   normalizeTaskStatus,
+  type AdminDepartmentScope,
+  type Department,
   type TaskPriority,
   type TaskStatus,
   type TaskType,
 } from '@/types/database';
 
-export function TaskTypeBadge({ taskType }: { taskType?: TaskType | null }) {
+export function TaskTypeBadge({
+  taskType,
+  department,
+  scope,
+}: {
+  taskType?: TaskType | null;
+  department?: Department | null;
+  scope?: AdminDepartmentScope;
+}) {
   const resolved: TaskType = taskType ?? 'rma_incident';
   const meta = TASK_TYPE_META[resolved];
+  const label = department
+    ? getTaskTypeShortLabel(resolved, resolveDepartment(department))
+    : scope
+    ? getTaskTypeShortLabel(resolved, scope)
+    : meta.shortLabel;
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-sm text-[11px] font-bold uppercase tracking-wide ${meta.bgClass} ${meta.textClass}`}
@@ -19,7 +36,7 @@ export function TaskTypeBadge({ taskType }: { taskType?: TaskType | null }) {
         className="w-1.5 h-1.5 rounded-full flex-shrink-0"
         style={{ backgroundColor: meta.borderColor }}
       />
-      {meta.shortLabel}
+      {label}
     </span>
   );
 }

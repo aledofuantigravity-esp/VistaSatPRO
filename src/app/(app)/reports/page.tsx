@@ -19,6 +19,10 @@ import {
 } from '@/lib/departments';
 import type { ReportPdfVariant } from '@/lib/report-analytics';
 import { calculateBusinessHours } from '@/lib/task-dates';
+import {
+  getTaskTypeLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import {
   getTaskStatusLabel,
@@ -26,7 +30,6 @@ import {
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
-  TASK_TYPE_META,
   type Customer,
   type PartCatalogItem,
   type Profile,
@@ -168,9 +171,19 @@ function ReportsContent() {
     };
   }, [filteredTasks]);
 
+  const visibleTypes = useMemo(
+    () => getVisibleTaskTypesForScope(effectiveScope),
+    [effectiveScope]
+  );
+
   const resolutionByType = useMemo(
     () => computeResolutionStatsByType(filteredTasks),
     [filteredTasks]
+  );
+  const visibleResolutionByType = useMemo(
+    () =>
+      resolutionByType.byType.filter((b) => visibleTypes.includes(b.taskType)),
+    [resolutionByType.byType, visibleTypes]
   );
 
   const topConsumedParts = useMemo(() => {
@@ -305,7 +318,7 @@ function ReportsContent() {
       return [
         t.code,
         DEPARTMENT_META[resolveDepartment(t.department)].label,
-        TASK_TYPE_META[resolveTaskType(t)].label,
+        getTaskTypeLabel(resolveTaskType(t), resolveDepartment(t.department)),
         t.customer?.name || '',
         t.equipment_ref || '',
         t.equipment_sn || '',
@@ -344,7 +357,7 @@ function ReportsContent() {
       const statusLabel =
         statusFilter === 'all' ? 'Todos' : TASK_STATUS_META[statusFilter].label;
       const typeLabel =
-        typeFilter === 'all' ? 'Todos' : TASK_TYPE_META[typeFilter].label;
+        typeFilter === 'all' ? 'Todos' : getTaskTypeLabel(typeFilter, effectiveScope);
 
       const { downloadReportPDF } = await import('@/lib/report-pdf-generator');
       await downloadReportPDF({
@@ -361,8 +374,8 @@ function ReportsContent() {
           isSingleCustomer: customerFilter !== 'all',
         },
         kpis,
-        resolutionByType: resolutionByType.byType.map((b) => ({
-          label: b.label,
+        resolutionByType: visibleResolutionByType.map((b) => ({
+          label: getTaskTypeLabel(b.taskType, effectiveScope),
           count: b.count,
           formatted: b.formatted,
         })),
@@ -468,9 +481,9 @@ function ReportsContent() {
               className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
             >
               <option value="all">Todos los tipos</option>
-              {Object.entries(TASK_TYPE_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
+              {visibleTypes.map((tt) => (
+                <option key={tt} value={tt}>
+                  {getTaskTypeLabel(tt, effectiveScope)}
                 </option>
               ))}
             </select>
@@ -582,13 +595,21 @@ function ReportsContent() {
                 Media global: {resolutionByType.global.formatted} ({resolutionByType.global.count})
               </span>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              {resolutionByType.byType.map((item) => (
+            <div
+              className={`grid grid-cols-2 ${
+                visibleResolutionByType.length === 2
+                  ? 'lg:grid-cols-2'
+                  : 'lg:grid-cols-4'
+              } gap-3`}
+            >
+              {visibleResolutionByType.map((item) => (
                 <div
                   key={item.taskType}
                   className="p-3 bg-off-white border border-border/80 rounded-sm space-y-1"
                 >
-                  <p className="text-xs font-bold text-dark-grey">{item.label}</p>
+                  <p className="text-xs font-bold text-dark-grey">
+                    {getTaskTypeLabel(item.taskType, effectiveScope)}
+                  </p>
                   <p className="text-lg font-extrabold text-charcoal">{item.formatted}</p>
                   <p className="text-[11px] text-mid-grey">
                     {item.count} cierre{item.count === 1 ? '' : 's'}

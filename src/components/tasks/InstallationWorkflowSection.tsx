@@ -25,6 +25,7 @@ import {
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { downloadInstallationIcs } from '@/lib/ics';
+import { resolveDepartment } from '@/lib/departments';
 import {
   formatInstallationDatesSummary,
   getEffectiveInstallationScheduledDates,
@@ -32,6 +33,7 @@ import {
   isValidDateKey,
   normalizeDateKeys,
 } from '@/lib/installation-dates';
+import { getInstallationVocabulary, type InstallationVocabulary } from '@/lib/task-type-labels';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -222,6 +224,7 @@ function InstallationDocumentsCard({
 function InstallationProductsCard({
   taskId,
   initialProducts,
+  instVocab,
   currentUser,
   isDeleted,
   onChanged,
@@ -229,6 +232,7 @@ function InstallationProductsCard({
 }: {
   taskId: string;
   initialProducts: InstallationProductItem[];
+  instVocab: InstallationVocabulary;
   currentUser: Profile;
   isDeleted: boolean;
   onChanged: () => Promise<void>;
@@ -295,14 +299,16 @@ function InstallationProductsCard({
         currentUser
       );
       if (res.offlineQueued) {
-        onFeedback('Sin conexión: productos a instalar guardados en cola offline.');
+        onFeedback(`Sin conexión: ${instVocab.productsLower} guardados en cola offline.`);
       } else {
-        onFeedback('Productos a instalar actualizados.');
+        onFeedback(`${instVocab.productsTitle} actualizados.`);
         await onChanged();
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'No se pudieron guardar los productos a instalar.';
+        err instanceof Error
+          ? err.message
+          : `No se pudieron guardar los ${instVocab.productsLower}.`;
       setErrorMsg(msg);
       onFeedback(msg);
     } finally {
@@ -315,7 +321,7 @@ function InstallationProductsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-            <Package size={16} className="text-magenta" /> Productos a Instalar (
+            <Package size={16} className="text-magenta" /> {instVocab.productsTitle} (
             {normalizedInitial.length})
           </h2>
           {normalizedInitial.length > 0 && (
@@ -348,7 +354,7 @@ function InstallationProductsCard({
 
       {isDeleted ? (
         normalizedInitial.length === 0 ? (
-          <p className="text-xs text-mid-grey">No se han añadido productos a instalar todavía.</p>
+          <p className="text-xs text-mid-grey">No se han añadido {instVocab.productsLower} todavía.</p>
         ) : (
           <div className="divide-y divide-border border border-border rounded-sm">
             {normalizedInitial.map((prod) => (
@@ -368,7 +374,7 @@ function InstallationProductsCard({
         <form onSubmit={handleSave} className="space-y-3">
           {rows.length === 0 ? (
             <p className="text-xs text-mid-grey">
-              No se han añadido productos a instalar todavía.
+              No se han añadido {instVocab.productsLower} todavía.
             </p>
           ) : (
             <div className="space-y-2">
@@ -932,6 +938,7 @@ function InstallationScheduleCard({
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
 }) {
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const canEditSuggested = currentUser.role !== 'technician';
   const [scheduledDraft, setScheduledDraft] = useState<string[]>(scheduledDates);
   const [suggestedDraft, setSuggestedDraft] = useState<string[]>(suggestedDates);
@@ -967,9 +974,9 @@ function InstallationScheduleCard({
     const clean = normalizeDateKeys(scheduledDraft);
     const msg =
       clean.length === 0
-        ? 'Fechas acordadas de instalación eliminadas.'
+        ? `Fechas acordadas de ${instVocab.lowerSingular} eliminadas.`
         : clean.length === 1
-        ? 'Fecha acordada de instalación guardada.'
+        ? `Fecha acordada de ${instVocab.lowerSingular} guardada.`
         : `Planificación de ${clean.length} días guardada.`;
     await persistScheduledDates(clean, msg);
   };
@@ -1012,7 +1019,7 @@ function InstallationScheduleCard({
     <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-          <Calendar size={16} className="text-magenta" /> Planificación de la Instalación
+          <Calendar size={16} className="text-magenta" /> {instVocab.scheduleTitle}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           {scheduledDates.length > 0 && (
@@ -1308,25 +1315,28 @@ export function InstallationWorkflowSection({
     sugg: savedSuggestedDates,
   });
 
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
+
   return (
     <div className="space-y-4">
-      {/* 0. Productos a Instalar (opcionales al crear, editables en el parte) */}
+      {/* 0. Productos a Instalar / Montar */}
       <InstallationProductsCard
         key={productsKey}
         taskId={task.id}
         initialProducts={savedProducts}
+        instVocab={instVocab}
         currentUser={currentUser}
         isDeleted={isDeleted}
         onChanged={onChanged}
         onFeedback={onFeedback}
       />
 
-      {/* 1. Pedido de Instalación adjunto */}
+      {/* 1. Pedido de Instalación / Montaje adjunto */}
       <InstallationDocumentsCard
-        title="Pedido de Instalación"
+        title={instVocab.orderDoc}
         icon={<FileText size={16} className="text-magenta" />}
         attachments={orderAttachments}
-        emptyText="No se ha adjuntado ningún pedido de instalación todavía (admite PDF o imagen)."
+        emptyText={`No se ha adjuntado ningún ${instVocab.orderDoc.toLowerCase()} todavía (admite PDF o imagen).`}
         uploadButtonLabel="Adjuntar Pedido"
         uploadingLabel="Subiendo..."
         uploading={uploadingOrder}
@@ -1335,10 +1345,10 @@ export function InstallationWorkflowSection({
         currentUser={currentUser}
         onUploadFiles={(files) => void uploadDocuments(files, 'installation_order')}
         onPreview={(att) =>
-          setPreviewDoc({ attachment: att, sectionLabel: 'Pedido de Instalación' })
+          setPreviewDoc({ attachment: att, sectionLabel: instVocab.orderDoc })
         }
         onDelete={(att) =>
-          void handleDeleteDocument(att, 'Pedido de instalación eliminado.')
+          void handleDeleteDocument(att, `${instVocab.orderDoc} eliminado.`)
         }
       />
 

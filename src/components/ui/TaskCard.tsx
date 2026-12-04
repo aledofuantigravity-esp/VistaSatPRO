@@ -137,7 +137,7 @@ export const TaskCard = memo(function TaskCard({
                     {deptMeta.label}
                   </span>
                 )}
-                <TaskTypeBadge taskType={taskType} />
+                <TaskTypeBadge taskType={taskType} department={task.department} />
                 {sla && (
                   <span
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${sla.badgeClass}`}

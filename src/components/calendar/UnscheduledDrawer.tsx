@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { CalendarPlus, Check, ExternalLink, Inbox, X } from 'lucide-react';
 import { PriorityBadge, TaskTypeBadge } from '@/components/ui/Badge';
+import type { AdminDepartmentScope } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import {
   formatInstallationDatesSummary,
   getEffectiveInstallationSuggestedDates,
@@ -15,6 +17,7 @@ interface UnscheduledDrawerProps {
   installations: Task[];
   otherTasks: Task[];
   selectedDayKey: string;
+  departmentScope?: AdminDepartmentScope;
   savingTaskId: string | null;
   onAssignToSelectedDay: (task: Task) => Promise<void>;
   onConfirmSuggested?: (task: Task, suggestedDates: string[]) => Promise<void>;
@@ -26,12 +29,14 @@ export function UnscheduledDrawer({
   installations,
   otherTasks,
   selectedDayKey,
+  departmentScope = 'all',
   savingTaskId,
   onAssignToSelectedDay,
   onConfirmSuggested,
   onOpenDatePicker,
   onClose,
 }: UnscheduledDrawerProps) {
+  const instVocab = getInstallationVocabulary(departmentScope);
   const [tab, setTab] = useState<'installations' | 'other'>(() =>
     installations.length > 0 ? 'installations' : 'other'
   );
@@ -73,7 +78,7 @@ export function UnscheduledDrawer({
               : 'border-transparent text-mid-grey hover:text-charcoal'
           }`}
         >
-          Instalaciones ({installations.length})
+          {instVocab.plural} ({installations.length})
         </button>
         <button
           type="button"
@@ -92,8 +97,14 @@ export function UnscheduledDrawer({
         {activeList.length === 0 ? (
           <p className="text-xs text-mid-grey text-center py-6">
             {tab === 'installations'
-              ? 'Todas las instalaciones abiertas ya tienen fecha cerrada.'
-              : 'No hay RMA, CXC ni tareas pendientes sin fecha sugerida.'}
+              ? departmentScope === 'project'
+                ? 'Todos los montajes abiertos ya tienen fecha cerrada.'
+                : departmentScope === 'tech'
+                  ? 'Todas las instalaciones abiertas ya tienen fecha cerrada.'
+                  : 'No hay instalaciones ni montajes abiertos sin fecha cerrada.'
+              : departmentScope === 'project'
+                ? 'No hay tareas pendientes sin fecha sugerida.'
+                : 'No hay RMA, CXC ni tareas pendientes sin fecha sugerida.'}
           </p>
         ) : (
           activeList.map((task) => {
@@ -112,7 +123,7 @@ export function UnscheduledDrawer({
                     <span className="text-xs font-extrabold text-navy">
                       {task.code}
                     </span>
-                    <TaskTypeBadge taskType={task.task_type} />
+                    <TaskTypeBadge taskType={task.task_type} department={task.department} />
                   </div>
                   <PriorityBadge priority={task.priority} />
                 </div>

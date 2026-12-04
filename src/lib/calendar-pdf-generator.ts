@@ -10,12 +10,16 @@ import {
   getEffectiveMerchandiseChecks,
   getMerchandiseDeliveryNotes,
 } from '@/lib/merchandise-checks';
+import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
+import {
+  getInstallationVocabulary,
+  getTaskTypeShortLabel,
+} from '@/lib/task-type-labels';
 import {
   getTaskStatusLabel,
   resolveTaskType,
   TASK_PRIORITY_META,
-  TASK_TYPE_META,
   type TaskType,
 } from '@/types/database';
 
@@ -25,6 +29,7 @@ export interface CalendarPlanPdfInput {
   categoryLabel: string;
   techLabel: string;
   generatedBy?: string;
+  departmentScope?: AdminDepartmentScope;
   logoDataUrl?: string | null;
   events: CalendarEvent[];
   kpis: CalendarPeriodKpis;
@@ -189,12 +194,20 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
   y += 12;
 
   // ─── TIRA DE 4 KPIs ────────────────────────────────────────────────────────
+  const scope: AdminDepartmentScope = input.departmentScope || 'tech';
+  const scopeVocab = getInstallationVocabulary(scope);
+  const isProjectScope = scope === 'project';
   const kpiGap = 3;
   const kpiW = (CW - kpiGap * 3) / 4;
   const kpiH = 16;
   const kpiCards = [
     {
-      label: 'INST. CERRADAS',
+      label:
+        scope === 'project'
+          ? 'MONTAJES CERRADOS'
+          : scope === 'all'
+            ? 'INST./MONT. CERR.'
+            : 'INST. CERRADAS',
       value: String(input.kpis.installationsInPeriod),
       sub: `Hoy: ${input.kpis.installationsToday}`,
       accent: COLOR.PETROL,
@@ -202,7 +215,7 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
     {
       label: 'FECHAS SUGERIDAS',
       value: String(input.kpis.suggestedInPeriod),
-      sub: 'RMA / CXC / Tareas',
+      sub: isProjectScope ? 'Tareas' : 'RMA / CXC / Tareas',
       accent: COLOR.NAVY,
     },
     {
@@ -276,7 +289,9 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
     doc.setFontSize(8.5);
     setColorText(COLOR.MID_GREY);
     doc.text(
-      'No hay instalaciones cerradas ni tareas con fecha sugerida para los filtros actuales.',
+      sanitizePdfText(
+        `No hay ${scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para los filtros actuales.`
+      ),
       M + 4,
       y + 8.5
     );
@@ -374,13 +389,19 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         setColorText(COLOR.NAVY);
         doc.text(sanitizePdfText(t.code), M + 4, y + 4.8);
 
+        const taskDept = resolveDepartment(t.department);
+        const taskVocab = getInstallationVocabulary(taskDept);
         const kindTag = isInstClosed
-          ? `INSTALACION · CERRADA${dayCounter}`
+          ? `${taskVocab.singular.toUpperCase()} · ${
+              taskDept === 'project' ? 'CERRADO' : 'CERRADA'
+            }${dayCounter}`
           : isInstSuggested
-          ? `INST. · SUGERIDA${dayCounter}`
+          ? `${taskVocab.short.toUpperCase()} · ${
+              taskDept === 'project' ? 'SUGERIDO' : 'SUGERIDA'
+            }${dayCounter}`
           : isSla
           ? `VENC. SLA ${ev.timeLabel}`
-          : `${TASK_TYPE_META[tt].shortLabel.toUpperCase()} · SUGERIDA`;
+          : `${getTaskTypeShortLabel(tt, taskDept).toUpperCase()} · SUGERIDA`;
 
         const tagW = doc.getTextWidth(sanitizePdfText(kindTag)) + 4;
         const tagX = M + 28;

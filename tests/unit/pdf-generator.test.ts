@@ -309,4 +309,20 @@ describe('pdf-helpers y generateTaskPDF', () => {
     // El nombre del técnico verificador aparece en interno y no en copia cliente
     expect(internalText).toContain('Carlos');
   });
+
+  it('usa terminología de Montaje en PDF individual de Project', async () => {
+    const projTask = makeTask('installation');
+    projTask.department = 'project';
+    projTask.installation_products = [
+      { id: 'p-proj', name: 'Panel LED 75 pulgadas', qty: 2 },
+    ];
+
+    const blob = generateTaskPDF(projTask, sampleHistory, [], [], {
+      variant: 'client',
+    });
+    const text = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    expect(text).toContain('PARTE DE MONTAJE PROFESIONAL');
+    expect(text).toContain('PRODUCTOS A MONTAR');
+    expect(text).toContain('SOLICITUD DE MONTAJE');
+  });
 });

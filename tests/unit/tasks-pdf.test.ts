@@ -440,4 +440,45 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
     expect(rawText).toContain('ALB-LIST-01, ALB-LIST-02');
     expect(rawText).toContain('Sin observaciones adicionales.');
   });
+
+  it('adapta etiquetas a Montajes y omite bloques CXC/RMA en departamento Project', async () => {
+    const projectInst: Task = {
+      ...sampleTasks.find((t) => t.id === 'open-inst-unsched')!,
+      id: 'proj-inst-1',
+      code: 'VS-2026-0901',
+      department: 'project',
+    };
+    const projectTask: Task = {
+      ...sampleTasks.find((t) => t.id === 'open-task')!,
+      id: 'proj-task-1',
+      code: 'VS-2026-0902',
+      department: 'project',
+    };
+
+    const projectData = buildTasksPdfData({
+      tasks: [projectInst, projectTask],
+      viewer: { ...adminViewer, department: 'project' },
+      departmentScope: 'project',
+      now: fixedNow,
+    });
+
+    expect(projectData.resolutionByType.orderedByType.map((s) => s.taskType)).toEqual([
+      'installation',
+      'task',
+    ]);
+    expect(projectData.resolutionByType.orderedByType[0].label).toBe('Montaje');
+
+    const blob = generateTasksPDF({
+      tasks: [projectInst, projectTask],
+      viewer: adminViewer,
+      departmentScope: 'project',
+      now: fixedNow,
+    });
+    const text = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    expect(text).toContain('MONTAJES ABIERTOS');
+    expect(text).toContain('Montajes con Fecha de Montaje Asignada');
+    expect(text).toContain('Solicitud de montaje');
+    expect(text).not.toContain('INCIDENCIAS CXC ABIERTAS');
+    expect(text).not.toContain('INCIDENCIAS RMA ABIERTAS');
+  });
 });

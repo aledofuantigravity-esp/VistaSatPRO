@@ -29,9 +29,11 @@ import { useNotifications } from '@/hooks/useNotifications';
 import {
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
+  getEffectiveDepartmentScope,
   getUserRoleDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { getPendingOfflineActions } from '@/lib/offline-queue';
 import { useAppCache } from '@/store/app-cache';
 import { OfflineBanner } from '@/components/pwa/OfflineBanner';
@@ -134,6 +136,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
   const isAdmin = profile.role === 'admin';
+  const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const instVocab = getInstallationVocabulary(effectiveScope);
   const userDeptMeta = !isAdmin ? DEPARTMENT_META[resolveDepartment(profile.department)] : null;
   const scopeOptions: Array<{ value: AdminDepartmentScope; label: string }> = [
     { value: 'all', label: 'Global' },
@@ -143,7 +147,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const desktopLinks = [
     { href: '/dashboard', label: 'Panel General', icon: Home, show: true },
     { href: '/tasks', label: isCoord ? 'Todas las Tareas' : 'Mis Tareas', icon: ClipboardList, show: true },
-    { href: '/installations', label: 'Instalaciones', icon: CalendarClock, show: true },
+    { href: '/installations', label: instVocab.plural, icon: CalendarClock, show: true },
     { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
     { href: '/tasks/new', label: 'Nueva Tarea', icon: PlusCircle, show: true },
     { href: '/customers', label: 'Clientes', icon: Building2, show: true },
@@ -158,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/dashboard', label: 'Inicio', icon: Home },
     { href: '/tasks', label: 'Tareas', icon: ClipboardList },
     { href: '/tasks/new', label: 'Nueva', icon: PlusCircle },
-    { href: '/installations', label: 'Instal.', icon: CalendarClock },
+    { href: '/installations', label: instVocab.mobileNav, icon: CalendarClock },
   ];
 
   const moreLinks = [

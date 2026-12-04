@@ -415,6 +415,7 @@ export default function DashboardPage() {
           unscheduledInstallations={unscheduledInstallations}
           isCoord={isCoord}
           showDepartment={showDepartmentBadge}
+          departmentScope={effectiveScope}
         />
       )}
       </div>
@@ -422,7 +423,7 @@ export default function DashboardPage() {
       {/* Bloque Gráficas (siempre visible en escritorio, pestaña dedicada en móvil) */}
       {isCoord && !loading && (
         <div className={mobileDashTab !== 'charts' ? 'hidden sm:block' : 'block'}>
-          <DashboardCharts tasks={scopedTasks} />
+          <DashboardCharts tasks={scopedTasks} departmentScope={effectiveScope} />
         </div>
       )}
     </div>

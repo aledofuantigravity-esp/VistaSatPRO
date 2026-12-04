@@ -30,6 +30,7 @@ import {
   getLastResolutionAudit,
   isResolutionRequiredForClosure,
 } from '@/lib/task-notes';
+import { getInstallationVocabulary, getTaskTypeLabel } from '@/lib/task-type-labels';
 import {
   type Attachment,
   type Task,
@@ -37,7 +38,6 @@ import {
   getTaskStatusLabel,
   resolveTaskType,
   TASK_PRIORITY_META,
-  TASK_TYPE_META,
 } from '@/types/database';
 
 export type { PdfVariant };
@@ -130,18 +130,20 @@ export function generateTaskPDF(
   const MAX_Y = 276;
 
   const taskType = resolveTaskType(task);
+  const taskDept = resolveDepartment(task.department);
+  const instVocab = getInstallationVocabulary(taskDept);
   const installationProducts =
     taskType === 'installation'
       ? (task.installation_products || []).filter((p) => p.name.trim().length > 0)
       : [];
-  const typeLabel = TASK_TYPE_META[taskType]?.label ?? taskType;
+  const typeLabel = getTaskTypeLabel(taskType, taskDept);
   const statusLabel = getTaskStatusLabel(task.status);
   const priorityLabel = TASK_PRIORITY_META[task.priority]?.label ?? task.priority;
   const customerName = sanitizePdfText(task.customer?.name || 'Cliente no especificado');
 
   const headerSubtitle =
     taskType === 'installation'
-      ? 'PARTE DE INSTALACIÓN PROFESIONAL'
+      ? `PARTE DE ${instVocab.singular.toUpperCase()} PROFESIONAL`
       : taskType === 'cxc_incident'
       ? 'PARTE DE INCIDENCIA CXC'
       : taskType === 'task'
@@ -1000,7 +1002,11 @@ export function generateTaskPDF(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.5);
       setColorText(COLOR.NAVY);
-      doc.text(`PEDIDOS DE INSTALACIÓN ADJUNTOS (${orderAttachments.length}):`, M + 3.5, y + 5);
+      doc.text(
+        `PEDIDOS DE ${instVocab.singular.toUpperCase()} ADJUNTOS (${orderAttachments.length}):`,
+        M + 3.5,
+        y + 5
+      );
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.8);
       setColorText(COLOR.CHARCOAL);
@@ -1041,7 +1047,7 @@ export function generateTaskPDF(
   // Caja Descripción del Problema / Solicitud / Tarea
   const descTitle =
     taskType === 'installation'
-      ? 'SOLICITUD DE INSTALACIÓN'
+      ? `SOLICITUD DE ${instVocab.singular.toUpperCase()}`
       : taskType === 'task'
       ? 'DESCRIPCIÓN DE LA TAREA'
       : 'DESCRIPCIÓN DE LA INCIDENCIA / AVERÍA';
@@ -1169,9 +1175,9 @@ export function generateTaskPDF(
     }
   }
 
-  // ─── 5B. PRODUCTOS A INSTALAR (SOLO INSTALACIONES · CLIENTE E INTERNO) ───
+  // ─── 5B. PRODUCTOS A INSTALAR / MONTAR (SOLO INSTALACIONES/MONTAJES) ─────
   if (taskType === 'installation' && installationProducts.length > 0) {
-    addSectionTitle('Productos a Instalar');
+    addSectionTitle(instVocab.productsTitle);
 
     const colProdW = CW - 28;
 
@@ -1181,7 +1187,11 @@ export function generateTaskPDF(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       setColorText(COLOR.WHITE);
-      doc.text('PRODUCTO A INSTALAR', M + 3, y + 4.8);
+      doc.text(
+        taskDept === 'project' ? 'PRODUCTO A MONTAR' : 'PRODUCTO A INSTALAR',
+        M + 3,
+        y + 4.8
+      );
       doc.text('CANT.', pageWidth - M - 3, y + 4.8, { align: 'right' });
       y += 7.2;
     };
@@ -1470,7 +1480,11 @@ export function generateTaskPDF(
 
   if (photos.length === 1) {
     drawSingleLargeImageSection(
-      taskType === 'installation' ? 'Fotografías de la Instalación (1)' : 'Fotografías Adjuntas (1)',
+      taskType === 'installation'
+        ? taskDept === 'project'
+          ? 'Fotografías del Montaje (1)'
+          : 'Fotografías de la Instalación (1)'
+        : 'Fotografías Adjuntas (1)',
       photos,
       { maxImgW: 166, maxImgH: 92, badgePrefix: 'Foto' }
     );
@@ -1478,7 +1492,9 @@ export function generateTaskPDF(
     if (y > 210) addContinuationPage();
     addSectionTitle(
       taskType === 'installation'
-        ? `Fotografías de la Instalación (${photos.length})`
+        ? taskDept === 'project'
+          ? `Fotografías del Montaje (${photos.length})`
+          : `Fotografías de la Instalación (${photos.length})`
         : `Fotografías Adjuntas (${photos.length})`
     );
 

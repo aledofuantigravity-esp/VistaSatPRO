@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { getScopeDisplayLabel } from '@/lib/departments';
+import { getScopeDisplayLabel, resolveDepartment } from '@/lib/departments';
 import { formatDurationLabel, sanitizePdfText } from '@/lib/pdf-helpers';
 import { getMerchandiseDeliveryNotes } from '@/lib/merchandise-checks';
 import {
@@ -8,11 +8,14 @@ import {
   type ReportPdfVariant,
 } from '@/lib/report-analytics';
 import {
+  getInstallationVocabulary,
+  getTaskTypeShortLabel,
+} from '@/lib/task-type-labels';
+import {
   getTaskStatusLabel,
   normalizeTaskStatus,
   resolveTaskType,
   TASK_PRIORITY_META,
-  TASK_TYPE_META,
   type AdminDepartmentScope,
   type PartCatalogItem,
   type Profile,
@@ -141,6 +144,8 @@ async function urlToDataUrlSafe(url: string): Promise<string | null> {
  */
 export function generateReportPDF(input: ReportPdfInput): Blob {
   const variant: ReportPdfVariant = input.variant || 'internal';
+  const scope: AdminDepartmentScope = input.departmentScope || 'tech';
+  const scopeVocab = getInstallationVocabulary(scope);
   const analytics = computeReportAnalytics({
     tasks: input.tasks,
     partsCatalog: input.partsCatalog,
@@ -149,6 +154,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     topCustomers: input.topCustomers,
     filters: input.filters,
     variant,
+    departmentScope: scope,
   });
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -448,12 +454,22 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       label: 'TIEMPO MEDIO POR TIPO',
       value: '',
       sub: '',
-      segmentedRows: [
-        { label: 'CXC:', value: avgByType('cxc_incident'), color: COLOR.MAGENTA },
-        { label: 'RMA:', value: avgByType('rma_incident'), color: COLOR.NAVY },
-        { label: 'Inst.:', value: avgByType('installation'), color: COLOR.PETROL },
-        { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
-      ],
+      segmentedRows: (scope === 'project'
+        ? [
+            { label: 'Mont.:', value: avgByType('installation'), color: COLOR.PETROL },
+            { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
+          ]
+        : [
+            { label: 'CXC:', value: avgByType('cxc_incident'), color: COLOR.MAGENTA },
+            { label: 'RMA:', value: avgByType('rma_incident'), color: COLOR.NAVY },
+            {
+              label:
+                scope === 'all' ? 'Inst./Mont.:' : 'Inst.:',
+              value: avgByType('installation'),
+              color: COLOR.PETROL,
+            },
+            { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
+          ]),
     },
     {
       accent: kpis.urgentHighOpenCount > 0 ? COLOR.DANGER : COLOR.SUCCESS,
@@ -685,7 +701,8 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     });
   }
 
-  const miniW = (CW - 8 - 9) / 4;
+  const miniCount = Math.max(1, analytics.byType.length);
+  const miniW = (CW - 8 - 3 * (miniCount - 1)) / miniCount;
   analytics.byType.forEach((bt, idx) => {
     const mx = M + 4 + idx * (miniW + 3);
     const my = y + 16;
@@ -1019,17 +1036,17 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   }
 
   // ─── 5. BLOQUES OPERATIVOS ESPECIALIZADOS ─────────────────────────────────
-  // 5.1 Instalaciones y Productos a Instalar
+  // 5.1 Instalaciones / Montajes y Productos
   const inst = analytics.installationsSummary;
   if (inst.total > 0) {
-    addSectionTitle(`Instalaciones y Productos a Instalar (${inst.total})`);
+    addSectionTitle(`${scopeVocab.plural} y ${scopeVocab.productsTitle} (${inst.total})`);
 
     const instCardW = (CW - 9) / 4;
     const instCardH = 16;
     ensureSpace(instCardH + 6);
 
     const instCards = [
-      { label: 'INSTALACIONES', val: String(inst.total), sub: `${inst.open} ab. · ${inst.completed} cer.` },
+      { label: scopeVocab.plural.toUpperCase(), val: String(inst.total), sub: `${inst.open} ab. · ${inst.completed} cer.` },
       { label: 'FECHAS ACORDADAS', val: `${inst.scheduled} citadas`, sub: `${inst.unscheduled} sin fecha` },
       {
         label: 'COTEJO MERCANCÍA',
@@ -1074,8 +1091,8 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.6);
         setColorText(COLOR.WHITE);
-        doc.text('PRODUCTO A INSTALAR', M + 3, y + 4.6);
-        doc.text('INSTALACIONES', M + 145, y + 4.6, { align: 'right' });
+        doc.text(scope === 'project' ? 'PRODUCTO A MONTAR' : 'PRODUCTO A INSTALAR', M + 3, y + 4.6);
+        doc.text(scopeVocab.plural.toUpperCase(), M + 145, y + 4.6, { align: 'right' });
         doc.text('UNIDADES', M + CW - 3, y + 4.6, { align: 'right' });
         y += 6.8;
       };
@@ -1402,7 +1419,11 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
 
       doc.setFont('helvetica', 'normal');
       setColorText(COLOR.DARK_GREY);
-      doc.text(sanitizePdfText(TASK_TYPE_META[tt].shortLabel), M + 25, y + 4.1);
+      doc.text(
+        sanitizePdfText(getTaskTypeShortLabel(tt, resolveDepartment(t.department))),
+        M + 25,
+        y + 4.1
+      );
 
       setColorText(COLOR.CHARCOAL);
       const thirdCol = hideCustCol

@@ -137,7 +137,7 @@ export function TaskHeaderSection({
               {deptMeta.label}
             </span>
           )}
-          <TaskTypeBadge taskType={taskType} />
+          <TaskTypeBadge taskType={taskType} department={task.department} />
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
           {sla && (

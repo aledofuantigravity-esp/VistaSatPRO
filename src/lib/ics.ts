@@ -1,10 +1,12 @@
 import { isOpenTask } from '@/lib/dashboard-helpers';
+import { resolveDepartment } from '@/lib/departments';
 import {
   getEffectiveInstallationScheduledDates,
   groupConsecutiveDateRanges,
   shiftDateKey,
 } from '@/lib/installation-dates';
 import { toDateInputValue } from '@/lib/task-dates';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Task } from '@/types/database';
 
 /**
@@ -48,6 +50,7 @@ export function escapeIcsText(text: string): string {
  * compatibilidad horaria cuando la instalación tiene una única fecha con hora específica.
  */
 export function generateInstallationIcs(task: Task): string {
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const customerName = task.customer?.name || 'Cliente';
   const locationParts = [
     task.site_address || task.customer?.address,
@@ -88,7 +91,7 @@ export function generateInstallationIcs(task: Task): string {
         `DTSTAMP:${dtStamp}`,
         `DTSTART;VALUE=DATE:${formatIcsDateOnly(block.start)}`,
         `DTEND;VALUE=DATE:${formatIcsDateOnly(exclusiveEnd)}`,
-        `SUMMARY:${escapeIcsText(`Instalación ${task.code}${suffix} — ${customerName}`)}`,
+        `SUMMARY:${escapeIcsText(`${instVocab.singular} ${task.code}${suffix} — ${customerName}`)}`,
         ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
         `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
         'END:VEVENT'
@@ -102,7 +105,7 @@ export function generateInstallationIcs(task: Task): string {
       `DTSTAMP:${dtStamp}`,
       `DTSTART;VALUE=DATE:${formatIcsDateOnly(scheduledDates[0])}`,
       `DTEND;VALUE=DATE:${formatIcsDateOnly(exclusiveEnd)}`,
-      `SUMMARY:${escapeIcsText(`Instalación ${task.code} — ${customerName}`)}`,
+      `SUMMARY:${escapeIcsText(`${instVocab.singular} ${task.code} — ${customerName}`)}`,
       ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
       `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
       'END:VEVENT'
@@ -124,7 +127,7 @@ export function generateInstallationIcs(task: Task): string {
       `DTSTAMP:${dtStamp}`,
       `DTSTART:${formatIcsUtcDate(safeStart)}`,
       `DTEND:${formatIcsUtcDate(end)}`,
-      `SUMMARY:${escapeIcsText(`Instalación ${task.code} — ${customerName}`)}`,
+      `SUMMARY:${escapeIcsText(`${instVocab.singular} ${task.code} — ${customerName}`)}`,
       ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
       `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
       'END:VEVENT'
@@ -148,12 +151,13 @@ export function generateInstallationIcs(task: Task): string {
  * Descarga un archivo .ics listo para importar en Google Calendar, Apple Calendar u Outlook.
  */
 export function downloadInstallationIcs(task: Task): void {
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const icsContent = generateInstallationIcs(task);
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${task.code}_instalacion.ics`;
+  link.download = `${task.code}_${instVocab.fileSlug}.ics`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

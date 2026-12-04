@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   FileUp,
   Layers,
+  Lock,
   Package,
   PackagePlus,
   Plus,
@@ -32,12 +33,17 @@ import {
   DEPARTMENT_ORDER,
   resolveDepartment,
 } from '@/lib/departments';
+import {
+  getInstallationVocabulary,
+  getTaskTypeDescription,
+  getTaskTypeLabel,
+  isTaskTypeAllowedForDepartment,
+} from '@/lib/task-type-labels';
 import { formatInstallationDatesSummary } from '@/lib/installation-dates';
 import { dateInputToIso, formatDateOnlyEs } from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
-  TASK_TYPE_META,
   type Customer,
   type Department,
   type InstallationProductItem,
@@ -78,10 +84,21 @@ function NewTaskContent() {
   const isAdmin = profile?.role === 'admin';
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [taskType, setTaskType] = useState<TaskType>('rma_incident');
-  const [department, setDepartment] = useState<Department>(() =>
-    adminDepartmentScope === 'all' ? 'tech' : adminDepartmentScope
-  );
+  const [department, setDepartment] = useState<Department>(() => {
+    if (profile && profile.role !== 'admin') {
+      return resolveDepartment(profile.department);
+    }
+    return adminDepartmentScope === 'all' ? 'tech' : adminDepartmentScope;
+  });
+  const [taskType, setTaskType] = useState<TaskType>(() => {
+    const initDept =
+      profile && profile.role !== 'admin'
+        ? resolveDepartment(profile.department)
+        : adminDepartmentScope === 'all'
+        ? 'tech'
+        : adminDepartmentScope;
+    return initDept === 'project' ? 'installation' : 'rma_incident';
+  });
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [allActiveTechs, setAllActiveTechs] = useState<Profile[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -127,6 +144,7 @@ function NewTaskContent() {
   const effectiveDepartment: Department = isAdmin
     ? department
     : resolveDepartment(profile?.department);
+  const instVocab = getInstallationVocabulary(effectiveDepartment);
 
   const technicians = useMemo(
     () =>
@@ -138,6 +156,9 @@ function NewTaskContent() {
 
   const handleSelectDepartment = (nextDept: Department) => {
     setDepartment(nextDept);
+    if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) {
+      setTaskType('installation');
+    }
     const deptTechs = allActiveTechs.filter(
       (t) => resolveDepartment(t.department) === nextDept
     );
@@ -174,12 +195,15 @@ function NewTaskContent() {
       const params = new URLSearchParams(window.location.search);
       const preselectedType = params.get('type');
       if (
-        preselectedType === 'installation' ||
-        preselectedType === 'rma_incident' ||
-        preselectedType === 'cxc_incident' ||
-        preselectedType === 'task'
+        (preselectedType === 'installation' ||
+          preselectedType === 'rma_incident' ||
+          preselectedType === 'cxc_incident' ||
+          preselectedType === 'task') &&
+        isTaskTypeAllowedForDepartment(preselectedType, initialDept)
       ) {
         setTaskType(preselectedType);
+      } else if (initialDept === 'project') {
+        setTaskType('installation');
       }
 
       const preselectedCust = params.get('customerId');
@@ -280,11 +304,11 @@ function NewTaskContent() {
     e.target.value = '';
     if (!file) return;
     if (!isAllowedInstallationDoc(file)) {
-      setError('El pedido de instalación debe ser PDF o imagen (JPG, PNG, WEBP).');
+      setError(`El ${instVocab.orderDoc.toLowerCase()} debe ser PDF o imagen (JPG, PNG, WEBP).`);
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setError('El pedido de instalación supera el máximo permitido de 10 MB.');
+      setError(`El ${instVocab.orderDoc.toLowerCase()} supera el máximo permitido de 10 MB.`);
       return;
     }
     setError(null);
@@ -430,12 +454,12 @@ function NewTaskContent() {
         profile
       );
 
-      // Si es Instalación y adjuntó pedido o documentos de interés, subirlos automáticamente
+      // Si es Instalación/Montaje y adjuntó pedido o documentos de interés, subirlos automáticamente
       if (taskType === 'installation' && orderFile) {
         await uploadTaskAttachment(
           created.id,
           orderFile,
-          `Pedido de instalación: ${orderFile.name}`,
+          `${instVocab.orderDoc}: ${orderFile.name}`,
           profile,
           { kind: 'installation_order' }
         );
@@ -469,7 +493,7 @@ function NewTaskContent() {
     ? profile
     : singleTechnician || technicians.find((t) => t.id === assignedTo);
 
-  const typeMeta = TASK_TYPE_META[taskType];
+  const resolvedTaskTypeLabel = getTaskTypeLabel(taskType, effectiveDepartment);
 
   const getTypeIcon = (type: TaskType) => {
     switch (type) {
@@ -493,7 +517,7 @@ function NewTaskContent() {
         <div>
           <h1 className="text-xl font-bold text-charcoal">Nueva Tarea</h1>
           <p className="text-xs text-mid-grey">
-            Paso {step} de 3 · {typeMeta.label} · Código correlativo automático
+            Paso {step} de 3 · {resolvedTaskTypeLabel} · Código correlativo automático
           </p>
         </div>
       </div>
@@ -506,7 +530,7 @@ function NewTaskContent() {
             n: 2,
             label:
               taskType === 'installation'
-                ? '2. Instalación'
+                ? `2. ${instVocab.singular}`
                 : taskType === 'cxc_incident'
                 ? '2. Datos CXC'
                 : taskType === 'task'
@@ -576,30 +600,59 @@ function NewTaskContent() {
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {TASK_TYPE_ORDER.map((tType) => {
-                  const meta = TASK_TYPE_META[tType];
-                  const active = taskType === tType;
+                  const allowed = isTaskTypeAllowedForDepartment(
+                    tType,
+                    effectiveDepartment
+                  );
+                  const active = taskType === tType && allowed;
+                  const typeLabel = getTaskTypeLabel(tType, effectiveDepartment);
+                  const typeDesc = getTaskTypeDescription(tType, effectiveDepartment);
                   return (
                     <button
                       key={tType}
                       type="button"
-                      onClick={() => setTaskType(tType)}
+                      disabled={!allowed}
+                      onClick={() => {
+                        if (allowed) setTaskType(tType);
+                      }}
                       className={`p-3 border-2 text-left transition-all rounded-sm flex items-start gap-2.5 ${
-                        active
+                        !allowed
+                          ? 'opacity-45 bg-off-white/40 border-border/60 cursor-not-allowed'
+                          : active
                           ? 'border-magenta bg-navy/5'
                           : 'border-border bg-off-white/60 hover:border-navy/40'
                       }`}
                     >
                       <span
                         className={`p-2 rounded-sm flex-shrink-0 ${
-                          active ? 'bg-navy text-white' : 'bg-white text-navy border border-border'
+                          !allowed
+                            ? 'bg-off-white text-mid-grey border border-border/60'
+                            : active
+                            ? 'bg-navy text-white'
+                            : 'bg-white text-navy border border-border'
                         }`}
                       >
-                        {getTypeIcon(tType)}
+                        {!allowed ? <Lock size={16} /> : getTypeIcon(tType)}
                       </span>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-charcoal">{meta.label}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p
+                            className={`text-sm font-bold ${
+                              !allowed ? 'text-mid-grey' : 'text-charcoal'
+                            }`}
+                          >
+                            {typeLabel}
+                          </p>
+                          {!allowed && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase bg-border/60 text-dark-grey rounded-xs flex-shrink-0">
+                              Solo Tech
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-mid-grey leading-snug mt-0.5">
-                          {meta.description}
+                          {!allowed
+                            ? 'No disponible en Project (solo Montajes y Tareas).'
+                            : typeDesc}
                         </p>
                       </div>
                     </button>
@@ -726,19 +779,19 @@ function NewTaskContent() {
 
         {step === 2 && (
           <>
-            {/* ── BLOQUE ESPECÍFICO: INSTALACIÓN ─────────────────────────── */}
+            {/* ── BLOQUE ESPECÍFICO: INSTALACIÓN / MONTAJE ───────────────── */}
             {taskType === 'installation' && (
               <>
                 <div className="p-3 bg-petrol/10 border-l-4 border-petrol text-xs text-charcoal">
-                  <strong>Solicitud de Instalación:</strong> Adjunta el pedido de instalación y
-                  los documentos de interés (PDF o imágenes). La fecha acordada se fijará dentro
-                  del parte una vez creado.
+                  <strong>Solicitud de {instVocab.singular}:</strong> Adjunta el{' '}
+                  {instVocab.orderDoc.toLowerCase()} y los documentos de interés (PDF o
+                  imágenes). La fecha acordada se fijará dentro del parte una vez creado.
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Equipo / Sistema a instalar
+                      Equipo / Sistema ({instVocab.lowerSingular})
                     </label>
                     <input
                       type="text"
@@ -764,22 +817,23 @@ function NewTaskContent() {
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Solicitud de instalación / Alcance (opcional)
+                    Solicitud de {instVocab.lowerSingular} / Alcance (opcional)
                   </label>
                   <textarea
                     rows={3}
                     value={problemDesc}
                     onChange={(e) => setProblemDesc(e.target.value)}
-                    placeholder="Indica detalles de la solicitud de instalación, ubicación, red, requisitos (opcional)..."
+                    placeholder={`Indica detalles de la solicitud de ${instVocab.lowerSingular}, ubicación, red, requisitos (opcional)...`}
                     className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                   />
                 </div>
 
-                {/* Productos a instalar (opcional, exclusivo de Instalaciones) */}
+                {/* Productos a instalar/montar */}
                 <div className="space-y-2 pt-2 border-t border-border">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-bold uppercase text-navy flex items-center gap-1.5">
-                      <Package size={14} className="text-magenta" /> Productos a instalar (opcional)
+                      <Package size={14} className="text-magenta" /> {instVocab.productsTitle}{' '}
+                      (opcional)
                     </label>
                     <button
                       type="button"
@@ -846,7 +900,7 @@ function NewTaskContent() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs font-bold uppercase text-mid-grey mb-1 flex items-center gap-1">
-                      <FileUp size={13} className="text-magenta" /> Adjuntar Pedido de Instalación
+                      <FileUp size={13} className="text-magenta" /> Adjuntar {instVocab.orderDoc}
                     </label>
                     <label className="relative flex items-center justify-center gap-2 px-3 py-2.5 bg-bg-input border border-dashed border-navy/50 text-xs font-bold text-navy cursor-pointer hover:bg-navy/5 min-h-[46px]">
                       <FileUp size={15} />
@@ -1274,7 +1328,7 @@ function NewTaskContent() {
                     <InstallationMultiDatePicker
                       value={suggestedInstallationDates}
                       onChange={setSuggestedInstallationDates}
-                      label="Fechas sugeridas de instalación (opcional)"
+                      label={`Fechas sugeridas de ${instVocab.lowerSingular} (opcional)`}
                       helperText="Propón una o varias fechas orientativas (seguidas o salteadas). Aparecerán en el Calendario como sugeridas hasta que se confirmen las fechas acordadas con el cliente."
                     />
                   </div>
@@ -1321,7 +1375,7 @@ function NewTaskContent() {
                 <strong>Departamento:</strong> {DEPARTMENT_META[effectiveDepartment].label}
               </p>
               <p>
-                <strong>Tipo:</strong> {typeMeta.label}
+                <strong>Tipo:</strong> {resolvedTaskTypeLabel}
               </p>
               <p>
                 <strong>Cliente:</strong> {displayCustomerName}
@@ -1348,7 +1402,7 @@ function NewTaskContent() {
                       : 'Pendiente de acordar dentro del parte'}
                   </p>
                   <p>
-                    <strong>Productos a instalar:</strong>{' '}
+                    <strong>{instVocab.productsTitle}:</strong>{' '}
                     {normalizedInstallationProducts.length > 0
                       ? normalizedInstallationProducts
                           .map((p) => `${p.name} (x${p.qty})`)

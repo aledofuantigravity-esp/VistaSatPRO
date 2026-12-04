@@ -10,12 +10,18 @@ import {
   getEffectiveInstallationScheduledDates,
   getInstallationSortDateKey,
 } from '@/lib/installation-dates';
+import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import { getScopedTasksForRole } from '@/lib/task-list-helpers';
 import {
+  getInstallationVocabulary,
+  getTaskTypeLabel,
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
+import {
   normalizeTaskStatus,
   resolveTaskType,
-  TASK_TYPE_META,
   type Profile,
   type Task,
   type TaskType,
@@ -100,13 +106,19 @@ const CLOSURE_TYPE_ORDER: TaskType[] = [
  */
 export function buildTasksPdfData(input: {
   tasks: Task[];
-  viewer: Pick<Profile, 'id' | 'role' | 'full_name'>;
+  viewer: Pick<Profile, 'id' | 'role' | 'full_name'> & {
+    department?: Profile['department'];
+  };
+  departmentScope?: AdminDepartmentScope;
   now?: Date;
 }): TasksPdfData {
   const now = input.now ?? new Date();
   const isCoord =
     input.viewer.role === 'admin' || input.viewer.role === 'coordinator';
   const scope: TasksPdfScope = isCoord ? 'admin' : 'technician';
+  const effectiveDeptScope: AdminDepartmentScope =
+    input.departmentScope ||
+    (input.viewer.role === 'admin' ? 'tech' : resolveDepartment(input.viewer.department));
 
   // Excluir papelera siempre y acotar por rol (técnico: solo sus partes; admin: todos los usuarios)
   const scopedActive = getScopedTasksForRole(input.tasks, input.viewer).active;
@@ -153,7 +165,8 @@ export function buildTasksPdfData(input: {
     }
 
     const customerName = t.customer?.name || 'Cliente';
-    const typeLabel = TASK_TYPE_META[tt].shortLabel;
+    const taskDept = resolveDepartment(t.department);
+    const typeLabel = getTaskTypeShortLabel(tt, taskDept);
 
     if (sla?.state === 'overdue' || sla?.state === 'due_today') {
       immediateAlerts.push({
@@ -171,11 +184,14 @@ export function buildTasksPdfData(input: {
         schedTag.label.startsWith('Mañana') ||
         schedTag.label.startsWith('En curso')
       ) {
+        const taskVocab = getInstallationVocabulary(taskDept);
         immediateAlerts.push({
           code: t.code,
           customerName,
           typeLabel,
-          reason: `Instalación acordada: ${schedTag.label}`,
+          reason: `${taskVocab.singular} ${
+            taskDept === 'project' ? 'acordado' : 'acordada'
+          }: ${schedTag.label}`,
           isUrgent: schedTag.isPast || schedTag.label.startsWith('Hoy'),
         });
       }
@@ -231,9 +247,16 @@ export function buildTasksPdfData(input: {
 
   // Tiempos medios de cierre segmentados por tipo (sobre el ámbito completo de partes activos/cerrados del rol)
   const rawStats = computeResolutionStatsByType(scopedActive);
-  const orderedByType = CLOSURE_TYPE_ORDER.map(
-    (tt) => rawStats.byType.find((item) => item.taskType === tt)!
-  );
+  const visibleTypes = getVisibleTaskTypesForScope(effectiveDeptScope);
+  const orderedByType = CLOSURE_TYPE_ORDER.filter((tt) =>
+    visibleTypes.includes(tt)
+  ).map((tt) => {
+    const stat = rawStats.byType.find((item) => item.taskType === tt)!;
+    return {
+      ...stat,
+      label: getTaskTypeLabel(tt, effectiveDeptScope),
+    };
+  });
 
   return {
     scope,

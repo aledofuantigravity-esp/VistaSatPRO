@@ -10,7 +10,9 @@ import {
   getEffectiveInstallationSuggestedDates,
   normalizeDateKeys,
 } from '@/lib/installation-dates';
+import { resolveDepartment } from '@/lib/departments';
 import { formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
 
 interface ScheduleModalProps {
@@ -31,6 +33,7 @@ export function CalendarScheduleModal({
   const todayKey = toLocalDateKey(new Date());
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
   const isInstallation = resolveTaskType(task) === 'installation';
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
 
   const existingInstDates = getEffectiveInstallationScheduledDates(task);
   const suggestedInstDates = getEffectiveInstallationSuggestedDates(task);
@@ -72,7 +75,7 @@ export function CalendarScheduleModal({
             <h3 className="text-base font-extrabold text-charcoal flex items-center gap-2">
               <Calendar size={17} className="text-magenta" />
               {isInstallation
-                ? 'Fechas Cerradas de Instalación'
+                ? `Fechas Cerradas de ${instVocab.singular}`
                 : 'Fecha Sugerida de Tarea'}
             </h3>
             <p className="text-xs text-mid-grey mt-0.5">
@@ -99,7 +102,7 @@ export function CalendarScheduleModal({
           <InstallationMultiDatePicker
             value={instDates}
             onChange={setInstDates}
-            label="Días acordados de instalación"
+            label={`Días acordados de ${instVocab.lowerSingular}`}
             compact
             suggestedQuickDates={suggestedInstDates}
             suggestedQuickLabel="Copiar sugeridas"

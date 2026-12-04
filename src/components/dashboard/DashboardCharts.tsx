@@ -22,10 +22,16 @@ import {
 } from '@/lib/dashboard-helpers';
 import { getUserRoleDisplayLabel } from '@/lib/departments';
 import {
+  getInstallationVocabulary,
+  getTaskTypeLabel,
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
+import {
   normalizeTaskStatus,
   resolveTaskType,
   TASK_STATUS_META,
-  TASK_TYPE_META,
+  type AdminDepartmentScope,
   type Task,
   type TaskStatus,
   type TaskType,
@@ -33,6 +39,7 @@ import {
 
 interface DashboardChartsProps {
   tasks: Task[];
+  departmentScope?: AdminDepartmentScope;
 }
 
 type MobileChartTab = 'timeline' | 'types' | 'status' | 'creators';
@@ -46,13 +53,6 @@ const CREATOR_CHART_COLORS = [
   '#EA7267',
 ];
 
-const TYPE_CARD_LABEL: Record<TaskType, string> = {
-  installation: 'Instalaciones',
-  rma_incident: 'Incidencias RMA',
-  cxc_incident: 'Incidencias CXC',
-  task: 'Tareas',
-};
-
 const TYPE_CHART_COLORS: Record<TaskType, string> = {
   installation: '#004876',
   rma_incident: '#002169',
@@ -60,7 +60,10 @@ const TYPE_CHART_COLORS: Record<TaskType, string> = {
   task: '#5E3654',
 };
 
-export function DashboardCharts({ tasks }: DashboardChartsProps) {
+export function DashboardCharts({
+  tasks,
+  departmentScope = 'all',
+}: DashboardChartsProps) {
   const [mounted, setMounted] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
   const [mobileTab, setMobileTab] = useState<MobileChartTab>('timeline');
@@ -91,14 +94,25 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
     borderRadius: '6px',
   };
 
+  const visibleTypes = useMemo(
+    () => getVisibleTaskTypesForScope(departmentScope),
+    [departmentScope]
+  );
+  const instVocab = getInstallationVocabulary(departmentScope);
+
   // 0. Estadística de Tiempo Medio de Cierre diferenciado por Tipo de Parte
   const resolutionStats = useMemo(() => computeResolutionStatsByType(tasks), [tasks]);
+  const visibleResolutionByType = useMemo(
+    () =>
+      resolutionStats.byType.filter((s) => visibleTypes.includes(s.taskType)),
+    [resolutionStats.byType, visibleTypes]
+  );
   const maxAvgHours = useMemo(() => {
-    const values = resolutionStats.byType
+    const values = visibleResolutionByType
       .map((s) => s.avgHours ?? 0)
       .filter((v) => v > 0);
     return values.length > 0 ? Math.max(...values) : 1;
-  }, [resolutionStats]);
+  }, [visibleResolutionByType]);
 
   // 1. Evolución últimos 14 días (abiertos vs. completados)
   const timelineData = useMemo(() => {
@@ -133,24 +147,23 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
   const typeBreakdown = useMemo(() => {
     const source = typeScope === 'active' ? tasks.filter(isOpenTask) : tasks;
     const total = source.length;
-    const order: TaskType[] = ['installation', 'rma_incident', 'cxc_incident', 'task'];
 
     return {
       total,
-      items: order.map((tt) => {
+      items: visibleTypes.map((tt) => {
         const count = source.filter((t) => resolveTaskType(t) === tt).length;
         const pct = total > 0 ? Math.round((count / total) * 100) : 0;
         return {
           taskType: tt,
-          name: TASK_TYPE_META[tt].label,
-          shortName: TASK_TYPE_META[tt].shortLabel,
+          name: getTaskTypeLabel(tt, departmentScope),
+          shortName: getTaskTypeShortLabel(tt, departmentScope),
           count,
           pct,
           color: TYPE_CHART_COLORS[tt],
         };
       }),
     };
-  }, [tasks, typeScope]);
+  }, [tasks, typeScope, visibleTypes, departmentScope]);
 
   // 3. Partes por Estado (Barras horizontales limpias con los 4 estados únicos)
   const statusData = useMemo(() => {
@@ -249,13 +262,25 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-          {resolutionStats.byType.map((item) => {
+        <div
+          className={`grid grid-cols-2 ${
+            visibleResolutionByType.length === 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-4'
+          } gap-2.5 sm:gap-3`}
+        >
+          {visibleResolutionByType.map((item) => {
             const barPct =
               item.avgHours !== null && maxAvgHours > 0
                 ? Math.max(8, Math.round((item.avgHours / maxAvgHours) * 100))
                 : 0;
             const barColor = TYPE_CHART_COLORS[item.taskType];
+            const cardLabel =
+              item.taskType === 'installation'
+                ? instVocab.plural
+                : item.taskType === 'rma_incident'
+                  ? 'Incidencias RMA'
+                  : item.taskType === 'cxc_incident'
+                    ? 'Incidencias CXC'
+                    : 'Tareas';
 
             return (
               <div
@@ -264,7 +289,7 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
               >
                 <div className="flex items-center justify-between gap-1.5 min-w-0">
                   <span className="text-xs font-bold text-dark-grey truncate">
-                    {TYPE_CARD_LABEL[item.taskType]}
+                    {cardLabel}
                   </span>
                   <span
                     className="w-2.5 h-2.5 rounded-full flex-shrink-0"
@@ -406,7 +431,9 @@ export function DashboardCharts({ tasks }: DashboardChartsProps) {
                   Distribución por Tipo de Parte
                 </h2>
                 <p className="text-xs text-mid-grey mt-0.5">
-                  Reparto operativo entre Instalación, RMA, CXC y Tareas
+                  {departmentScope === 'project'
+                    ? 'Reparto operativo entre Montajes y Tareas'
+                    : `Reparto operativo entre ${instVocab.singular}, RMA, CXC y Tareas`}
                 </p>
               </div>
               <div className="inline-flex border border-border rounded-xs overflow-hidden text-[11px] font-bold">

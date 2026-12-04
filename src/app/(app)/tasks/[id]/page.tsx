@@ -84,6 +84,7 @@ import {
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { resolveDepartment } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
 import {
@@ -561,6 +562,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     setFinishInstallError(null);
     suppressReloadRef.current = true;
     try {
+      const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
       const hasExistingPhysical = attachments.some(isPhysicalWorkOrderAttachment);
       await updateTaskFields(
         task.id,
@@ -571,14 +573,17 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       setShowFinishInstallModal(false);
       showTempMessage(
         hasExistingPhysical
-          ? 'Instalación finalizada y marcada como Completada.'
-          : 'Instalación cerrada como Completada sin parte de trabajo físico adjunto.'
+          ? `${instVocab.singular} finalizada y marcada como Completada.`
+          : `${instVocab.singular} cerrada como Completada sin parte de trabajo físico adjunto.`
       );
       suppressReloadRef.current = false;
       await load(true);
     } catch (err) {
+      const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
       setFinishInstallError(
-        err instanceof Error ? err.message : 'No se pudo finalizar la instalación.'
+        err instanceof Error
+          ? err.message
+          : `No se pudo finalizar ${instVocab.articleLower}.`
       );
     } finally {
       suppressReloadRef.current = false;
@@ -597,7 +602,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       await updateTaskFields(task.id, { physical_work_order_attached: true }, profile);
       await updateTaskStatus(task.id, 'completed', profile);
       setShowFinishInstallModal(false);
-      showTempMessage('Parte de trabajo físico adjuntado e instalación Completada.');
+      const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
+      showTempMessage(
+        `Parte de trabajo físico adjuntado y ${instVocab.lowerSingular} Completada.`
+      );
       suppressReloadRef.current = false;
       await load(true);
     } catch (err) {
@@ -782,7 +790,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         aria-label="Acceso rápido a secciones del parte"
         className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar pb-0.5"
       >
-        {getTaskQuickNavItems(taskType).map((item) => (
+        {getTaskQuickNavItems(taskType, task.department).map((item) => (
           <button
             key={item.key}
             type="button"
@@ -795,7 +803,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       </nav>
 
       {(() => {
-        const galleryMeta = getTaskGalleryMeta(taskType);
+        const galleryMeta = getTaskGalleryMeta(taskType, task.department);
+        const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
 
         const renderSection = (sectionKey: TaskDetailSectionKey) => {
           switch (sectionKey) {
@@ -806,7 +815,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
                       <Wrench size={16} className="text-magenta" />{' '}
                       {taskType === 'installation'
-                        ? 'Solicitud de Instalación y Equipo'
+                        ? `Solicitud de ${instVocab.singular} y Equipo`
                         : taskType === 'cxc_incident'
                         ? 'Equipo e Incidencia CXC'
                         : taskType === 'task'
@@ -1151,6 +1160,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       {showFinishInstallModal && (
         <FinishInstallationModal
           taskCode={task.code}
+          department={task.department}
           submitting={finishingInstall}
           error={finishInstallError}
           onClose={() => {

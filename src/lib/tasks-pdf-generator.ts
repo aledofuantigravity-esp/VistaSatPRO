@@ -14,9 +14,11 @@ import { sanitizePdfText } from '@/lib/pdf-helpers';
 import {
   getEffectiveDepartmentScope,
   getScopeDisplayLabel,
+  resolveDepartment,
 } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
 import { buildTasksPdfData } from '@/lib/tasks-pdf-data';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import {
   normalizeTaskStatus,
   resolveTaskType,
@@ -118,9 +120,15 @@ async function urlToDataUrlSafe(url: string): Promise<string | null> {
  */
 export function generateTasksPDF(input: TasksPdfInput): Blob {
   const now = input.now ?? new Date();
+  const effectiveDeptScope =
+    input.departmentScope || getEffectiveDepartmentScope(input.viewer);
+  const deptScopeLabel = getScopeDisplayLabel(effectiveDeptScope);
+  const deptVocab = getInstallationVocabulary(effectiveDeptScope);
+  const isProjectScope = effectiveDeptScope === 'project';
   const data = buildTasksPdfData({
     tasks: input.tasks,
     viewer: input.viewer,
+    departmentScope: effectiveDeptScope,
     now,
   });
 
@@ -304,9 +312,6 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   doc.roundedRect(M, 27.5, CW, 7.6, 1.1, 1.1, 'FD');
   setColorFill(COLOR.MAGENTA);
   doc.rect(M, 27.5, 1.6, 7.6, 'F');
-  const effectiveDeptScope =
-    input.departmentScope || getEffectiveDepartmentScope(input.viewer);
-  const deptScopeLabel = getScopeDisplayLabel(effectiveDeptScope);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.6);
@@ -363,23 +368,32 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     },
     {
       accent: COLOR.PETROL,
-      label: 'INSTALACIONES',
+      label: deptVocab.plural.toUpperCase(),
       value: String(kpis.instScheduledCount + kpis.instUnscheduledCount),
       sub: `${kpis.instScheduledCount} con fecha · ${kpis.instUnscheduledCount} sin fecha`,
     },
     {
       accent: COLOR.PLUM,
       label: 'POR CATEGORIA',
-      segmented: [
-        { label: 'CXC:', value: kpis.cxcCount, color: COLOR.MAGENTA },
-        { label: 'RMA:', value: kpis.rmaCount, color: COLOR.NAVY },
-        {
-          label: 'Inst.:',
-          value: kpis.instScheduledCount + kpis.instUnscheduledCount,
-          color: COLOR.PETROL,
-        },
-        { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
-      ],
+      segmented: isProjectScope
+        ? [
+            {
+              label: `${deptVocab.short}:`,
+              value: kpis.instScheduledCount + kpis.instUnscheduledCount,
+              color: COLOR.PETROL,
+            },
+            { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
+          ]
+        : [
+            { label: 'CXC:', value: kpis.cxcCount, color: COLOR.MAGENTA },
+            { label: 'RMA:', value: kpis.rmaCount, color: COLOR.NAVY },
+            {
+              label: `${deptVocab.short}:`,
+              value: kpis.instScheduledCount + kpis.instUnscheduledCount,
+              color: COLOR.PETROL,
+            },
+            { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
+          ],
     },
   ];
 
@@ -486,12 +500,19 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       doc.setFontSize(7.2);
       setColorText(COLOR.WHITE);
       doc.text('TECNICO', M + 3, y + 4.6);
-      doc.text('TOTAL', M + 82, y + 4.6, { align: 'right' });
-      doc.text('CXC', M + 102, y + 4.6, { align: 'right' });
-      doc.text('RMA', M + 122, y + 4.6, { align: 'right' });
-      doc.text('INST.', M + 142, y + 4.6, { align: 'right' });
-      doc.text('TAREAS', M + 162, y + 4.6, { align: 'right' });
-      doc.text('URG./ALTA', M + CW - 3, y + 4.6, { align: 'right' });
+      if (isProjectScope) {
+        doc.text('TOTAL', M + 100, y + 4.6, { align: 'right' });
+        doc.text('MONTAJES', M + 128, y + 4.6, { align: 'right' });
+        doc.text('TAREAS', M + 154, y + 4.6, { align: 'right' });
+        doc.text('URG./ALTA', M + CW - 3, y + 4.6, { align: 'right' });
+      } else {
+        doc.text('TOTAL', M + 82, y + 4.6, { align: 'right' });
+        doc.text('CXC', M + 102, y + 4.6, { align: 'right' });
+        doc.text('RMA', M + 122, y + 4.6, { align: 'right' });
+        doc.text(deptVocab.short.toUpperCase(), M + 142, y + 4.6, { align: 'right' });
+        doc.text('TAREAS', M + 162, y + 4.6, { align: 'right' });
+        doc.text('URG./ALTA', M + CW - 3, y + 4.6, { align: 'right' });
+      }
       y += 6.8;
     };
 
@@ -514,16 +535,27 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(row.name).slice(0, 34), M + 3, y + 4.2);
 
-      doc.setFont('helvetica', 'bold');
-      setColorText(COLOR.NAVY);
-      doc.text(String(row.total), M + 82, y + 4.2, { align: 'right' });
+      if (isProjectScope) {
+        doc.setFont('helvetica', 'bold');
+        setColorText(COLOR.NAVY);
+        doc.text(String(row.total), M + 100, y + 4.2, { align: 'right' });
 
-      doc.setFont('helvetica', 'normal');
-      setColorText(COLOR.DARK_GREY);
-      doc.text(String(row.cxc), M + 102, y + 4.2, { align: 'right' });
-      doc.text(String(row.rma), M + 122, y + 4.2, { align: 'right' });
-      doc.text(String(row.installations), M + 142, y + 4.2, { align: 'right' });
-      doc.text(String(row.tasks), M + 162, y + 4.2, { align: 'right' });
+        doc.setFont('helvetica', 'normal');
+        setColorText(COLOR.DARK_GREY);
+        doc.text(String(row.installations), M + 128, y + 4.2, { align: 'right' });
+        doc.text(String(row.tasks), M + 154, y + 4.2, { align: 'right' });
+      } else {
+        doc.setFont('helvetica', 'bold');
+        setColorText(COLOR.NAVY);
+        doc.text(String(row.total), M + 82, y + 4.2, { align: 'right' });
+
+        doc.setFont('helvetica', 'normal');
+        setColorText(COLOR.DARK_GREY);
+        doc.text(String(row.cxc), M + 102, y + 4.2, { align: 'right' });
+        doc.text(String(row.rma), M + 122, y + 4.2, { align: 'right' });
+        doc.text(String(row.installations), M + 142, y + 4.2, { align: 'right' });
+        doc.text(String(row.tasks), M + 162, y + 4.2, { align: 'right' });
+      }
 
       doc.setFont('helvetica', 'bold');
       setColorText(row.urgentHigh > 0 ? COLOR.DANGER : COLOR.MID_GREY);
@@ -630,7 +662,10 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       ? (doc.splitTextToSize(sanitizePdfText(detailHeader), CW - 10) as string[]).slice(0, 3)
       : [];
 
-    const descPrefix = tt === 'installation' ? 'Solicitud de instalación: ' : '';
+    const descPrefix =
+      tt === 'installation'
+        ? `Solicitud de ${getInstallationVocabulary(resolveDepartment(task.department)).lowerSingular}: `
+        : '';
     const descBody =
       task.problem_desc?.trim() ||
       (tt === 'installation' ? 'Sin observaciones adicionales.' : 'Sin descripción.');
@@ -799,14 +834,20 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   };
 
   // Bloques segmentados solicitados
-  renderSectionList('Incidencias CXC Abiertas', data.sections.cxc, COLOR.MAGENTA);
-  renderSectionList('Incidencias RMA Abiertas', data.sections.rma, COLOR.NAVY);
+  if (!isProjectScope) {
+    renderSectionList('Incidencias CXC Abiertas', data.sections.cxc, COLOR.MAGENTA);
+    renderSectionList('Incidencias RMA Abiertas', data.sections.rma, COLOR.NAVY);
+  }
 
-  // Bloque Instalaciones con sus 2 sub-apartados separados (con fecha vs sin fecha)
+  // Bloque Instalaciones / Montajes con sus 2 sub-apartados separados (con fecha vs sin fecha)
   const totalInst =
     data.sections.installationsScheduled.length +
     data.sections.installationsUnscheduled.length;
-  addSectionTitle('Instalaciones Abiertas', COLOR.PETROL, totalInst);
+  addSectionTitle(
+    `${deptVocab.plural} ${isProjectScope ? 'Abiertos' : 'Abiertas'}`,
+    COLOR.PETROL,
+    totalInst
+  );
 
   const renderSubheading = (subtitle: string, count: number, color: RgbTuple) => {
     ensureSpace(12);
@@ -824,7 +865,7 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   };
 
   renderSubheading(
-    'Instalaciones con Fecha de Instalación Asignada',
+    `${deptVocab.plural} con Fecha de ${deptVocab.singular} Asignada`,
     data.sections.installationsScheduled.length,
     COLOR.PETROL
   );
@@ -833,7 +874,11 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7.5);
     setColorText(COLOR.MID_GREY);
-    doc.text('No hay instalaciones abiertas con fecha asignada.', M + 2, y + 3.5);
+    doc.text(
+      sanitizePdfText(`No hay ${deptVocab.lowerPlural} con fecha asignada.`),
+      M + 2,
+      y + 3.5
+    );
     y += 7.5;
   } else {
     data.sections.installationsScheduled.forEach((t) =>
@@ -843,7 +888,7 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   }
 
   renderSubheading(
-    'Instalaciones sin Fecha de Instalación Asignada',
+    `${deptVocab.plural} sin Fecha de ${deptVocab.singular} Asignada`,
     data.sections.installationsUnscheduled.length,
     COLOR.WARNING
   );
@@ -852,7 +897,11 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(7.5);
     setColorText(COLOR.MID_GREY);
-    doc.text('No hay instalaciones abiertas pendientes de asignar fecha.', M + 2, y + 3.5);
+    doc.text(
+      sanitizePdfText(`No hay ${deptVocab.lowerPlural} pendientes de asignar fecha.`),
+      M + 2,
+      y + 3.5
+    );
     y += 7.5;
   } else {
     data.sections.installationsUnscheduled.forEach((t) =>
@@ -903,7 +952,8 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     1,
     ...data.resolutionByType.orderedByType.map((s) => s.avgHours ?? 0)
   );
-  const statW = (CW - 8 - 9) / 4;
+  const statCount = Math.max(1, data.resolutionByType.orderedByType.length);
+  const statW = (CW - 8 - 3 * (statCount - 1)) / statCount;
 
   data.resolutionByType.orderedByType.forEach((stat, idx) => {
     const sx = M + 4 + idx * (statW + 3);

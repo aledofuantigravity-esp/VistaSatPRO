@@ -258,8 +258,12 @@ export function GlobalSearch({
     for (const t of results.tasks) {
       const tType = resolveTaskType(t);
       const matchCtx = detectTaskMatchContext(t, trimmedQ);
-      const deptLabel = DEPARTMENT_META[resolveDepartment(t.department)].label;
-      const typeLabel = TASK_TYPE_META[tType]?.shortLabel;
+      const dept = resolveDepartment(t.department);
+      const deptLabel = DEPARTMENT_META[dept].label;
+      const typeLabel =
+        tType === 'installation' && dept === 'project'
+          ? 'Montaje'
+          : TASK_TYPE_META[tType]?.shortLabel;
       list.push({
         key: `task-${t.id}`,
         href: `/tasks/${t.id}`,

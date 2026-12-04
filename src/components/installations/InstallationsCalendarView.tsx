@@ -19,7 +19,9 @@ import {
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
+import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Task } from '@/types/database';
 
 interface InstallationsCalendarViewProps {
@@ -27,6 +29,7 @@ interface InstallationsCalendarViewProps {
   suggestedInstallations?: Task[];
   allOpenTasks: Task[];
   conflicts: Map<string, Task[]>;
+  departmentScope?: AdminDepartmentScope;
   onChangeSchedule: (task: Task) => void;
 }
 
@@ -61,8 +64,10 @@ export function InstallationsCalendarView({
   suggestedInstallations = [],
   allOpenTasks,
   conflicts,
+  departmentScope = 'all',
   onChangeSchedule,
 }: InstallationsCalendarViewProps) {
+  const instVocab = getInstallationVocabulary(departmentScope);
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
   const [showSla, setShowSla] = useState(true);
   const [cursorDate, setCursorDate] = useState(() => new Date());
@@ -282,11 +287,11 @@ export function InstallationsCalendarView({
       {/* Leyenda */}
       <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-mid-grey px-1">
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-2.5 h-2.5 rounded-full bg-petrol" /> Instalación programada
+          <span className="w-2.5 h-2.5 rounded-full bg-petrol" /> {instVocab.singular} programado/a
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-xs border border-dashed border-petrol bg-petrol/10" />{' '}
-          Instalación sugerida
+          {instVocab.singular} sugerido/a
         </span>
         {showSla && (
           <span className="inline-flex items-center gap-1.5">
@@ -359,7 +364,10 @@ export function InstallationsCalendarView({
                       >
                         {ev.kind === 'installation' ||
                         ev.kind === 'installation_suggested'
-                          ? `${ev.task.code}${dayTag} · ${ev.task.customer?.name || 'Instalación'}`
+                          ? `${ev.task.code}${dayTag} · ${
+                              ev.task.customer?.name ||
+                              getInstallationVocabulary(resolveDepartment(ev.task.department)).singular
+                            }`
                           : `${ev.timeLabel} · ${ev.task.code}`}
                       </div>
                     );
@@ -407,7 +415,7 @@ export function InstallationsCalendarView({
 
         {selectedDayEvents.length === 0 ? (
           <p className="text-xs text-mid-grey py-2">
-            No hay instalaciones citadas ni vencimientos SLA en este día.
+            No hay {instVocab.lowerPlural} citados ni vencimientos SLA en este día.
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -415,6 +423,9 @@ export function InstallationsCalendarView({
               const t = ev.task;
               const sla = getSlaStatus(t);
               const conflicting = conflicts.get(t.id) || [];
+              const taskDept = resolveDepartment(t.department);
+              const taskVocab = getInstallationVocabulary(taskDept);
+              const isProjectTask = taskDept === 'project';
               return (
                 <div
                   key={ev.id}
@@ -440,12 +451,12 @@ export function InstallationsCalendarView({
                       >
                         {ev.kind === 'installation'
                           ? ev.totalDays && ev.totalDays > 1 && ev.dayIndex
-                            ? `Instalación · Día ${ev.dayIndex}/${ev.totalDays}`
-                            : 'Instalación programada'
+                            ? `${taskVocab.singular} · Día ${ev.dayIndex}/${ev.totalDays}`
+                            : `${taskVocab.singular} ${isProjectTask ? 'programado' : 'programada'}`
                           : ev.kind === 'installation_suggested'
                           ? ev.totalDays && ev.totalDays > 1 && ev.dayIndex
-                            ? `Inst. sugerida · Día ${ev.dayIndex}/${ev.totalDays}`
-                            : 'Instalación sugerida'
+                            ? `${taskVocab.short} ${isProjectTask ? 'sugerido' : 'sugerida'} · Día ${ev.dayIndex}/${ev.totalDays}`
+                            : `${taskVocab.singular} ${isProjectTask ? 'sugerido' : 'sugerida'}`
                           : `Vence SLA ${ev.timeLabel}`}
                       </span>
                       <StatusBadge status={t.status} />
