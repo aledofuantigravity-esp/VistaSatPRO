@@ -353,7 +353,16 @@ function UsersContent() {
             ? {
                 notification_preferences: {
                   ...notifDraft,
-                  allow_user_override: false,
+                  task_types:
+                    nextRole !== 'admin' && resolvedDepartment === 'project'
+                      ? {
+                          ...notifDraft.task_types,
+                          rma_incident: false,
+                          cxc_incident: false,
+                        }
+                      : notifDraft.task_types,
+                  allow_user_override:
+                    nextRole === 'admin' || nextRole === 'coordinator',
                 },
               }
             : {}),

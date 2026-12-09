@@ -85,6 +85,9 @@ function ProfileContentInner({
   );
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [savingNotifs, setSavingNotifs] = useState(false);
+  const [notifSavedMsg, setNotifSavedMsg] = useState<string | null>(null);
+  const [notifErrorMsg, setNotifErrorMsg] = useState<string | null>(null);
 
   const [subs, setSubs] = useState<PushSubscriptionRecord[]>([]);
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
@@ -117,6 +120,8 @@ function ProfileContentInner({
   }, [loadSubs]);
 
   const isAdmin = profile.role === 'admin';
+  const canEditOwnNotifications =
+    profile.role === 'admin' || profile.role === 'coordinator';
   const isCurrentDeviceLinked = Boolean(
     currentEndpoint && subs.some((s) => s.endpoint === currentEndpoint)
   );
@@ -204,6 +209,41 @@ function ProfileContentInner({
       setSavedMsg('Datos personales guardados.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveNotifications = async () => {
+    if (!canEditOwnNotifications) return;
+    setSavingNotifs(true);
+    setNotifSavedMsg(null);
+    setNotifErrorMsg(null);
+    try {
+      const isProjectCoord =
+        profile.role !== 'admin' && resolveDepartment(profile.department) === 'project';
+      const sanitizedPrefs: NotificationPreferences = {
+        ...notifPrefs,
+        task_types: isProjectCoord
+          ? {
+              ...notifPrefs.task_types,
+              rma_incident: false,
+              cxc_incident: false,
+            }
+          : notifPrefs.task_types,
+        allow_user_override: true,
+      };
+      await updateProfile(profile.id, {
+        notification_preferences: sanitizedPrefs,
+      });
+      await refreshProfile();
+      setNotifSavedMsg('Preferencias de notificaciones actualizadas.');
+    } catch (err) {
+      setNotifErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'No se pudieron guardar las preferencias de notificaciones.'
+      );
+    } finally {
+      setSavingNotifs(false);
     }
   };
 
@@ -305,7 +345,7 @@ function ProfileContentInner({
         </Button>
       </form>
 
-      {/* Preferencias detalladas de notificaciones y Push (solo lectura en Mi Perfil) */}
+      {/* Preferencias detalladas de notificaciones y Push (editable para Admin/Coordinador) */}
       <div className="bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
@@ -314,12 +354,13 @@ function ProfileContentInner({
               Configuración de Notificaciones y Push
             </h2>
           </div>
-          {isAdmin && (
+          {(isAdmin || profile.role === 'coordinator') && (
             <Link
               href="/users"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-navy text-white hover:bg-navy-dark rounded-sm"
             >
-              <Shield size={13} /> Modificar en Usuarios
+              <Shield size={13} />{' '}
+              {isAdmin ? 'Gestionar equipo en Usuarios' : 'Ver equipo en Usuarios'}
             </Link>
           )}
         </div>
@@ -327,11 +368,34 @@ function ProfileContentInner({
         <NotificationPreferencesEditor
           value={notifPrefs}
           onChange={setNotifPrefs}
-          readOnly
+          readOnly={!canEditOwnNotifications}
           targetDepartment={
             profile?.role === 'admin' ? null : resolveDepartment(profile?.department)
           }
         />
+
+        {canEditOwnNotifications && (
+          <div className="space-y-3 pt-2 border-t border-border/60">
+            {notifErrorMsg && (
+              <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs font-semibold text-danger">
+                {notifErrorMsg}
+              </div>
+            )}
+            {notifSavedMsg && (
+              <div className="p-3 bg-success/10 border-l-4 border-success text-xs font-semibold text-success flex items-center gap-2">
+                <Check size={15} /> {notifSavedMsg}
+              </div>
+            )}
+            <Button
+              type="button"
+              onClick={handleSaveNotifications}
+              isLoading={savingNotifs}
+              className="w-full sm:w-auto"
+            >
+              Guardar preferencias de notificaciones
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Seguridad — Cambiar contraseña */}

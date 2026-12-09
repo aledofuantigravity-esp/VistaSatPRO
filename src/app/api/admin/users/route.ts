@@ -5,6 +5,10 @@ import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { resolveDepartment } from '@/lib/departments';
+import {
+  buildDefaultNotificationPreferencesForRole,
+  syncLegacyNotificationLevel,
+} from '@/lib/notification-preferences';
 import { validatePasswordStrength } from '@/lib/security';
 
 const createUserSchema = z.object({
@@ -121,6 +125,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    const defaultNotifPrefs = buildDefaultNotificationPreferencesForRole(
+      role,
+      effectiveDepartment
+    );
+    const defaultNotifLevel = syncLegacyNotificationLevel(defaultNotifPrefs);
+
     const { error: profErr } = await supabaseAdmin
       .from('profiles')
       .update({
@@ -128,6 +138,8 @@ export async function POST(request: Request) {
         phone: phone || null,
         role,
         department: effectiveDepartment,
+        notification_level: defaultNotifLevel,
+        notification_preferences: defaultNotifPrefs,
       })
       .eq('id', created.user.id);
 
@@ -138,6 +150,7 @@ export async function POST(request: Request) {
           full_name,
           phone: phone || null,
           role,
+          notification_level: defaultNotifLevel,
         })
         .eq('id', created.user.id);
     }

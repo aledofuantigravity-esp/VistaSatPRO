@@ -1,3 +1,5 @@
+import { resolveDepartment } from '@/lib/departments';
+import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
   resolveTaskType,
   type Profile,
@@ -20,19 +22,32 @@ export interface TechnicalNoteEntry {
 /**
  * Determina si un usuario puede añadir, editar o eliminar contenido en los
  * apartados operativos de un parte (Notas técnicas, Resolución y Piezas/Materiales).
- * Solo está permitido para administradores, el técnico asignado y el creador del parte,
+ * Permitido para administradores, coordinadores de ese mismo departamento (sobre cualquier
+ * parte histórico o actual de su área), el técnico asignado y el creador del parte,
  * siempre que el parte no esté eliminado en papelera.
  */
 export function canEditTaskOperationalSections(
-  task: Pick<Task, 'assigned_to' | 'created_by' | 'deleted_at'>,
-  profile: Pick<Profile, 'id' | 'role'> | null | undefined
+  task: Pick<Task, 'assigned_to' | 'created_by' | 'deleted_at'> &
+    Partial<Pick<Task, 'department' | 'task_type'>>,
+  profile:
+    | (Pick<Profile, 'id' | 'role'> & Partial<Pick<Profile, 'department'>>)
+    | null
+    | undefined
 ): boolean {
   if (!profile || task.deleted_at) return false;
-  return (
-    profile.role === 'admin' ||
-    task.assigned_to === profile.id ||
-    task.created_by === profile.id
-  );
+  if (profile.role === 'admin') return true;
+  if (profile.role === 'coordinator') {
+    const profileDept = resolveDepartment(profile.department);
+    const taskDept = resolveDepartment(task.department);
+    if (
+      profileDept === taskDept &&
+      isTaskTypeAllowedForDepartment(resolveTaskType(task), profileDept)
+    ) {
+      return true;
+    }
+    return false;
+  }
+  return task.assigned_to === profile.id || task.created_by === profile.id;
 }
 
 /**

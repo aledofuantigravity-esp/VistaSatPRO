@@ -5,6 +5,7 @@ import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import {
+  buildDefaultNotificationPreferencesForRole,
   normalizeNotificationPreferences,
   syncLegacyNotificationLevel,
 } from '@/lib/notification-preferences';
@@ -274,10 +275,26 @@ export async function PATCH(
         effectiveRole,
         effectiveLegacyLevel
       );
+      if (effectiveRole !== 'admin' && effectiveDepartment === 'project') {
+        normalized.task_types.rma_incident = false;
+        normalized.task_types.cxc_incident = false;
+      }
+      normalized.allow_user_override =
+        effectiveRole === 'admin' || effectiveRole === 'coordinator';
       dbPayload.notification_preferences = normalized;
       dbPayload.notification_level = syncLegacyNotificationLevel(normalized);
     } else if (patch.notification_level !== undefined) {
       dbPayload.notification_level = patch.notification_level;
+    } else if (
+      targetCurrent.role === 'technician' &&
+      (effectiveRole === 'coordinator' || effectiveRole === 'admin')
+    ) {
+      const promotedPrefs = buildDefaultNotificationPreferencesForRole(
+        effectiveRole,
+        effectiveDepartment
+      );
+      dbPayload.notification_preferences = promotedPrefs;
+      dbPayload.notification_level = syncLegacyNotificationLevel(promotedPrefs);
     }
 
     let { data: updated, error } = await supabaseAdmin

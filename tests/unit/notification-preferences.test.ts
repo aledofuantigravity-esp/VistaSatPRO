@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDefaultNotificationPreferencesForRole,
   evaluateUserNotificationDelivery,
   getDefaultNotificationPreferences,
 } from '@/lib/notification-preferences';
@@ -175,5 +176,75 @@ describe('notification-preferences', () => {
         eventType: 'task_created',
       })
     ).toEqual({ inApp: false, push: false });
+  });
+
+  it('asigna a nuevos coordinadores scope all con todos los avisos de su departamento y bloqueo RMA/CXC en Project', () => {
+    const newCoordTechPrefs = buildDefaultNotificationPreferencesForRole('coordinator', 'tech');
+    expect(newCoordTechPrefs.scope).toBe('all');
+    expect(newCoordTechPrefs.allow_user_override).toBe(true);
+    expect(newCoordTechPrefs.task_types).toEqual({
+      installation: true,
+      rma_incident: true,
+      cxc_incident: true,
+      task: true,
+    });
+
+    const newCoordProjectPrefs = buildDefaultNotificationPreferencesForRole('coordinator', 'project');
+    expect(newCoordProjectPrefs.scope).toBe('all');
+    expect(newCoordProjectPrefs.allow_user_override).toBe(true);
+    expect(newCoordProjectPrefs.task_types).toEqual({
+      installation: true,
+      rma_incident: false,
+      cxc_incident: false,
+      task: true,
+    });
+
+    const newTechPrefs = buildDefaultNotificationPreferencesForRole('technician', 'tech');
+    expect(newTechPrefs.scope).toBe('assigned_or_created');
+    expect(newTechPrefs.allow_user_override).toBe(false);
+
+    // El nuevo coordinador recibe avisos de partes antiguos creados y asignados a terceros en su dpto.
+    const oldTaskDecision = evaluateUserNotificationDelivery({
+      recipient: {
+        id: 'new-coord-proj',
+        role: 'coordinator',
+        department: 'project',
+        is_active: true,
+        notification_level: 'all',
+        notification_preferences: newCoordProjectPrefs,
+      },
+      actorId: 'tech-proj-1',
+      task: {
+        department: 'project',
+        assigned_to: 'tech-proj-1',
+        created_by: 'old-coord-proj',
+        priority: 'medium',
+        task_type: 'installation',
+      },
+      eventType: 'status_changed',
+    });
+    expect(oldTaskDecision).toEqual({ inApp: true, push: true });
+
+    // Aunque se forzara RMA en un coordinador de Project, nunca recibe notificaciones RMA/CXC
+    const blockedRmaDecision = evaluateUserNotificationDelivery({
+      recipient: {
+        id: 'new-coord-proj',
+        role: 'coordinator',
+        department: 'project',
+        is_active: true,
+        notification_level: 'all',
+        notification_preferences: newCoordTechPrefs,
+      },
+      actorId: 'tech-proj-1',
+      task: {
+        department: 'project',
+        assigned_to: 'tech-proj-1',
+        created_by: 'old-coord-proj',
+        priority: 'urgent',
+        task_type: 'rma_incident',
+      },
+      eventType: 'task_created',
+    });
+    expect(blockedRmaDecision).toEqual({ inApp: false, push: false });
   });
 });

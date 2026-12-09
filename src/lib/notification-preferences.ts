@@ -1,5 +1,7 @@
 import { resolveDepartment } from '@/lib/departments';
+import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import type {
+  Department,
   NotificationEventKey,
   NotificationLevel,
   NotificationPreferences,
@@ -194,6 +196,38 @@ export function getDefaultNotificationPreferences(
   legacyLevel: NotificationLevel = 'assigned_or_created'
 ): NotificationPreferences {
   return buildDefaultByRole(role, legacyLevel);
+}
+
+/**
+ * Construye las preferencias de notificación iniciales al crear o promocionar un usuario:
+ * - Administrador / Coordinador: «Coordinación Completa» (todos los partes de su ámbito, 7 eventos In-App + Push).
+ * - Técnico: partes asignados o creados.
+ * - En departamento Project desactiva siempre RMA y CXC.
+ */
+export function buildDefaultNotificationPreferencesForRole(
+  role: UserRole = 'technician',
+  department?: Department | string | null
+): NotificationPreferences {
+  const isCoordOrAdmin = role === 'admin' || role === 'coordinator';
+  const prefs = buildDefaultByRole(
+    role,
+    isCoordOrAdmin ? 'all' : 'assigned_or_created'
+  );
+  const isProjectNonAdmin =
+    role !== 'admin' && resolveDepartment(department) === 'project';
+
+  return {
+    ...prefs,
+    task_types: isProjectNonAdmin
+      ? {
+          installation: true,
+          rma_incident: false,
+          cxc_incident: false,
+          task: true,
+        }
+      : prefs.task_types,
+    allow_user_override: isCoordOrAdmin,
+  };
 }
 
 /**
@@ -438,8 +472,14 @@ export function evaluateUserNotificationDelivery(params: {
     return { inApp: false, push: false };
   }
 
-  // 3. Comprobar filtro de tipo de tarea
+  // 3. Comprobar filtro de tipo de tarea y permiso departamental del tipo
   const taskType: TaskType = task.task_type || 'rma_incident';
+  if (
+    recipient.role !== 'admin' &&
+    !isTaskTypeAllowedForDepartment(taskType, recipient.department)
+  ) {
+    return { inApp: false, push: false };
+  }
   if (!prefs.task_types[taskType]) {
     return { inApp: false, push: false };
   }

@@ -242,37 +242,68 @@ describe('task-notes helpers', () => {
     });
   });
 
-  it('restringe la edición operativa a administradores, técnico asignado y creador en partes activos', () => {
+  it('permite edición operativa a admin, coordinador del mismo departamento, técnico asignado y creador', () => {
     const adminProfile: Profile = {
       ...techProfile,
       id: 'u-admin',
       role: 'admin',
+      department: null,
       full_name: 'Administrador',
     };
     const otherTechProfile: Profile = {
       ...techProfile,
       id: 'u-other-tech',
       role: 'technician',
+      department: 'tech',
       full_name: 'Otro Técnico',
     };
-    const otherCoordProfile: Profile = {
+    const sameDeptNewCoordProfile: Profile = {
       ...coordProfile,
-      id: 'u-other-coord',
+      id: 'u-new-coord-tech',
       role: 'coordinator',
-      full_name: 'Otro Coordinador',
+      department: 'tech',
+      full_name: 'Nuevo Coordinador Tech',
+    };
+    const otherDeptCoordProfile: Profile = {
+      ...coordProfile,
+      id: 'u-coord-project',
+      role: 'coordinator',
+      department: 'project',
+      full_name: 'Coordinador Project',
     };
 
-    const task = buildTask({ assigned_to: 'u-tech', created_by: 'u-coord', deleted_at: null });
+    const task = buildTask({
+      department: 'tech',
+      task_type: 'rma_incident',
+      assigned_to: 'u-tech',
+      created_by: 'u-coord',
+      deleted_at: null,
+    });
 
     expect(canEditTaskOperationalSections(task, adminProfile)).toBe(true);
     expect(canEditTaskOperationalSections(task, techProfile)).toBe(true);
     expect(canEditTaskOperationalSections(task, coordProfile)).toBe(true);
+    // Un coordinador recién incorporado hereda todos los partes previos de su departamento
+    expect(canEditTaskOperationalSections(task, sameDeptNewCoordProfile)).toBe(true);
+    // Pero nunca de otro departamento distinto
+    expect(canEditTaskOperationalSections(task, otherDeptCoordProfile)).toBe(false);
     expect(canEditTaskOperationalSections(task, otherTechProfile)).toBe(false);
-    expect(canEditTaskOperationalSections(task, otherCoordProfile)).toBe(false);
     expect(canEditTaskOperationalSections(task, null)).toBe(false);
+
+    // En Project, un coordinador de Project sí hereda Montajes y Tareas previos de Project
+    const projectInstall = buildTask({
+      department: 'project',
+      task_type: 'installation',
+      assigned_to: 'u-proj-tech',
+      created_by: 'u-old-proj-coord',
+      deleted_at: null,
+    });
+    expect(canEditTaskOperationalSections(projectInstall, otherDeptCoordProfile)).toBe(true);
+    expect(canEditTaskOperationalSections(projectInstall, sameDeptNewCoordProfile)).toBe(false);
 
     const deletedTask = buildTask({ deleted_at: '2026-01-02T09:00:00.000Z' });
     expect(canEditTaskOperationalSections(deletedTask, adminProfile)).toBe(false);
     expect(canEditTaskOperationalSections(deletedTask, techProfile)).toBe(false);
+    expect(canEditTaskOperationalSections(deletedTask, sameDeptNewCoordProfile)).toBe(false);
   });
 });

@@ -78,7 +78,23 @@ export async function updateProfile(
   };
 
   if (patch.notification_preferences) {
-    const normalized = normalizeNotificationPreferences(patch.notification_preferences);
+    const cachedProfile = useAppCache
+      .getState()
+      .profiles.find((p) => p.id === profileId);
+    const effectiveRole = cachedProfile?.role || 'coordinator';
+    const isProjectNonAdmin =
+      effectiveRole !== 'admin' && cachedProfile?.department === 'project';
+    const normalized = normalizeNotificationPreferences(
+      patch.notification_preferences,
+      effectiveRole,
+      cachedProfile?.notification_level || 'all'
+    );
+    if (isProjectNonAdmin) {
+      normalized.task_types.rma_incident = false;
+      normalized.task_types.cxc_incident = false;
+    }
+    normalized.allow_user_override =
+      effectiveRole === 'admin' || effectiveRole === 'coordinator';
     updatePayload.notification_preferences = normalized;
     updatePayload.notification_level = syncLegacyNotificationLevel(normalized);
   }
