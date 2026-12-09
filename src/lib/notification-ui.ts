@@ -56,6 +56,12 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, NotificationTypeVi
     iconBgClass: 'bg-danger/10',
     iconTextClass: 'text-danger',
   },
+  daily_digest: {
+    label: 'Resumen matutino',
+    badgeClass: 'bg-navy/10 text-navy border border-navy/25',
+    iconBgClass: 'bg-navy/10',
+    iconTextClass: 'text-navy',
+  },
 };
 
 /**

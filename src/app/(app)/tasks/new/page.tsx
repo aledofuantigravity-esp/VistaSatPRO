@@ -1334,32 +1334,36 @@ function NewTaskContent() {
                   </div>
                 ) : null}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div
+                  className={`grid grid-cols-1 ${
+                    taskType !== 'installation' ? 'sm:grid-cols-2' : ''
+                  } gap-3 items-start`}
+                >
                   {taskType !== 'installation' && (
-                    <div>
-                      <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                        Fecha sugerida de intervención (opcional)
+                    <div className="flex flex-col">
+                      <label className="flex items-end sm:min-h-[2rem] text-xs font-bold uppercase text-mid-grey mb-1.5 leading-tight">
+                        Fecha sugerida (opcional)
                       </label>
                       <input
                         type="date"
                         value={suggestedDate}
                         onChange={(e) => setSuggestedDate(e.target.value)}
-                        className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                        className="w-full h-[46px] px-3 py-2 bg-bg-input border border-border text-charcoal"
                       />
                       <p className="text-[11px] text-mid-grey mt-1">
                         Aparecerá en el Calendario operativo como fecha orientativa.
                       </p>
                     </div>
                   )}
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  <div className="flex flex-col">
+                    <label className="flex items-end sm:min-h-[2rem] text-xs font-bold uppercase text-mid-grey mb-1.5 leading-tight">
                       Fecha límite SLA (opcional)
                     </label>
                     <input
                       type="datetime-local"
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                      className="w-full h-[46px] px-3 py-2 bg-bg-input border border-border text-charcoal"
                     />
                   </div>
                 </div>

@@ -1055,6 +1055,7 @@ function UsersContent() {
                       value={notifDraft}
                       onChange={setNotifDraft}
                       targetDepartment={role === 'admin' ? null : department}
+                      showMorningDigest={role !== 'technician'}
                       isAdminView
                     />
 

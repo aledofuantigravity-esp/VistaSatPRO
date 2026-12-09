@@ -41,6 +41,7 @@ const notificationPreferencesSchema = z.object({
   }),
   min_priority_in_app: z.enum(['low', 'medium', 'high', 'urgent']),
   min_priority_push: z.enum(['low', 'medium', 'high', 'urgent']),
+  morning_digest: channelToggleSchema.optional(),
   quiet_hours: z.object({
     enabled: z.boolean(),
     start: z.string().regex(/^\d{2}:\d{2}$/),

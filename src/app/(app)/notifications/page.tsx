@@ -15,6 +15,7 @@ import {
   Repeat,
   Settings,
   ShieldAlert,
+  Sunrise,
   Trash2,
   UserCheck,
 } from 'lucide-react';
@@ -50,6 +51,8 @@ function renderTypeIcon(type: NotificationType) {
       return <AlertTriangle size={17} />;
     case 'sla_alert':
       return <ShieldAlert size={17} />;
+    case 'daily_digest':
+      return <Sunrise size={17} />;
     case 'task_updated':
     default:
       return <Bell size={17} />;
@@ -73,23 +76,69 @@ function NotificationsContent() {
     markRead,
     markAllRead,
     deleteReadNotification,
+    reload,
   } = useNotifications();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [digestLoading, setDigestLoading] = useState(false);
+  const [digestFeedback, setDigestFeedback] = useState<string | null>(null);
 
   if (!profile) return null;
+
+  const isManager = profile.role === 'admin' || profile.role === 'coordinator';
 
   const scopedNotifications = notifications.filter((n) =>
     n.task?.department ? matchesDepartmentScope(n.task.department, effectiveScope) : true
   );
   const scopedUnreadCount = scopedNotifications.filter((n) => !n.is_read).length;
 
-  const handleOpenNotification = async (id: string, taskId: string | null) => {
+  const handleOpenNotification = async (
+    id: string,
+    taskId: string | null,
+    type?: NotificationType
+  ) => {
     setActionError(null);
     await markRead(id);
     if (taskId) {
       router.push(`/tasks/${taskId}`);
+    } else if (type === 'daily_digest') {
+      router.push('/calendar');
+    }
+  };
+
+  const handleRequestMorningDigest = async () => {
+    setDigestLoading(true);
+    setActionError(null);
+    setDigestFeedback(null);
+    try {
+      const res = await fetch('/api/digest/morning', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sendSelf: true }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        pushCount?: number;
+        summary?: { title?: string; body?: string };
+      };
+      if (!res.ok) {
+        throw new Error(json.error || 'No se pudo generar el resumen matutino.');
+      }
+      await reload();
+      const pushNote =
+        json.pushCount && json.pushCount > 0
+          ? ` (Push enviado a ${json.pushCount} dispositivo/s)`
+          : '';
+      setDigestFeedback(
+        `Resumen de hoy generado${pushNote}: ${json.summary?.body || ''}`
+      );
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Error generando resumen matutino.'
+      );
+    } finally {
+      setDigestLoading(false);
     }
   };
 
@@ -174,6 +223,18 @@ function NotificationsContent() {
         </div>
 
         <div className="flex flex-wrap gap-2 flex-shrink-0">
+          {isManager && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              isLoading={digestLoading}
+              onClick={handleRequestMorningDigest}
+              className="border-white/50 text-white hover:bg-white/10"
+            >
+              <Sunrise size={15} /> Resumen hoy
+            </Button>
+          )}
           {unreadCount > 0 && (
             <Button variant="accent" size="sm" onClick={markAllRead}>
               <CheckCheck size={15} /> Marcar todas leídas
@@ -237,6 +298,12 @@ function NotificationsContent() {
         borrarse de forma individual.
       </div>
 
+      {digestFeedback && (
+        <p className="text-xs font-semibold text-success bg-success/10 p-3 border-l-4 border-success">
+          {digestFeedback}
+        </p>
+      )}
+
       {actionError && (
         <p
           role="alert"
@@ -291,7 +358,7 @@ function NotificationsContent() {
               >
                 <button
                   type="button"
-                  onClick={() => handleOpenNotification(n.id, n.task_id)}
+                  onClick={() => handleOpenNotification(n.id, n.task_id, n.type)}
                   className="min-w-0 flex-1 flex items-start gap-3 text-left cursor-pointer group"
                 >
                   <div

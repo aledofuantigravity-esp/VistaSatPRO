@@ -33,6 +33,7 @@ export interface NotificationPreferences {
   task_types: Record<TaskType, boolean>;
   min_priority_in_app: TaskPriority;
   min_priority_push: TaskPriority;
+  morning_digest?: ChannelToggle;
   quiet_hours: {
     enabled: boolean;
     start: string;
@@ -80,7 +81,8 @@ export type NotificationType =
   | 'priority_changed'
   | 'comment_added'
   | 'reassigned'
-  | 'sla_alert';
+  | 'sla_alert'
+  | 'daily_digest';
 
 export interface MaterialItem {
   id: string;

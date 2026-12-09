@@ -36,7 +36,7 @@ export function NotificationToast({
             </p>
             <p className="text-sm font-bold leading-tight mt-0.5">{notification.title}</p>
             <p className="text-xs text-white/80 mt-1 line-clamp-2">{notification.body}</p>
-            {notification.task_id && (
+            {notification.task_id ? (
               <Link
                 href={`/tasks/${notification.task_id}`}
                 onClick={onDismiss}
@@ -44,7 +44,15 @@ export function NotificationToast({
               >
                 Ver parte →
               </Link>
-            )}
+            ) : notification.type === 'daily_digest' ? (
+              <Link
+                href="/calendar"
+                onClick={onDismiss}
+                className="inline-block mt-2 text-xs font-bold text-magenta uppercase tracking-wider hover:underline"
+              >
+                Ver agenda de hoy →
+              </Link>
+            ) : null}
           </div>
           <button
             onClick={onDismiss}

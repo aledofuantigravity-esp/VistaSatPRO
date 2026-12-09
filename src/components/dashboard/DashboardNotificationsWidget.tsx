@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Repeat,
   ShieldAlert,
+  Sunrise,
   UserCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +43,8 @@ function renderNotificationTypeIcon(type: NotificationType) {
       return <AlertTriangle size={15} />;
     case 'sla_alert':
       return <ShieldAlert size={15} />;
+    case 'daily_digest':
+      return <Sunrise size={15} />;
     case 'task_updated':
     default:
       return <Bell size={15} />;
@@ -72,10 +75,16 @@ export function DashboardNotificationsWidget({ isCoord }: { isCoord: boolean }) 
     unreadNotifications.length - visibleUnread.length
   );
 
-  const handleOpenItem = async (id: string, taskId: string | null) => {
+  const handleOpenItem = async (
+    id: string,
+    taskId: string | null,
+    type: NotificationType
+  ) => {
     await markRead(id);
     if (taskId) {
       router.push(`/tasks/${taskId}`);
+    } else if (type === 'daily_digest') {
+      router.push('/calendar');
     }
   };
 
@@ -182,7 +191,7 @@ export function DashboardNotificationsWidget({ isCoord }: { isCoord: boolean }) 
             <button
               key={n.id}
               type="button"
-              onClick={() => void handleOpenItem(n.id, n.task_id)}
+              onClick={() => void handleOpenItem(n.id, n.task_id, n.type)}
               className="text-left rounded-sm border p-3 transition-all flex items-start gap-2.5 min-w-0 cursor-pointer bg-magenta/[0.03] border-magenta/35 hover:border-magenta shadow-xs"
             >
               <div

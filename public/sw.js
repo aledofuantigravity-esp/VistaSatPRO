@@ -127,21 +127,35 @@ self.addEventListener('push', (event) => {
     };
   }
 
-  const { title, body, taskId, type } = data;
+  const { title, body, taskId, type, url } = data;
+  const targetUrl =
+    typeof url === 'string' && url.startsWith('/')
+      ? url
+      : taskId
+      ? `/tasks/${taskId}`
+      : '/dashboard';
 
   const options = {
     body: body || 'Tienes una actualización en un parte de trabajo.',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-72.png?v=2',
-    tag: taskId ? `task-${taskId}-${Date.now()}` : `generic-${Date.now()}`,
+    tag: taskId
+      ? `task-${taskId}-${Date.now()}`
+      : type === 'daily_digest'
+      ? `daily-digest-${Date.now()}`
+      : `generic-${Date.now()}`,
     renotify: true,
     requireInteraction: type === 'sla_alert',
     data: {
       taskId,
-      url: taskId ? `/tasks/${taskId}` : '/dashboard',
+      url: targetUrl,
       type,
     },
-    actions: taskId ? [{ action: 'open', title: 'Ver parte' }] : [],
+    actions: taskId
+      ? [{ action: 'open', title: 'Ver parte' }]
+      : type === 'daily_digest'
+      ? [{ action: 'open', title: 'Ver agenda' }]
+      : [],
     vibrate: [200, 100, 200],
   };
 

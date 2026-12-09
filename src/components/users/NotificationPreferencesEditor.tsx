@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, BellOff, Lock, MoonStar, Smartphone, Sparkles } from 'lucide-react';
+import { Bell, BellOff, Lock, MoonStar, Smartphone, Sparkles, Sunrise } from 'lucide-react';
 import {
   NOTIFICATION_EVENT_META,
   NOTIFICATION_PRESETS,
@@ -21,6 +21,7 @@ interface NotificationPreferencesEditorProps {
   value: NotificationPreferences;
   onChange: (next: NotificationPreferences) => void;
   targetDepartment?: Department | null;
+  showMorningDigest?: boolean;
   isAdminView?: boolean;
   readOnly?: boolean;
 }
@@ -63,10 +64,12 @@ export function NotificationPreferencesEditor({
   value,
   onChange,
   targetDepartment,
+  showMorningDigest = false,
   readOnly = false,
 }: NotificationPreferencesEditorProps) {
   const disabled = readOnly;
   const isMuted = value.scope === 'none';
+  const digestToggle = value.morning_digest ?? { in_app: false, push: false };
   const scopeContext =
     targetDepartment === 'project'
       ? 'project'
@@ -452,6 +455,65 @@ export function NotificationPreferencesEditor({
           </div>
         </div>
       </div>
+
+      {/* 4b. Resumen Matutino automático (08:00 h · Admin y Coordinadores) */}
+      {showMorningDigest && (
+        <div
+          className={`p-3 border border-border rounded-sm bg-off-white space-y-2 ${
+            isMuted ? 'opacity-50 pointer-events-none' : ''
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 text-xs font-bold text-charcoal">
+                <Sunrise size={15} className="text-magenta" />
+                Resumen matutino automático (08:00 h L–V)
+              </p>
+              <p className="text-[11px] text-mid-grey">
+                Citas del día, vencimientos SLA y pendientes sin fecha de tu ámbito.
+              </p>
+            </div>
+            <div className="flex items-center gap-4 flex-shrink-0">
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={disabled || !value.in_app_enabled}
+                  checked={value.in_app_enabled && digestToggle.in_app}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      morning_digest: {
+                        ...digestToggle,
+                        in_app: e.target.checked,
+                      },
+                    })
+                  }
+                  className="accent-navy w-4 h-4"
+                />
+                En App
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-charcoal cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={disabled || !value.push_enabled}
+                  checked={value.push_enabled && digestToggle.push}
+                  onChange={(e) =>
+                    onChange({
+                      ...value,
+                      morning_digest: {
+                        ...digestToggle,
+                        push: e.target.checked,
+                      },
+                    })
+                  }
+                  className="accent-magenta w-4 h-4"
+                />
+                Web Push
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 5. Horario silencioso para Push */}
       <div

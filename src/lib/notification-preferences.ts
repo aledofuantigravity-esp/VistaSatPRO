@@ -106,6 +106,7 @@ export const NOTIFICATION_PRESETS: Array<{
       },
       min_priority_in_app: 'high',
       min_priority_push: 'urgent',
+      morning_digest: { in_app: true, push: true },
       quiet_hours: {
         enabled: false,
         start: '21:00',
@@ -133,6 +134,7 @@ export const NOTIFICATION_PRESETS: Array<{
         task_updated: { in_app: false, push: false },
         sla_alert: { in_app: false, push: false },
       },
+      morning_digest: { in_app: false, push: false },
     }),
   },
 ];
@@ -145,10 +147,9 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 };
 
 function buildDefaultByRole(
-  _role: UserRole,
+  role: UserRole,
   legacyLevel: NotificationLevel
 ): NotificationPreferences {
-  void _role;
   const scope: NotificationPreferences['scope'] =
     legacyLevel === 'none'
       ? 'none'
@@ -157,6 +158,8 @@ function buildDefaultByRole(
       : 'assigned_or_created';
 
   const enabled = scope !== 'none';
+  const digestEnabled =
+    enabled && (role === 'admin' || role === 'coordinator');
 
   return {
     scope,
@@ -181,6 +184,7 @@ function buildDefaultByRole(
     },
     min_priority_in_app: 'low',
     min_priority_push: 'low',
+    morning_digest: { in_app: digestEnabled, push: digestEnabled },
     quiet_hours: {
       enabled: false,
       start: '21:00',
@@ -311,6 +315,16 @@ export function normalizeNotificationPreferences(
       raw.min_priority_push && raw.min_priority_push in PRIORITY_RANK
         ? raw.min_priority_push
         : base.min_priority_push,
+    morning_digest: {
+      in_app:
+        typeof raw.morning_digest?.in_app === 'boolean'
+          ? raw.morning_digest.in_app
+          : Boolean(base.morning_digest?.in_app),
+      push:
+        typeof raw.morning_digest?.push === 'boolean'
+          ? raw.morning_digest.push
+          : Boolean(base.morning_digest?.push),
+    },
     quiet_hours: {
       enabled:
         typeof raw.quiet_hours?.enabled === 'boolean'
@@ -360,7 +374,48 @@ export function mapNotificationTypeToEventKey(
   type: NotificationType
 ): NotificationEventKey {
   if (type === 'reassigned') return 'task_assigned';
+  if (type === 'daily_digest') return 'sla_alert';
   return type;
+}
+
+/**
+ * Evalúa si un perfil activo de Admin o Coordinador debe recibir el Resumen Matutino (08:00 h)
+ * por campana In-App y/o Web Push, respetando horario silencioso.
+ */
+export function evaluateMorningDigestDelivery(params: {
+  recipient: Pick<
+    Profile,
+    'id' | 'role' | 'is_active' | 'notification_level' | 'notification_preferences'
+  >;
+  now?: Date;
+}): NotificationDeliveryDecision {
+  const { recipient, now } = params;
+  if (
+    !recipient.is_active ||
+    (recipient.role !== 'admin' && recipient.role !== 'coordinator')
+  ) {
+    return { inApp: false, push: false };
+  }
+
+  const prefs = normalizeNotificationPreferences(
+    recipient.notification_preferences,
+    recipient.role,
+    recipient.notification_level
+  );
+
+  if (prefs.scope === 'none' || (!prefs.in_app_enabled && !prefs.push_enabled)) {
+    return { inApp: false, push: false };
+  }
+
+  const digestToggle = prefs.morning_digest ?? { in_app: true, push: true };
+  const inApp = Boolean(prefs.in_app_enabled && digestToggle.in_app);
+  let push = Boolean(prefs.push_enabled && digestToggle.push);
+
+  if (push && isWithinQuietHours(prefs.quiet_hours, now)) {
+    push = false;
+  }
+
+  return { inApp, push };
 }
 
 function getMadridMinutesOfDay(now: Date): number {
