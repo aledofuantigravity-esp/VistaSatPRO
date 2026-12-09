@@ -266,4 +266,33 @@ describe('calendar-helpers', () => {
     expect(overdue).toHaveLength(1);
     expect(overdue[0].dateKey).toBe('2026-12-08');
   });
+
+  it('desduplica fecha unificada vs sla_due en RMA/CXC/Tarea, ignora SLA en instalaciones y conserva hora opcional', () => {
+    const unifiedRma = makeTask({
+      id: 'rma-uni',
+      code: 'VS-2026-0070',
+      task_type: 'rma_incident',
+      scheduled_date: '2026-12-11T12:00:00.000Z',
+      due_date: '2026-12-11T22:59:59.000Z',
+    });
+    const timedInst = makeTask({
+      id: 'inst-time',
+      code: 'VS-2026-0071',
+      task_type: 'installation',
+      scheduled_dates: ['2026-12-11'],
+      scheduled_time: '09:30',
+      due_date: '2026-12-11T18:00:00.000Z',
+    });
+
+    const events = buildCalendarEvents([unifiedRma, timedInst], {
+      showSla: true,
+      todayKey,
+    });
+
+    // Solo debe existir un evento para VS-2026-0070 y otro para VS-2026-0071
+    expect(events.filter((e) => e.task.code === 'VS-2026-0070')).toHaveLength(1);
+    const instEv = events.filter((e) => e.task.code === 'VS-2026-0071');
+    expect(instEv).toHaveLength(1);
+    expect(instEv[0].timeLabel).toBe('09:30');
+  });
 });

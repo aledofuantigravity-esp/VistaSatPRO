@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildUnifiedTaskDatePatch,
   calculateBusinessDurationMs,
   calculateBusinessHours,
   calculateElapsedDaysAndHours,
+  dateAndTimeToMadridIso,
+  dateInputToEndOfMadridDayIso,
   dateInputToIso,
   formatDateOnlyEs,
   formatFullDayDateTime,
   getEffectiveClosedAt,
+  getUnifiedTaskDateInputValue,
+  normalizeOptionalTime,
   toDateInputValue,
 } from '@/lib/task-dates';
 
@@ -142,5 +147,31 @@ describe('task-dates helpers', () => {
         updated_at: '2026-11-28T02:05:00.000Z',
       })
     ).toBe('2026-11-28T02:05:00.000Z');
+  });
+
+  it('normaliza hora opcional y unifica solo-fecha / hora Madrid CET y CEST', () => {
+    expect(normalizeOptionalTime(null)).toBeNull();
+    expect(normalizeOptionalTime('   ')).toBeNull();
+    expect(normalizeOptionalTime('25:99')).toBeNull();
+    expect(normalizeOptionalTime(' 09:30 ')).toBe('09:30');
+
+    // Invierno (CET = UTC+1): 2026-12-09 23:59:59 Madrid = 22:59:59Z
+    expect(dateInputToEndOfMadridDayIso('2026-12-09')).toBe('2026-12-09T22:59:59.000Z');
+    // Verano (CEST = UTC+2): 2026-07-15 23:59:59 Madrid = 21:59:59Z
+    expect(dateInputToEndOfMadridDayIso('2026-07-15')).toBe('2026-07-15T21:59:59.000Z');
+    expect(dateInputToEndOfMadridDayIso('2026-02-30')).toBeNull();
+
+    // Hora opcional en Madrid CET vs CEST vs null
+    expect(dateAndTimeToMadridIso('2026-12-09', '09:30')).toBe('2026-12-09T08:30:00.000Z');
+    expect(dateAndTimeToMadridIso('2026-07-15', '09:30')).toBe('2026-07-15T07:30:00.000Z');
+    expect(dateAndTimeToMadridIso('2026-12-09', '')).toBe('2026-12-09T12:00:00.000Z');
+
+    const patch = buildUnifiedTaskDatePatch('2026-12-15');
+    expect(patch).toEqual({
+      scheduled_date: '2026-12-15T12:00:00.000Z',
+      due_date: '2026-12-15T22:59:59.000Z',
+    });
+    expect(buildUnifiedTaskDatePatch('')).toEqual({ scheduled_date: null, due_date: null });
+    expect(getUnifiedTaskDateInputValue(patch)).toBe('2026-12-15');
   });
 });

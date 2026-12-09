@@ -12,6 +12,7 @@ import {
 } from '@/lib/merchandise-checks';
 import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
+import { normalizeOptionalTime } from '@/lib/task-dates';
 import {
   getInstallationVocabulary,
   getTaskTypeShortLabel,
@@ -391,17 +392,22 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
 
         const taskDept = resolveDepartment(t.department);
         const taskVocab = getInstallationVocabulary(taskDept);
+        const optTime =
+          (isInstClosed || isInstSuggested)
+            ? normalizeOptionalTime(t.scheduled_time) || normalizeOptionalTime(ev.timeLabel)
+            : null;
+        const timeTag = optTime ? ` · ${optTime}` : '';
         const kindTag = isInstClosed
           ? `${taskVocab.singular.toUpperCase()} · ${
               taskDept === 'project' ? 'CERRADO' : 'CERRADA'
-            }${dayCounter}`
+            }${dayCounter}${timeTag}`
           : isInstSuggested
           ? `${taskVocab.short.toUpperCase()} · ${
               taskDept === 'project' ? 'SUGERIDO' : 'SUGERIDA'
-            }${dayCounter}`
+            }${dayCounter}${timeTag}`
           : isSla
-          ? `VENC. SLA ${ev.timeLabel}`
-          : `${getTaskTypeShortLabel(tt, taskDept).toUpperCase()} · SUGERIDA`;
+          ? 'FECHA LIMITE'
+          : `${getTaskTypeShortLabel(tt, taskDept).toUpperCase()} · OBJETIVO`;
 
         const tagW = doc.getTextWidth(sanitizePdfText(kindTag)) + 4;
         const tagX = M + 28;

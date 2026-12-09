@@ -103,8 +103,8 @@ export function UnscheduledDrawer({
                   ? 'Todas las instalaciones abiertas ya tienen fecha cerrada.'
                   : 'No hay instalaciones ni montajes abiertos sin fecha cerrada.'
               : departmentScope === 'project'
-                ? 'No hay tareas pendientes sin fecha sugerida.'
-                : 'No hay RMA, CXC ni tareas pendientes sin fecha sugerida.'}
+                ? 'No hay tareas pendientes sin fecha límite / objetivo.'
+                : 'No hay RMA, CXC ni tareas pendientes sin fecha límite / objetivo.'}
           </p>
         ) : (
           activeList.map((task) => {
@@ -140,7 +140,12 @@ export function UnscheduledDrawer({
                   </p>
                   {suggestedDates.length > 0 && (
                     <p className="text-[11px] font-semibold text-petrol mt-1">
-                      Sugeridas: {formatInstallationDatesSummary(suggestedDates, 'short')}
+                      Sugeridas:{' '}
+                      {formatInstallationDatesSummary(
+                        suggestedDates,
+                        'short',
+                        task.scheduled_time
+                      )}
                     </p>
                   )}
                 </div>

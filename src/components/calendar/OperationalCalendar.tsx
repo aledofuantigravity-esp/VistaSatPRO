@@ -29,6 +29,7 @@ import {
 import {
   CalendarReassignModal,
   CalendarScheduleModal,
+  type CalendarScheduleSaveValue,
 } from '@/components/calendar/CalendarQuickModals';
 import { UnscheduledDrawer } from '@/components/calendar/UnscheduledDrawer';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
@@ -62,7 +63,12 @@ import {
   getEffectiveInstallationSuggestedDates,
   normalizeDateKeys,
 } from '@/lib/installation-dates';
-import { formatDateOnlyEs } from '@/lib/task-dates';
+import {
+  buildUnifiedTaskDatePatch,
+  dateInputToIso,
+  formatDateOnlyEs,
+  normalizeOptionalTime,
+} from '@/lib/task-dates';
 import {
   getInstallationVocabulary,
   getTaskTypeShortLabel,
@@ -135,6 +141,8 @@ function CalendarEventCard({
     ? getMerchandiseDeliveryNotes({ merchandise_checks: merchChecks })
     : [];
 
+  const optTime = isInstAny ? normalizeOptionalTime(t.scheduled_time) : null;
+
   return (
     <div
       className={`p-3 rounded-sm border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
@@ -174,7 +182,7 @@ function CalendarEventCard({
             </span>
           ) : isSla ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-warning/20 text-warning border border-warning/40 rounded-xs">
-              <Clock size={10} /> Vence SLA {ev.timeLabel}
+              <Clock size={10} /> Fecha límite
             </span>
           ) : (
             <span
@@ -182,7 +190,13 @@ function CalendarEventCard({
                 ev.taskType
               )}`}
             >
-              {getTaskTypeShortLabel(ev.taskType, taskDept)} · Sugerida
+              {getTaskTypeShortLabel(ev.taskType, taskDept)} · Objetivo
+            </span>
+          )}
+
+          {optTime && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-navy/10 text-navy rounded-xs">
+              <Clock size={10} /> {optTime}
             </span>
           )}
 
@@ -241,7 +255,8 @@ function CalendarEventCard({
                   isInstClosed
                     ? getEffectiveInstallationScheduledDates(t)
                     : getEffectiveInstallationSuggestedDates(t),
-                  'short'
+                  'short',
+                  t.scheduled_time
                 )}
               </span>
             )}
@@ -457,42 +472,69 @@ export function OperationalCalendar({
 
   const handleSaveDate = async (
     task: Task,
-    nextSchedule: string | string[] | null
+    nextSchedule: CalendarScheduleSaveValue
   ) => {
     setSavingTaskId(task.id);
     try {
       const isInst = resolveTaskType(task) === 'installation';
       if (isInst) {
-        const nextDates = Array.isArray(nextSchedule)
-          ? normalizeDateKeys(nextSchedule)
-          : nextSchedule
-          ? normalizeDateKeys([nextSchedule])
-          : [];
-        await updateTaskFields(
-          task.id,
-          { scheduled_dates: nextDates },
-          currentUser
-        );
+        let nextDates: string[] = [];
+        let hasExplicitTime = false;
+        let nextTime: string | null = null;
+
+        if (
+          nextSchedule &&
+          !Array.isArray(nextSchedule) &&
+          typeof nextSchedule === 'object'
+        ) {
+          nextDates = normalizeDateKeys(nextSchedule.dates);
+          nextTime = normalizeOptionalTime(nextSchedule.time);
+          hasExplicitTime = true;
+        } else {
+          nextDates = Array.isArray(nextSchedule)
+            ? normalizeDateKeys(nextSchedule)
+            : nextSchedule
+            ? normalizeDateKeys([nextSchedule])
+            : [];
+        }
+
+        const patch: Parameters<typeof updateTaskFields>[1] = {
+          scheduled_dates: nextDates,
+        };
+        if (hasExplicitTime) {
+          patch.scheduled_time = nextTime;
+        }
+
+        await updateTaskFields(task.id, patch, currentUser);
         setScheduleModalState(null);
         showToast(
           nextDates.length > 0
             ? `Fechas acordadas fijadas para ${task.code}: ${formatInstallationDatesSummary(
                 nextDates,
-                'short'
+                'short',
+                hasExplicitTime ? nextTime : task.scheduled_time
               )}.`
             : `Fechas acordadas eliminadas en ${task.code}.`
         );
       } else {
-        const singleKey = Array.isArray(nextSchedule)
-          ? nextSchedule[0] || null
-          : nextSchedule;
-        const nextIso = singleKey ? `${singleKey}T12:00:00.000Z` : null;
-        await updateTaskFields(task.id, { scheduled_date: nextIso }, currentUser);
+        const rawSingle =
+          nextSchedule && !Array.isArray(nextSchedule) && typeof nextSchedule === 'object'
+            ? nextSchedule.dates[0] || null
+            : Array.isArray(nextSchedule)
+            ? nextSchedule[0] || null
+            : nextSchedule;
+        const singleKey = rawSingle ? rawSingle.trim() : null;
+        const canEditDueDate = currentUser.role !== 'technician';
+        const patch = canEditDueDate
+          ? buildUnifiedTaskDatePatch(singleKey)
+          : { scheduled_date: singleKey ? dateInputToIso(singleKey) : null };
+
+        await updateTaskFields(task.id, patch, currentUser);
         setScheduleModalState(null);
         showToast(
-          nextIso
-            ? `Fecha sugerida fijada para ${task.code} (${formatDateOnlyEs(
-                nextIso,
+          patch.scheduled_date
+            ? `Fecha límite / objetivo fijada para ${task.code} (${formatDateOnlyEs(
+                patch.scheduled_date,
                 'short'
               )}).`
             : `Fecha eliminada en ${task.code}.`
@@ -1170,6 +1212,10 @@ export function OperationalCalendar({
                               ev.totalDays && ev.totalDays > 1 && ev.dayIndex
                                 ? ` [${ev.dayIndex}/${ev.totalDays}]`
                                 : '';
+                            const chipTime =
+                              (isInst || isInstSug) && ev.timeLabel
+                                ? `${ev.timeLabel} · `
+                                : '';
                             return (
                               <div
                                 key={ev.id}
@@ -1185,6 +1231,7 @@ export function OperationalCalendar({
                                       )}`
                                 }`}
                               >
+                                {chipTime}
                                 {ev.task.code}
                                 {dayTag} · {ev.task.customer?.name || 'Cliente'}
                               </div>

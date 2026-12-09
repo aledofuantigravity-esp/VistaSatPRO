@@ -36,6 +36,18 @@ export function toDateInputValue(iso: string | null | undefined): string {
   return `${y}-${m}-${d}`;
 }
 
+export const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * Normaliza una hora opcional `HH:MM` (24h). Devuelve null si viene vacía o inválida.
+ */
+export function normalizeOptionalTime(value?: string | null): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return TIME_HHMM_REGEX.test(trimmed) ? trimmed : null;
+}
+
 /**
  * Convierte un valor `YYYY-MM-DD` de `<input type="date">` a ISO UTC al mediodía
  * para evitar desplazamientos de día por zona horaria.
@@ -46,6 +58,86 @@ export function dateInputToIso(dateStr: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
   const iso = `${clean}T12:00:00.000Z`;
   return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
+
+/**
+ * Convierte un día `YYYY-MM-DD` al último segundo (23:59:59) de ese día en `Europe/Madrid`.
+ * Permite que los partes con fecha límite unificada venzan durante todo el día elegido.
+ */
+export function dateInputToEndOfMadridDayIso(dateStr: string): string | null {
+  const clean = dateStr.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+  const [y, m, d] = clean.split('-').map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  const nextCal = new Date(Date.UTC(y, m - 1, d + 1, 12, 0, 0));
+  const nextMidnightMs = getMadridMidnightUtcMs(
+    nextCal.getUTCFullYear(),
+    nextCal.getUTCMonth() + 1,
+    nextCal.getUTCDate()
+  );
+  return new Date(nextMidnightMs - 1000).toISOString();
+}
+
+/**
+ * Convierte una fecha `YYYY-MM-DD` y una hora opcional `HH:MM` en `Europe/Madrid` a ISO UTC.
+ * Si no se indica hora válida, devuelve el mediodía UTC (`dateInputToIso`).
+ */
+export function dateAndTimeToMadridIso(
+  dateKey: string,
+  timeHHMM?: string | null
+): string | null {
+  const cleanDate = dateKey.trim();
+  const cleanTime = normalizeOptionalTime(timeHHMM);
+  if (!cleanTime) {
+    return dateInputToIso(cleanDate);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return null;
+  const [y, m, d] = cleanDate.split('-').map(Number);
+  const [hh, mm] = cleanTime.split(':').map(Number);
+  const targetUtc = Date.UTC(y, m - 1, d, hh, mm, 0);
+  let candidate = targetUtc;
+  for (let i = 0; i < 2; i++) {
+    const p = getMadridLocalParts(candidate);
+    const localAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    candidate += targetUtc - localAsUtc;
+  }
+  return new Date(candidate).toISOString();
+}
+
+/**
+ * Obtiene el valor `YYYY-MM-DD` unificado para RMA, CXC o Tarea a partir de `due_date` o `scheduled_date`.
+ */
+export function getUnifiedTaskDateInputValue(
+  task: Pick<Task, 'scheduled_date' | 'due_date'>
+): string {
+  return toDateInputValue(task.due_date) || toDateInputValue(task.scheduled_date) || '';
+}
+
+/**
+ * Genera el patch sincronizado (`scheduled_date` + `due_date`) a partir de un único día `YYYY-MM-DD`.
+ * Si la fecha está vacía, limpia ambos campos a la vez.
+ */
+export function buildUnifiedTaskDatePatch(dateKey?: string | null): {
+  scheduled_date: string | null;
+  due_date: string | null;
+} {
+  const clean = typeof dateKey === 'string' ? dateKey.trim() : '';
+  if (!clean) {
+    return { scheduled_date: null, due_date: null };
+  }
+  const scheduled = dateInputToIso(clean);
+  const due = dateInputToEndOfMadridDayIso(clean);
+  if (!scheduled || !due) {
+    return { scheduled_date: null, due_date: null };
+  }
+  return { scheduled_date: scheduled, due_date: due };
 }
 
 /**

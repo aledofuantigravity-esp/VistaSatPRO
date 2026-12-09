@@ -386,7 +386,7 @@ function TasksContent() {
       'Prioridad',
       'Técnico',
       'Ciudad',
-      'Límite SLA',
+      'Fecha límite / Objetivo',
       'Fecha Apertura',
       'Fecha Cierre',
     ];
@@ -400,7 +400,11 @@ function TasksContent() {
       TASK_PRIORITY_META[t.priority].label,
       t.assignee?.full_name || 'Sin asignar',
       t.site_city || t.customer?.city || '',
-      t.due_date ? new Date(t.due_date).toLocaleString('es-ES') : '',
+      resolveTaskType(t) !== 'installation' && (t.due_date || t.scheduled_date)
+        ? new Date(t.due_date || t.scheduled_date || '').toLocaleDateString('es-ES', {
+            timeZone: 'Europe/Madrid',
+          })
+        : '',
       new Date(t.created_at).toLocaleString('es-ES'),
       t.completed_at ? new Date(t.completed_at).toLocaleString('es-ES') : '',
     ]);

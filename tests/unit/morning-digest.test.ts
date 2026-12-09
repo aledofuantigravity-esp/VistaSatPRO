@@ -64,24 +64,35 @@ describe('morning-digest y evaluador 08:00', () => {
   const todayKey = getMadridDateKey(nowMorning);
 
   const sampleTasks: Task[] = [
-    // Instalación Tech multi-día incluyendo hoy + SLA vencido
+    // Instalación Tech multi-día incluyendo hoy + hora opcional (no genera SLA)
     makeTask({
       id: 't-tech-inst',
       code: 'VS-2026-0010',
       department: 'tech',
       task_type: 'installation',
       scheduled_dates: ['2026-12-08', todayKey, '2026-12-10'],
+      scheduled_time: '09:30',
       due_date: '2026-12-08T18:00:00.000Z',
       priority: 'urgent',
     }),
-    // RMA Tech con SLA que vence hoy y sin asignar
+    // RMA Tech con fecha límite hoy (unificada con scheduled_date, no duplica en sugeridas) y sin asignar
     makeTask({
       id: 't-tech-rma',
       code: 'VS-2026-0011',
       department: 'tech',
       task_type: 'rma_incident',
       assigned_to: null,
-      due_date: '2026-12-09T14:00:00.000Z',
+      scheduled_date: '2026-12-09T12:00:00.000Z',
+      due_date: '2026-12-09T22:59:59.000Z',
+    }),
+    // CXC Tech con fecha límite vencida ayer
+    makeTask({
+      id: 't-tech-cxc-overdue',
+      code: 'VS-2026-0012',
+      department: 'tech',
+      task_type: 'cxc_incident',
+      scheduled_date: '2026-12-08T12:00:00.000Z',
+      due_date: '2026-12-08T22:59:59.000Z',
     }),
     // Montaje Project programado para hoy
     makeTask({
@@ -137,8 +148,9 @@ describe('morning-digest y evaluador 08:00', () => {
 
     expect(summary.dateKey).toBe('2026-12-09');
     expect(summary.scope).toBe('all');
-    expect(summary.totalOpen).toBe(4);
+    expect(summary.totalOpen).toBe(5);
     expect(summary.installationsTodayCount).toBe(2);
+    expect(summary.installationsTodayPreview[0]).toContain('09:30');
     expect(summary.suggestedTodayCount).toBe(1);
     expect(summary.slaOverdueCount).toBe(1);
     expect(summary.slaDueTodayCount).toBe(1);
@@ -173,7 +185,7 @@ describe('morning-digest y evaluador 08:00', () => {
       nowMorning
     );
     expect(techSummary.scope).toBe('tech');
-    expect(techSummary.totalOpen).toBe(2);
+    expect(techSummary.totalOpen).toBe(3);
     expect(techSummary.installationsTodayCount).toBe(1);
     expect(techSummary.slaOverdueCount).toBe(1);
     expect(techSummary.slaDueTodayCount).toBe(1);

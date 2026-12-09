@@ -4,6 +4,7 @@ import {
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
+import { normalizeOptionalTime } from '@/lib/task-dates';
 import { normalizeTaskStatus, resolveTaskType, type Task, type TaskType } from '@/types/database';
 
 export type CalendarEventKind =
@@ -164,10 +165,12 @@ export function buildCalendarEvents(
     const tt = resolveTaskType(t);
     const open = isOpenTask(t);
     const completed = normStatus === 'completed';
+    let emittedUnifiedKey: string | null = null;
 
     if (tt === 'installation') {
       const schedDays = getEffectiveInstallationScheduledDates(t);
       const suggDays = getEffectiveInstallationSuggestedDates(t);
+      const optTime = normalizeOptionalTime(t.scheduled_time) || '';
 
       if (schedDays.length > 0) {
         if (category === 'all' || category === 'installations') {
@@ -181,7 +184,7 @@ export function buildCalendarEvents(
               taskType: tt,
               isOverdue: isTaskOverdue,
               isCompleted: completed,
-              timeLabel: 'Todo el día',
+              timeLabel: optTime,
               dayIndex: idx + 1,
               totalDays: schedDays.length,
             });
@@ -203,33 +206,37 @@ export function buildCalendarEvents(
               taskType: tt,
               isOverdue: isTaskOverdue,
               isCompleted: completed,
-              timeLabel: 'Todo el día',
+              timeLabel: optTime,
               dayIndex: idx + 1,
               totalDays: suggDays.length,
             });
           });
         }
       }
-    } else if (t.scheduled_date) {
-      const dateKey = toLocalDateKey(t.scheduled_date);
-      if (dateKey && (category === 'all' || category === 'suggested')) {
-        events.push({
-          id: `sug-${t.id}`,
-          kind: 'task_suggested',
-          dateKey,
-          task: t,
-          taskType: tt,
-          isOverdue: open && dateKey < todayKey,
-          isCompleted: completed,
-          timeLabel: 'Todo el día',
-        });
+    } else {
+      const unifiedIso = t.scheduled_date || t.due_date;
+      if (unifiedIso) {
+        const dateKey = toLocalDateKey(unifiedIso);
+        if (dateKey && (category === 'all' || category === 'suggested')) {
+          emittedUnifiedKey = dateKey;
+          events.push({
+            id: `sug-${t.id}`,
+            kind: 'task_suggested',
+            dateKey,
+            task: t,
+            taskType: tt,
+            isOverdue: open && dateKey < todayKey,
+            isCompleted: completed,
+            timeLabel: '',
+          });
+        }
       }
     }
 
-    if (showSla && open && t.due_date) {
+    if (showSla && open && t.due_date && tt !== 'installation') {
       const slaDate = new Date(t.due_date);
       const dateKey = toLocalDateKey(slaDate);
-      if (dateKey) {
+      if (dateKey && dateKey !== emittedUnifiedKey) {
         events.push({
           id: `sla-${t.id}`,
           kind: 'sla_due',
@@ -238,10 +245,7 @@ export function buildCalendarEvents(
           taskType: tt,
           isOverdue: dateKey < todayKey,
           isCompleted: false,
-          timeLabel: slaDate.toLocaleTimeString('es-ES', {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
+          timeLabel: '',
         });
       }
     }
@@ -321,7 +325,7 @@ export function getUnscheduledOpenTasks(
       if (getEffectiveInstallationScheduledDates(t).length === 0) {
         installations.push(t);
       }
-    } else if (!t.scheduled_date) {
+    } else if (!t.scheduled_date && !t.due_date) {
       otherTasks.push(t);
     }
   }

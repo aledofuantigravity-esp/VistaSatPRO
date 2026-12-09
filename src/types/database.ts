@@ -191,6 +191,7 @@ export interface Task {
   due_date?: string | null;
   // Campos específicos por tipo de tarea
   scheduled_date?: string | null;
+  scheduled_time?: string | null;
   scheduled_dates?: string[];
   suggested_dates?: string[];
   merchandise_check_done?: boolean | null;

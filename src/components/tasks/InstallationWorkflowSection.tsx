@@ -43,7 +43,7 @@ import {
   validateMerchandiseCheckAction,
 } from '@/lib/merchandise-checks';
 import { isSafePreviewUrl } from '@/lib/security';
-import { formatDateOnlyEs } from '@/lib/task-dates';
+import { formatDateOnlyEs, normalizeOptionalTime } from '@/lib/task-dates';
 import type {
   Attachment,
   AttachmentKind,
@@ -940,24 +940,34 @@ function InstallationScheduleCard({
 }) {
   const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const canEditSuggested = currentUser.role !== 'technician';
+  const savedTime = normalizeOptionalTime(task.scheduled_time) || '';
   const [scheduledDraft, setScheduledDraft] = useState<string[]>(scheduledDates);
   const [suggestedDraft, setSuggestedDraft] = useState<string[]>(suggestedDates);
+  const [timeDraft, setTimeDraft] = useState<string>(savedTime);
   const [editingSuggested, setEditingSuggested] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [savingSuggested, setSavingSuggested] = useState(false);
 
+  const normalizedTimeDraft = normalizeOptionalTime(timeDraft);
+  const isTimeDirty = (normalizedTimeDraft || '') !== savedTime;
   const isScheduledDirty =
     JSON.stringify(normalizeDateKeys(scheduledDraft)) !==
-    JSON.stringify(normalizeDateKeys(scheduledDates));
+      JSON.stringify(normalizeDateKeys(scheduledDates)) ||
+    isTimeDirty;
   const isSuggestedDirty =
     JSON.stringify(normalizeDateKeys(suggestedDraft)) !==
-    JSON.stringify(normalizeDateKeys(suggestedDates));
+      JSON.stringify(normalizeDateKeys(suggestedDates)) ||
+    isTimeDirty;
 
   const persistScheduledDates = async (nextDates: string[], successMsg: string) => {
     setSavingSchedule(true);
     try {
       const clean = normalizeDateKeys(nextDates);
-      await updateTaskFields(task.id, { scheduled_dates: clean }, currentUser);
+      await updateTaskFields(
+        task.id,
+        { scheduled_dates: clean, scheduled_time: normalizedTimeDraft },
+        currentUser
+      );
       onFeedback(successMsg);
       await onChanged();
     } catch (err) {
@@ -974,7 +984,9 @@ function InstallationScheduleCard({
     const clean = normalizeDateKeys(scheduledDraft);
     const msg =
       clean.length === 0
-        ? `Fechas acordadas de ${instVocab.lowerSingular} eliminadas.`
+        ? normalizedTimeDraft
+          ? `Hora prevista (${normalizedTimeDraft}) guardada.`
+          : `Fechas acordadas de ${instVocab.lowerSingular} eliminadas.`
         : clean.length === 1
         ? `Fecha acordada de ${instVocab.lowerSingular} guardada.`
         : `Planificación de ${clean.length} días guardada.`;
@@ -996,11 +1008,15 @@ function InstallationScheduleCard({
     setSavingSuggested(true);
     try {
       const clean = normalizeDateKeys(suggestedDraft);
-      await updateTaskFields(task.id, { suggested_dates: clean }, currentUser);
+      await updateTaskFields(
+        task.id,
+        { suggested_dates: clean, scheduled_time: normalizedTimeDraft },
+        currentUser
+      );
       setEditingSuggested(false);
       onFeedback(
         clean.length > 0
-          ? 'Fechas sugeridas de instalación actualizadas.'
+          ? `Fechas sugeridas de ${instVocab.lowerSingular} actualizadas.`
           : 'Fechas sugeridas eliminadas.'
       );
       await onChanged();
@@ -1057,7 +1073,7 @@ function InstallationScheduleCard({
                 {suggestedDates.length === 1 ? 'día' : 'días'})
               </p>
               <p className="text-xs font-bold text-navy">
-                {formatInstallationDatesSummary(suggestedDates, 'full')}
+                {formatInstallationDatesSummary(suggestedDates, 'full', savedTime)}
               </p>
             </div>
             {!isDeleted && (
@@ -1093,7 +1109,7 @@ function InstallationScheduleCard({
             <>
               Fechas acordadas:{' '}
               <strong className="text-navy">
-                {formatInstallationDatesSummary(scheduledDates, 'full')}
+                {formatInstallationDatesSummary(scheduledDates, 'full', savedTime)}
               </strong>
             </>
           ) : task.scheduled_date ? (
@@ -1101,10 +1117,14 @@ function InstallationScheduleCard({
               Programada para:{' '}
               <strong className="text-navy">
                 {formatDateOnlyEs(task.scheduled_date, 'full')}
+                {savedTime ? ` · ${savedTime}` : ''}
               </strong>
             </>
           ) : (
-            'Pendiente de acordar fecha(s) firme(s) con el cliente.'
+            <>
+              Pendiente de acordar fecha(s) firme(s) con el cliente
+              {savedTime ? ` (hora prevista: ${savedTime})` : ''}.
+            </>
           )}
         </p>
 
@@ -1140,8 +1160,10 @@ function InstallationScheduleCard({
           <InstallationMultiDatePicker
             value={scheduledDraft}
             onChange={setScheduledDraft}
+            timeValue={timeDraft}
+            onTimeChange={setTimeDraft}
             label="Fechas acordadas con el cliente"
-            helperText="Puedes fijar 1 solo día o varios días (seguidos o salteados, sin límite)."
+            helperText="Puedes fijar 1 solo día o varios días (seguidos o salteados, sin límite). La hora es opcional."
             disabled={savingSchedule}
             suggestedQuickDates={suggestedDates}
             suggestedQuickLabel="Copiar sugeridas"
@@ -1152,7 +1174,7 @@ function InstallationScheduleCard({
               size="sm"
               variant="secondary"
               isLoading={savingSchedule}
-              disabled={!isScheduledDirty && scheduledDates.length === 0}
+              disabled={!isScheduledDirty && scheduledDates.length === 0 && !savedTime}
             >
               {scheduledDraft.length > 1
                 ? `Guardar ${scheduledDraft.length} fechas acordadas`
@@ -1171,8 +1193,10 @@ function InstallationScheduleCard({
           <InstallationMultiDatePicker
             value={suggestedDraft}
             onChange={setSuggestedDraft}
+            timeValue={timeDraft}
+            onTimeChange={setTimeDraft}
             label="Fechas sugeridas orientativas (Admin / Coordinador)"
-            helperText="Se mostrarán en el Calendario mientras la instalación no tenga fechas firmes acordadas."
+            helperText="Se mostrarán en el Calendario mientras no haya fechas firmes acordadas."
             disabled={savingSuggested}
             compact
           />
@@ -1183,6 +1207,7 @@ function InstallationScheduleCard({
               variant="ghost"
               onClick={() => {
                 setSuggestedDraft(suggestedDates);
+                setTimeDraft(savedTime);
                 setEditingSuggested(false);
               }}
             >
@@ -1313,6 +1338,7 @@ export function InstallationWorkflowSection({
   const scheduleKey = JSON.stringify({
     sched: savedScheduledDates,
     sugg: savedSuggestedDates,
+    time: normalizeOptionalTime(task.scheduled_time),
   });
 
   const instVocab = getInstallationVocabulary(resolveDepartment(task.department));

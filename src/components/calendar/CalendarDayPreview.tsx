@@ -8,6 +8,7 @@ import {
   ArrowDown,
   CalendarDays,
   ChevronRight,
+  Clock,
   MapPin,
   UserCheck,
   X,
@@ -269,6 +270,11 @@ function PreviewItemsList({
                   >
                     {item.kindBadgeLabel}
                   </span>
+                  {item.timeLabel && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-navy/10 text-navy rounded-xs">
+                      <Clock size={10} /> {item.timeLabel}
+                    </span>
+                  )}
                   <StatusBadge status={item.status} />
                   {showDepartment && (
                     <span

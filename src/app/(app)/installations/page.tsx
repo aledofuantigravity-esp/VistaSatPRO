@@ -49,6 +49,7 @@ import {
   normalizeDateKeys,
 } from '@/lib/installation-dates';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
+import { normalizeOptionalTime } from '@/lib/task-dates';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
@@ -76,9 +77,10 @@ function InstallationsContent() {
   );
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Modal rápido para asignar fecha(s) acordada(s)
+  // Modal rápido para asignar fecha(s) acordada(s) y hora opcional
   const [schedulingTask, setSchedulingTask] = useState<Task | null>(null);
   const [scheduleDates, setScheduleDates] = useState<string[]>([]);
+  const [scheduleTime, setScheduleTime] = useState('');
   const [savingDate, setSavingDate] = useState(false);
 
   const profileId = profile?.id;
@@ -166,6 +168,7 @@ function InstallationsContent() {
     const existing = getEffectiveInstallationScheduledDates(task);
     const suggested = getEffectiveInstallationSuggestedDates(task);
     setScheduleDates(existing.length > 0 ? existing : suggested);
+    setScheduleTime(normalizeOptionalTime(task.scheduled_time) || '');
   };
 
   const handleSaveSchedule = async (e: React.FormEvent) => {
@@ -174,9 +177,10 @@ function InstallationsContent() {
     setSavingDate(true);
     try {
       const cleanDates = normalizeDateKeys(scheduleDates);
+      const cleanTime = normalizeOptionalTime(scheduleTime);
       await updateTaskFields(
         schedulingTask.id,
-        { scheduled_dates: cleanDates },
+        { scheduled_dates: cleanDates, scheduled_time: cleanTime },
         profile
       );
       setSchedulingTask(null);
@@ -184,7 +188,7 @@ function InstallationsContent() {
         cleanDates.length > 0
           ? `Planificación de ${cleanDates.length} ${
               cleanDates.length === 1 ? 'día' : 'días'
-            } asignada a ${schedulingTask.code}.`
+            }${cleanTime ? ` (${cleanTime})` : ''} asignada a ${schedulingTask.code}.`
           : `Fechas acordadas eliminadas en ${schedulingTask.code}.`
       );
       setTimeout(() => setFeedback(null), 3500);
@@ -543,6 +547,8 @@ function InstallationsContent() {
               <InstallationMultiDatePicker
                 value={scheduleDates}
                 onChange={setScheduleDates}
+                timeValue={scheduleTime}
+                onTimeChange={setScheduleTime}
                 label="Fechas acordadas (1 o varios días)"
                 compact
                 suggestedQuickDates={getEffectiveInstallationSuggestedDates(

@@ -5,7 +5,11 @@ import {
   groupConsecutiveDateRanges,
   shiftDateKey,
 } from '@/lib/installation-dates';
-import { toDateInputValue } from '@/lib/task-dates';
+import {
+  dateAndTimeToMadridIso,
+  normalizeOptionalTime,
+  toDateInputValue,
+} from '@/lib/task-dates';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Task } from '@/types/database';
 
@@ -58,9 +62,11 @@ export function generateInstallationIcs(task: Task): string {
   ].filter(Boolean);
   const location = locationParts.join(', ');
 
+  const optTime = normalizeOptionalTime(task.scheduled_time);
   const descLines = [
     `Parte: ${task.code}`,
     `Cliente: ${customerName}`,
+    optTime ? `Hora prevista: ${optTime}` : null,
     task.equipment_ref ? `Equipo: ${task.equipment_ref}` : null,
     task.equipment_sn ? `Nº Serie: ${task.equipment_sn}` : null,
     task.assignee?.full_name ? `Técnico asignado: ${task.assignee.full_name}` : null,
@@ -76,6 +82,11 @@ export function generateInstallationIcs(task: Task): string {
   const scheduledDates = getEffectiveInstallationScheduledDates(task);
   const dtStamp = formatIcsUtcDate(new Date());
   const eventLines: string[] = [];
+  const hasExplicitLegacyTimedIso =
+    !optTime &&
+    (!Array.isArray(task.scheduled_dates) || task.scheduled_dates.length === 0) &&
+    Boolean(task.scheduled_date) &&
+    !String(task.scheduled_date).endsWith('T12:00:00.000Z');
 
   if (scheduledDates.length > 1) {
     const blocks = groupConsecutiveDateRanges(scheduledDates);
@@ -97,7 +108,27 @@ export function generateInstallationIcs(task: Task): string {
         'END:VEVENT'
       );
     });
-  } else if (scheduledDates.length === 1 && !task.scheduled_date) {
+  } else if (scheduledDates.length === 1 && optTime) {
+    const startIso = dateAndTimeToMadridIso(scheduledDates[0], optTime);
+    const safeStart = startIso ? new Date(startIso) : new Date();
+    const durationMinutes =
+      task.estimated_duration && task.estimated_duration > 0
+        ? task.estimated_duration
+        : 120;
+    const end = new Date(safeStart.getTime() + durationMinutes * 60_000);
+
+    eventLines.push(
+      'BEGIN:VEVENT',
+      `UID:${task.id}@vistasatpro`,
+      `DTSTAMP:${dtStamp}`,
+      `DTSTART:${formatIcsUtcDate(safeStart)}`,
+      `DTEND:${formatIcsUtcDate(end)}`,
+      `SUMMARY:${escapeIcsText(`${instVocab.singular} ${task.code} — ${customerName}`)}`,
+      ...(location ? [`LOCATION:${escapeIcsText(location)}`] : []),
+      `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+      'END:VEVENT'
+    );
+  } else if (scheduledDates.length === 1 && !hasExplicitLegacyTimedIso) {
     const exclusiveEnd = shiftDateKey(scheduledDates[0], 1);
     eventLines.push(
       'BEGIN:VEVENT',
@@ -192,8 +223,26 @@ export function detectInstallationConflicts(tasks: Task[]): Map<string, Task[]> 
   for (const t of candidates) {
     const dateKeys = getEffectiveInstallationScheduledDates(t);
     let singleTimedRange: TechScheduleEntry['singleTimedRange'] = null;
+    const optTime = normalizeOptionalTime(t.scheduled_time);
 
-    if (dateKeys.length === 1 && t.scheduled_date) {
+    if (dateKeys.length === 1 && optTime) {
+      const iso = dateAndTimeToMadridIso(dateKeys[0], optTime);
+      const startMs = iso ? Date.parse(iso) : NaN;
+      if (Number.isFinite(startMs)) {
+        const durMin =
+          t.estimated_duration && t.estimated_duration > 0 ? t.estimated_duration : 120;
+        singleTimedRange = {
+          dateKey: dateKeys[0],
+          startMs,
+          endMs: startMs + durMin * 60_000,
+        };
+      }
+    } else if (
+      dateKeys.length === 1 &&
+      (!Array.isArray(t.scheduled_dates) || t.scheduled_dates.length === 0) &&
+      t.scheduled_date &&
+      !t.scheduled_date.endsWith('T12:00:00.000Z')
+    ) {
       const startMs = new Date(t.scheduled_date).getTime();
       if (!Number.isNaN(startMs)) {
         const durMin =

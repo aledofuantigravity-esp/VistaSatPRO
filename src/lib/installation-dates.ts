@@ -1,4 +1,4 @@
-import { toDateInputValue } from '@/lib/task-dates';
+import { normalizeOptionalTime, toDateInputValue } from '@/lib/task-dates';
 import { resolveTaskType, type Task } from '@/types/database';
 
 export const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -242,23 +242,28 @@ function formatRangeBlock(
 }
 
 /**
- * Resume un conjunto de fechas en texto legible en español.
+ * Resume un conjunto de fechas en texto legible en español y añade la hora opcional si existe.
  */
 export function formatInstallationDatesSummary(
   dateKeys: readonly string[],
-  style: 'short' | 'medium' | 'full' = 'medium'
+  style: 'short' | 'medium' | 'full' = 'medium',
+  optionalTime?: string | null
 ): string {
   const normalized = normalizeDateKeys(dateKeys);
   if (normalized.length === 0) return 'Pendiente de acordar';
+
+  const cleanTime = normalizeOptionalTime(optionalTime);
+  const timeSuffix = cleanTime ? ` · ${cleanTime}` : '';
+
   if (normalized.length === 1) {
-    return formatSingleDateKey(normalized[0], style);
+    return `${formatSingleDateKey(normalized[0], style)}${timeSuffix}`;
   }
 
   const blocks = groupConsecutiveDateRanges(normalized);
   const totalLabel = `(${normalized.length} días)`;
 
   if (blocks.length === 1) {
-    return `${formatRangeBlock(blocks[0], style)} ${totalLabel}`;
+    return `${formatRangeBlock(blocks[0], style)} ${totalLabel}${timeSuffix}`;
   }
 
   const maxShownBlocks = style === 'full' ? 4 : 3;
@@ -271,10 +276,10 @@ export function formatInstallationDatesSummary(
     .reduce((acc, b) => acc + b.days.length, 0);
 
   if (remainingDays > 0) {
-    return `${shown} (+${remainingDays} más · ${normalized.length} días)`;
+    return `${shown} (+${remainingDays} más · ${normalized.length} días)${timeSuffix}`;
   }
 
-  return `${shown} ${totalLabel}`;
+  return `${shown} ${totalLabel}${timeSuffix}`;
 }
 
 /**

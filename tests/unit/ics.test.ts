@@ -136,4 +136,44 @@ describe('ics & conflict detection', () => {
     expect(ics).toContain('SUMMARY:Montaje VS-2026-0888');
     expect(ics).not.toContain('SUMMARY:Instalación VS-2026-0888');
   });
+
+  it('exporta día completo sin hora opcional y cita horaria exacta cuando scheduled_time está informada', () => {
+    const dayOnly = makeInstall({
+      id: 'ics-day-only',
+      code: 'VS-2026-0901',
+      scheduled_dates: ['2026-12-10'],
+      scheduled_date: '2026-12-10T12:00:00.000Z',
+      scheduled_time: null,
+    });
+    const dayOnlyIcs = generateInstallationIcs(dayOnly);
+    expect(dayOnlyIcs).toContain('DTSTART;VALUE=DATE:20261210');
+    expect(dayOnlyIcs).toContain('DTEND;VALUE=DATE:20261211');
+
+    const timed = makeInstall({
+      id: 'ics-timed',
+      code: 'VS-2026-0902',
+      assigned_to: 'tech-1',
+      scheduled_dates: ['2026-12-10'],
+      scheduled_date: '2026-12-10T08:30:00.000Z',
+      scheduled_time: '09:30',
+      estimated_duration: 60,
+    });
+    const timedIcs = generateInstallationIcs(timed);
+    expect(timedIcs).toContain('DTSTART:20261210T083000Z');
+    expect(timedIcs).toContain('DTEND:20261210T093000Z');
+    expect(timedIcs).toContain('Hora prevista: 09:30');
+
+    const laterNoOverlap = makeInstall({
+      id: 'ics-later',
+      code: 'VS-2026-0903',
+      assigned_to: 'tech-1',
+      scheduled_dates: ['2026-12-10'],
+      scheduled_date: '2026-12-10T15:00:00.000Z',
+      scheduled_time: '16:00',
+      estimated_duration: 60,
+    });
+    const noOverlap = detectInstallationConflicts([timed, laterNoOverlap]);
+    expect(noOverlap.has('ics-timed')).toBe(false);
+    expect(noOverlap.has('ics-later')).toBe(false);
+  });
 });

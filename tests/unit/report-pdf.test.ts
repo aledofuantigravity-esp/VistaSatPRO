@@ -223,9 +223,9 @@ describe('report-analytics y report-pdf-generator', () => {
     expect(analytics.kpis.completed).toBe(1);
     expect(analytics.kpis.open).toBe(1);
     expect(analytics.kpis.closeRate).toBe(50);
-    expect(analytics.kpis.slaTrackedCount).toBe(2);
+    expect(analytics.kpis.slaTrackedCount).toBe(1);
     expect(analytics.kpis.slaOverdueCount).toBe(1);
-    expect(analytics.kpis.slaCompliancePct).toBe(50);
+    expect(analytics.kpis.slaCompliancePct).toBe(0);
     expect(analytics.kpis.totalMaterialUnits).toBe(2);
     expect(analytics.kpis.hasEstimatedCost).toBe(true);
     expect(analytics.kpis.totalEstimatedPartsCost).toBe(160);

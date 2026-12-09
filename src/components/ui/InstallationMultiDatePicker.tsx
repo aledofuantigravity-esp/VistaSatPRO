@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Plus,
   Trash2,
   X,
@@ -24,6 +25,9 @@ import { buildCalendarGridDays, toLocalDateKey } from '@/lib/calendar-helpers';
 interface InstallationMultiDatePickerProps {
   value: string[];
   onChange: (nextDates: string[]) => void;
+  timeValue?: string;
+  onTimeChange?: (nextTime: string) => void;
+  timeLabel?: string;
   label?: string;
   helperText?: string;
   disabled?: boolean;
@@ -49,6 +53,9 @@ function formatChipDate(dateKey: string): string {
 export function InstallationMultiDatePicker({
   value,
   onChange,
+  timeValue,
+  onTimeChange,
+  timeLabel = 'Hora (opcional)',
   label,
   helperText,
   disabled = false,
@@ -262,6 +269,39 @@ export function InstallationMultiDatePicker({
         )}
       </div>
 
+      {/* Hora opcional (si el selector padre habilita onTimeChange) */}
+      {onTimeChange && (
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase text-mid-grey">
+            <Clock size={12} className="text-petrol" /> {timeLabel}:
+          </label>
+          <input
+            type="time"
+            disabled={disabled}
+            aria-label={timeLabel}
+            value={timeValue || ''}
+            onChange={(e) => onTimeChange(e.target.value)}
+            className={`px-2.5 ${
+              compact ? 'py-1 text-xs' : 'py-1.5 text-sm'
+            } bg-bg-input border border-border text-charcoal rounded-xs`}
+          />
+          {timeValue?.trim() ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onTimeChange('')}
+              className="text-[11px] font-bold text-mid-grey hover:text-danger underline"
+            >
+              Quitar hora
+            </button>
+          ) : (
+            <span className="text-[11px] text-mid-grey">
+              Déjalo vacío si solo importa el día
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Panel multi-día sin límite: mini-calendario interactivo + generador de rango */}
       {multiExpanded && (
         <div className="p-3 bg-off-white/80 border border-border rounded-sm space-y-3">
@@ -388,7 +428,7 @@ export function InstallationMultiDatePicker({
       {normalized.length > 0 && (
         <div className="p-2.5 bg-navy/[0.04] border border-navy/20 rounded-sm space-y-2">
           <p className="text-xs font-bold text-navy">
-            {formatInstallationDatesSummary(normalized, 'medium')}
+            {formatInstallationDatesSummary(normalized, 'medium', timeValue)}
           </p>
           <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
             {normalized.map((dateKey, idx) => (

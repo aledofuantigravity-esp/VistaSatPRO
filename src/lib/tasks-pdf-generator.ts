@@ -643,11 +643,17 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
           : 'Cotejo: Pendiente';
       const bits = [
         schedDates.length > 0
-          ? `Acordada: ${formatInstallationDatesSummary(schedDates, 'short')}${
-              schedTag ? ` (${schedTag})` : ''
-            }`
+          ? `Acordada: ${formatInstallationDatesSummary(
+              schedDates,
+              'short',
+              task.scheduled_time
+            )}${schedTag ? ` (${schedTag})` : ''}`
           : suggDates.length > 0
-          ? `Sugerida: ${formatInstallationDatesSummary(suggDates, 'short')} (pend. confirmar)`
+          ? `Sugerida: ${formatInstallationDatesSummary(
+              suggDates,
+              'short',
+              task.scheduled_time
+            )} (pend. confirmar)`
           : 'Fecha acordada: Pendiente de asignar',
         task.equipment_ref ? `Equipo: ${task.equipment_ref}` : null,
         merchLabel,

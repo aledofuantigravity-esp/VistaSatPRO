@@ -109,14 +109,19 @@ describe('calendar-preview helpers', () => {
     expect(formatPreviewDayHeading('2026-12-09')).toBe('Miércoles, 9 de diciembre');
   });
 
-  it('construye resúmenes diferenciados para Tech, Project multi-día, RMA sugerida y SLA', () => {
-    const techInst = makeBaseTask({ department: 'tech', site_city: null });
+  it('construye resúmenes diferenciados para Tech, Project multi-día, RMA unificada y fecha límite sin hora', () => {
+    const techInst = makeBaseTask({
+      department: 'tech',
+      site_city: null,
+      scheduled_time: '09:30',
+    });
     const p1 = buildPreviewItemFromTask({
       id: 'ev-1',
       task: techInst,
       kind: 'installation_closed',
     });
     expect(p1.kindBadgeLabel).toBe('Instalación programada');
+    expect(p1.timeLabel).toBe('09:30');
     expect(p1.city).toBe('Aldea Quintana');
     expect(p1.summaryLine).toBe('Pantalla LED 75"');
 
@@ -129,6 +134,7 @@ describe('calendar-preview helpers', () => {
       totalDays: 3,
     });
     expect(p2.kindBadgeLabel).toBe('Montaje · Día 2/3');
+    expect(p2.timeLabel).toBeUndefined();
 
     const projSug = buildPreviewItemFromTask({
       id: 'ev-3',
@@ -148,7 +154,7 @@ describe('calendar-preview helpers', () => {
       task: rmaTask,
       kind: 'task_suggested',
     });
-    expect(p4.kindBadgeLabel).toBe('RMA · Sugerida');
+    expect(p4.kindBadgeLabel).toBe('RMA · Objetivo / Límite');
     expect(p4.summaryLine).toBe('Atasco en unidad fusora');
 
     const p5 = buildPreviewItemFromTask({
@@ -157,6 +163,7 @@ describe('calendar-preview helpers', () => {
       kind: 'sla_due',
       timeLabel: '10:00',
     });
-    expect(p5.kindBadgeLabel).toBe('Vence SLA 10:00');
+    expect(p5.kindBadgeLabel).toBe('Fecha límite');
+    expect(p5.timeLabel).toBeUndefined();
   });
 });

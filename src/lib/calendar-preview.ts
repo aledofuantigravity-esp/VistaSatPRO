@@ -1,4 +1,5 @@
 import { resolveDepartment, type Department } from '@/lib/departments';
+import { normalizeOptionalTime } from '@/lib/task-dates';
 import {
   getInstallationVocabulary,
   getTaskTypeShortLabel,
@@ -127,6 +128,10 @@ export function buildPreviewItemFromTask(params: {
   const vocab = getInstallationVocabulary(dept);
   const tt = resolveTaskType(task);
   const isProject = dept === 'project';
+  const cleanTime =
+    tt === 'installation'
+      ? normalizeOptionalTime(task.scheduled_time) || normalizeOptionalTime(timeLabel) || undefined
+      : undefined;
 
   let kindBadgeLabel = '';
   if (kind === 'installation_closed') {
@@ -140,9 +145,9 @@ export function buildPreviewItemFromTask(params: {
         ? `${vocab.short} ${isProject ? 'sugerido' : 'sugerida'} · Día ${dayIndex}/${totalDays}`
         : `${vocab.singular} ${isProject ? 'sugerido' : 'sugerida'}`;
   } else if (kind === 'sla_due') {
-    kindBadgeLabel = timeLabel ? `Vence SLA ${timeLabel}` : 'Vence SLA';
+    kindBadgeLabel = 'Fecha límite';
   } else {
-    kindBadgeLabel = `${getTaskTypeShortLabel(tt, dept)} · Sugerida`;
+    kindBadgeLabel = `${getTaskTypeShortLabel(tt, dept)} · Objetivo / Límite`;
   }
 
   const city = task.site_city?.trim() || task.customer?.city?.trim() || null;
@@ -162,7 +167,7 @@ export function buildPreviewItemFromTask(params: {
     technicianName: task.assignee?.full_name || 'Sin asignar',
     city,
     summaryLine,
-    timeLabel,
+    timeLabel: cleanTime,
     hasConflict,
     isOverdue,
   };

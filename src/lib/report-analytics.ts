@@ -421,8 +421,8 @@ export function computeReportAnalytics(input: {
       }
     }
 
-    // SLA tracking
-    if (t.due_date) {
+    // SLA tracking (solo partes con fecha límite activa; instalaciones excluidas)
+    if (t.due_date && resolveTaskType(t) !== 'installation') {
       slaTrackedCount += 1;
       if (st === 'completed' && t.completed_at) {
         if (Date.parse(t.completed_at) <= Date.parse(t.due_date)) {

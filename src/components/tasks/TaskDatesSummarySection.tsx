@@ -15,8 +15,9 @@ export function TaskDatesSummarySection({ task }: { task: Task }) {
 
   const closedAt = getEffectiveClosedAt(task);
   const elapsed = calculateElapsedDaysAndHours(task.created_at, closedAt);
-  const isSuggestedDateVisible =
-    resolveTaskType(task) !== 'installation' && Boolean(task.scheduled_date);
+  const unifiedTargetIso =
+    resolveTaskType(task) !== 'installation' ? task.due_date || task.scheduled_date : null;
+  const isTargetDateVisible = Boolean(unifiedTargetIso);
 
   const shortOpening = new Date(task.created_at).toLocaleDateString('es-ES', {
     day: '2-digit',
@@ -124,7 +125,7 @@ export function TaskDatesSummarySection({ task }: { task: Task }) {
         </div>
       </div>
 
-      {isSuggestedDateVisible && task.scheduled_date && (
+      {isTargetDateVisible && unifiedTargetIso && (
         <div
           className={`${
             mobileExpanded ? 'flex' : 'hidden sm:flex'
@@ -132,8 +133,8 @@ export function TaskDatesSummarySection({ task }: { task: Task }) {
         >
           <CalendarDays size={15} className="text-magenta flex-shrink-0" />
           <span>
-            <strong>Fecha sugerida de intervención:</strong>{' '}
-            {formatDateOnlyEs(task.scheduled_date, 'full')}
+            <strong>Fecha límite / Objetivo:</strong>{' '}
+            {formatDateOnlyEs(unifiedTargetIso, 'full')}
           </span>
         </div>
       )}

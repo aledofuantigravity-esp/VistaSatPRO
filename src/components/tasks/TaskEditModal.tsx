@@ -19,8 +19,11 @@ import {
   getInstallationVocabulary,
   isTaskTypeAllowedForDepartment,
 } from '@/lib/task-type-labels';
-import { toDatetimeLocalValue } from '@/lib/sla';
-import { dateInputToIso, toDateInputValue } from '@/lib/task-dates';
+import {
+  buildUnifiedTaskDatePatch,
+  getUnifiedTaskDateInputValue,
+  normalizeOptionalTime,
+} from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
@@ -76,8 +79,8 @@ export function TaskEditModal({
   );
   const [editSiteAddress, setEditSiteAddress] = useState(task.site_address || '');
   const [editSiteCity, setEditSiteCity] = useState(task.site_city || '');
-  const [editScheduledDate, setEditScheduledDate] = useState(
-    toDateInputValue(task.scheduled_date)
+  const [editTargetDate, setEditTargetDate] = useState(() =>
+    getUnifiedTaskDateInputValue(task)
   );
   const [editScheduledDates, setEditScheduledDates] = useState<string[]>(() =>
     getEffectiveInstallationScheduledDates(task)
@@ -85,7 +88,9 @@ export function TaskEditModal({
   const [editSuggestedDates, setEditSuggestedDates] = useState<string[]>(() =>
     getEffectiveInstallationSuggestedDates(task)
   );
-  const [editDueDate, setEditDueDate] = useState(toDatetimeLocalValue(task.due_date));
+  const [editScheduledTime, setEditScheduledTime] = useState(
+    () => normalizeOptionalTime(task.scheduled_time) || ''
+  );
 
   // Cargar clientes bajo demanda únicamente al abrir el modal de edición
   useEffect(() => {
@@ -187,18 +192,17 @@ export function TaskEditModal({
         if (JSON.stringify(nextSugg) !== JSON.stringify(prevSugg)) {
           patch.suggested_dates = nextSugg;
         }
-      } else {
-        const nextScheduledIso = dateInputToIso(editScheduledDate);
-        const prevScheduledKey = toDateInputValue(task.scheduled_date);
-        if (editScheduledDate !== prevScheduledKey) {
-          patch.scheduled_date = nextScheduledIso;
-        }
-      }
 
-      const nextDueIso = editDueDate.trim() ? new Date(editDueDate).toISOString() : null;
-      const prevDueIso = task.due_date ? new Date(task.due_date).toISOString() : null;
-      if (nextDueIso !== prevDueIso) {
-        patch.due_date = nextDueIso;
+        const nextTime = normalizeOptionalTime(editScheduledTime);
+        const prevTime = normalizeOptionalTime(task.scheduled_time);
+        if (nextTime !== prevTime) {
+          patch.scheduled_time = nextTime;
+        }
+      } else {
+        const prevUnifiedKey = getUnifiedTaskDateInputValue(task);
+        if (editTargetDate !== prevUnifiedKey) {
+          Object.assign(patch, buildUnifiedTaskDatePatch(editTargetDate));
+        }
       }
     }
 
@@ -441,6 +445,8 @@ export function TaskEditModal({
                   <InstallationMultiDatePicker
                     value={editScheduledDates}
                     onChange={setEditScheduledDates}
+                    timeValue={editScheduledTime}
+                    onTimeChange={setEditScheduledTime}
                     label={`Fechas acordadas de ${instVocab.lowerSingular}`}
                     compact
                     suggestedQuickDates={editSuggestedDates}
@@ -455,42 +461,21 @@ export function TaskEditModal({
                     compact
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Fecha límite SLA
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={editDueDate}
-                    onChange={(e) => setEditDueDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                  />
-                </div>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Fecha sugerida de intervención
-                  </label>
-                  <input
-                    type="date"
-                    value={editScheduledDate}
-                    onChange={(e) => setEditScheduledDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Fecha límite SLA
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={editDueDate}
-                    onChange={(e) => setEditDueDate(e.target.value)}
-                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                  />
-                </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Fecha límite / Objetivo (opcional)
+                </label>
+                <input
+                  type="date"
+                  value={editTargetDate}
+                  onChange={(e) => setEditTargetDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+                <p className="text-[11px] text-mid-grey mt-1">
+                  Aparecerá en el calendario y activará los avisos de vencimiento.
+                </p>
               </div>
             ))}
 

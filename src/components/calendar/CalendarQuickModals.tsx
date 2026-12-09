@@ -11,16 +11,26 @@ import {
   normalizeDateKeys,
 } from '@/lib/installation-dates';
 import { resolveDepartment } from '@/lib/departments';
-import { formatDateOnlyEs, toDateInputValue } from '@/lib/task-dates';
+import {
+  formatDateOnlyEs,
+  getUnifiedTaskDateInputValue,
+  normalizeOptionalTime,
+} from '@/lib/task-dates';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Profile, type Task } from '@/types/database';
+
+export type CalendarScheduleSaveValue =
+  | string
+  | string[]
+  | { dates: string[]; time: string | null }
+  | null;
 
 interface ScheduleModalProps {
   task: Task;
   initialDateKey?: string;
   saving: boolean;
   onClose: () => void;
-  onSave: (task: Task, nextSchedule: string | string[] | null) => Promise<void>;
+  onSave: (task: Task, nextSchedule: CalendarScheduleSaveValue) => Promise<void>;
 }
 
 export function CalendarScheduleModal({
@@ -39,7 +49,7 @@ export function CalendarScheduleModal({
   const suggestedInstDates = getEffectiveInstallationSuggestedDates(task);
 
   const [dateInput, setDateInput] = useState(
-    () => initialDateKey || toDateInputValue(task.scheduled_date) || todayKey
+    () => initialDateKey || getUnifiedTaskDateInputValue(task) || todayKey
   );
   const [instDates, setInstDates] = useState<string[]>(() =>
     existingInstDates.length > 0
@@ -50,11 +60,17 @@ export function CalendarScheduleModal({
       ? suggestedInstDates
       : [todayKey]
   );
+  const [instTime, setInstTime] = useState(
+    () => normalizeOptionalTime(task.scheduled_time) || ''
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isInstallation) {
-      void onSave(task, normalizeDateKeys(instDates));
+      void onSave(task, {
+        dates: normalizeDateKeys(instDates),
+        time: normalizeOptionalTime(instTime),
+      });
       return;
     }
     void onSave(task, dateInput.trim() || null);
@@ -76,7 +92,7 @@ export function CalendarScheduleModal({
               <Calendar size={17} className="text-magenta" />
               {isInstallation
                 ? `Fechas Cerradas de ${instVocab.singular}`
-                : 'Fecha Sugerida de Tarea'}
+                : 'Fecha Límite / Objetivo'}
             </h3>
             <p className="text-xs text-mid-grey mt-0.5">
               {task.code} · {task.customer?.name || 'Cliente'}
@@ -94,14 +110,16 @@ export function CalendarScheduleModal({
 
         <p className="text-xs text-dark-grey bg-off-white border-l-4 border-petrol p-2.5">
           {isInstallation
-            ? 'Fechas firmes acordadas con el cliente. Puedes asignar 1 día o varios (seguidos o salteados, sin límite).'
-            : 'Fecha orientativa para organizar el trabajo pendiente (no modifica el SLA).'}
+            ? 'Fechas firmes acordadas con el cliente. Puedes asignar 1 día o varios (seguidos o salteados, sin límite) y hora opcional.'
+            : 'Fecha única de seguimiento (solo día, sin hora): aparecerá en el calendario y activará los avisos de vencimiento.'}
         </p>
 
         {isInstallation ? (
           <InstallationMultiDatePicker
             value={instDates}
             onChange={setInstDates}
+            timeValue={instTime}
+            onTimeChange={setInstTime}
             label={`Días acordados de ${instVocab.lowerSingular}`}
             compact
             suggestedQuickDates={suggestedInstDates}
@@ -132,7 +150,7 @@ export function CalendarScheduleModal({
               >
                 Mañana ({formatDateOnlyEs(tomorrowKey, 'short')})
               </button>
-              {task.scheduled_date && (
+              {(task.scheduled_date || task.due_date) && (
                 <button
                   type="button"
                   disabled={saving}
@@ -149,7 +167,7 @@ export function CalendarScheduleModal({
                 htmlFor="cal-modal-date"
                 className="block text-xs font-bold uppercase text-mid-grey mb-1"
               >
-                Seleccionar día
+                Fecha límite / Objetivo (solo día)
               </label>
               <input
                 id="cal-modal-date"

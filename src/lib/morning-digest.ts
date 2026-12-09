@@ -8,7 +8,7 @@ import {
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
-import { toDateInputValue } from '@/lib/task-dates';
+import { normalizeOptionalTime, toDateInputValue } from '@/lib/task-dates';
 import {
   getInstallationVocabulary,
   isTaskTypeAllowedForDepartment,
@@ -113,16 +113,17 @@ export function buildMorningDigestForRecipient(
       } else if (closedDates.includes(dateKey)) {
         installationsToday.push(t);
       }
-    } else if (toDateInputValue(t.scheduled_date) === dateKey) {
+    } else if (!t.due_date && toDateInputValue(t.scheduled_date) === dateKey) {
       suggestedTodayCount += 1;
     }
 
-    if (t.due_date) {
+    if (tt !== 'installation' && t.due_date) {
       const dueMs = Date.parse(t.due_date);
       if (!Number.isNaN(dueMs)) {
-        if (dueMs < now.getTime()) {
+        const dueDateKey = getMadridDateKey(new Date(dueMs));
+        if (dueDateKey < dateKey || (dueDateKey === dateKey && dueMs < now.getTime())) {
           slaOverdueCount += 1;
-        } else if (getMadridDateKey(new Date(dueMs)) === dateKey) {
+        } else if (dueDateKey === dateKey) {
           slaDueTodayCount += 1;
         }
       }
@@ -131,7 +132,11 @@ export function buildMorningDigestForRecipient(
 
   const installationsTodayPreview = installationsToday
     .slice(0, 2)
-    .map((t) => `${t.code}${t.customer?.name ? ` (${t.customer.name})` : ''}`);
+    .map((t) => {
+      const optTime = normalizeOptionalTime(t.scheduled_time);
+      const timeTag = optTime ? ` ${optTime}` : '';
+      return `${t.code}${timeTag}${t.customer?.name ? ` (${t.customer.name})` : ''}`;
+    });
 
   const titlePrefix =
     scope === 'all'

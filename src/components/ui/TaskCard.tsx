@@ -176,7 +176,12 @@ export const TaskCard = memo(function TaskCard({
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1">
                     <Calendar size={13} className="flex-shrink-0" />
                     <span>
-                      Acordada: {formatInstallationDatesSummary(schedDates, 'short')}
+                      Acordada:{' '}
+                      {formatInstallationDatesSummary(
+                        schedDates,
+                        'short',
+                        task.scheduled_time
+                      )}
                     </span>
                   </div>
                 );
@@ -186,7 +191,12 @@ export const TaskCard = memo(function TaskCard({
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-navy/80 mb-1">
                     <Calendar size={13} className="flex-shrink-0 text-magenta" />
                     <span>
-                      Sugerida: {formatInstallationDatesSummary(suggDates, 'short')}
+                      Sugerida:{' '}
+                      {formatInstallationDatesSummary(
+                        suggDates,
+                        'short',
+                        task.scheduled_time
+                      )}
                     </span>
                   </div>
                 );

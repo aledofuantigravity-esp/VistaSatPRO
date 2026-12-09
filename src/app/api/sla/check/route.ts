@@ -51,6 +51,7 @@ async function runSlaCheck(request: Request) {
       .from('tasks')
       .select('id, code, department, due_date, assigned_to, created_by, status, priority, task_type, customer:customers(name)')
       .is('deleted_at', null)
+      .neq('task_type', 'installation')
       .not('due_date', 'is', null)
       .not('assigned_to', 'is', null)
       .not('status', 'in', '("completed","cancelled")')
@@ -72,12 +73,12 @@ async function runSlaCheck(request: Request) {
       >
     >;
 
-    // Obtener en 1 consulta las alertas SLA ya enviadas hoy para evitar N+1
+    // Obtener en 1 consulta las alertas de vencimiento ya enviadas hoy para evitar N+1
     const { data: sentTodayRows } = await supabaseAdmin
       .from('notifications')
       .select('recipient_id, task_id')
-      .gte('created_at', startOfDay.toISOString())
-      .ilike('title', '%SLA%');
+      .eq('type', 'sla_alert')
+      .gte('created_at', startOfDay.toISOString());
 
     const sentTodayKeys = new Set(
       (sentTodayRows || []).map((r) => `${r.recipient_id}:${r.task_id}`)
@@ -96,17 +97,14 @@ async function runSlaCheck(request: Request) {
         (t.customer as { name?: string } | null)?.name || 'Cliente';
 
       const title = isOverdue
-        ? `Alerta SLA Vencido: ${t.code}`
-        : `Recordatorio SLA Hoy: ${t.code}`;
+        ? `Alerta Plazo Vencido: ${t.code}`
+        : `Recordatorio Vencimiento Hoy: ${t.code}`;
       const body = isOverdue
-        ? `${customerName} — El plazo venció el ${due.toLocaleString('es-ES', {
+        ? `${customerName} — La fecha límite venció el ${due.toLocaleDateString('es-ES', {
             dateStyle: 'short',
-            timeStyle: 'short',
+            timeZone: 'Europe/Madrid',
           })}.`
-        : `${customerName} — El parte vence hoy a las ${due.toLocaleTimeString('es-ES', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })}.`;
+        : `${customerName} — El parte vence hoy.`;
 
       const pushUserIdsForTask: string[] = [];
       const inAppCandidatesForTask: string[] = [];

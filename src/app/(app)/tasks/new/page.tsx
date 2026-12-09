@@ -40,7 +40,12 @@ import {
   isTaskTypeAllowedForDepartment,
 } from '@/lib/task-type-labels';
 import { formatInstallationDatesSummary } from '@/lib/installation-dates';
-import { dateInputToIso, formatDateOnlyEs } from '@/lib/task-dates';
+import {
+  buildUnifiedTaskDatePatch,
+  dateInputToIso,
+  formatDateOnlyEs,
+  normalizeOptionalTime,
+} from '@/lib/task-dates';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
@@ -136,9 +141,9 @@ function NewTaskContent() {
 
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
-  const [suggestedDate, setSuggestedDate] = useState('');
+  const [targetDate, setTargetDate] = useState('');
   const [suggestedInstallationDates, setSuggestedInstallationDates] = useState<string[]>([]);
-  const [dueDate, setDueDate] = useState('');
+  const [suggestedInstallationTime, setSuggestedInstallationTime] = useState('');
 
   const isTechnician = profile?.role === 'technician';
   const effectiveDepartment: Department = isAdmin
@@ -417,6 +422,15 @@ function NewTaskContent() {
           ? Math.max(0, parseInt(meterColor, 10) || 0)
           : null;
 
+      const unifiedDates =
+        !isTechnician && taskType !== 'installation'
+          ? buildUnifiedTaskDatePatch(targetDate)
+          : { scheduled_date: null, due_date: null };
+      const normalizedInstTime =
+        !isTechnician && taskType === 'installation'
+          ? normalizeOptionalTime(suggestedInstallationTime)
+          : null;
+
       const created = await createTask(
         {
           task_type: taskType,
@@ -431,11 +445,9 @@ function NewTaskContent() {
           problem_desc: problemDesc.trim(),
           priority,
           assigned_to: resolvedAssignee,
-          due_date: !isTechnician && dueDate ? new Date(dueDate).toISOString() : null,
-          scheduled_date:
-            !isTechnician && taskType !== 'installation' && suggestedDate
-              ? dateInputToIso(suggestedDate)
-              : null,
+          due_date: unifiedDates.due_date,
+          scheduled_date: unifiedDates.scheduled_date,
+          scheduled_time: normalizedInstTime,
           suggested_dates:
             !isTechnician && taskType === 'installation' && suggestedInstallationDates.length > 0
               ? suggestedInstallationDates
@@ -1328,45 +1340,32 @@ function NewTaskContent() {
                     <InstallationMultiDatePicker
                       value={suggestedInstallationDates}
                       onChange={setSuggestedInstallationDates}
+                      timeValue={suggestedInstallationTime}
+                      onTimeChange={setSuggestedInstallationTime}
                       label={`Fechas sugeridas de ${instVocab.lowerSingular} (opcional)`}
-                      helperText="Propón una o varias fechas orientativas (seguidas o salteadas). Aparecerán en el Calendario como sugeridas hasta que se confirmen las fechas acordadas con el cliente."
+                      helperText="Propón una o varias fechas orientativas (seguidas o salteadas) y, si lo deseas, una hora aproximada. Aparecerán en el Calendario hasta confirmar las fechas acordadas."
                     />
                   </div>
-                ) : null}
-
-                <div
-                  className={`grid grid-cols-1 ${
-                    taskType !== 'installation' ? 'sm:grid-cols-2' : ''
-                  } gap-3 items-start`}
-                >
-                  {taskType !== 'installation' && (
-                    <div className="flex flex-col">
-                      <label className="flex items-end sm:min-h-[2rem] text-xs font-bold uppercase text-mid-grey mb-1.5 leading-tight">
-                        Fecha sugerida (opcional)
-                      </label>
-                      <input
-                        type="date"
-                        value={suggestedDate}
-                        onChange={(e) => setSuggestedDate(e.target.value)}
-                        className="w-full h-[46px] px-3 py-2 bg-bg-input border border-border text-charcoal"
-                      />
-                      <p className="text-[11px] text-mid-grey mt-1">
-                        Aparecerá en el Calendario operativo como fecha orientativa.
-                      </p>
-                    </div>
-                  )}
-                  <div className="flex flex-col">
-                    <label className="flex items-end sm:min-h-[2rem] text-xs font-bold uppercase text-mid-grey mb-1.5 leading-tight">
-                      Fecha límite SLA (opcional)
+                ) : (
+                  <div className="flex flex-col max-w-sm">
+                    <label
+                      htmlFor="new-task-target-date"
+                      className="text-xs font-bold uppercase text-mid-grey mb-1.5 leading-tight"
+                    >
+                      Fecha límite / Objetivo (opcional)
                     </label>
                     <input
-                      type="datetime-local"
-                      value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
+                      id="new-task-target-date"
+                      type="date"
+                      value={targetDate}
+                      onChange={(e) => setTargetDate(e.target.value)}
                       className="w-full h-[46px] px-3 py-2 bg-bg-input border border-border text-charcoal"
                     />
+                    <p className="text-[11px] text-mid-grey mt-1">
+                      Aparecerá en el calendario y activará los avisos de vencimiento.
+                    </p>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -1401,8 +1400,11 @@ function NewTaskContent() {
                     {!isTechnician && suggestedInstallationDates.length > 0
                       ? `${formatInstallationDatesSummary(
                           suggestedInstallationDates,
-                          'full'
+                          'full',
+                          suggestedInstallationTime
                         )} (pendiente de confirmar con cliente)`
+                      : !isTechnician && normalizeOptionalTime(suggestedInstallationTime)
+                      ? `Hora prevista ${normalizeOptionalTime(suggestedInstallationTime)} (fecha pendiente de acordar)`
                       : 'Pendiente de acordar dentro del parte'}
                   </p>
                   <p>
@@ -1446,10 +1448,10 @@ function NewTaskContent() {
               <p>
                 <strong>Prioridad:</strong> {TASK_PRIORITY_META[priority].label}
               </p>
-              {!isTechnician && taskType !== 'installation' && suggestedDate && (
+              {!isTechnician && taskType !== 'installation' && targetDate && (
                 <p>
-                  <strong>Fecha sugerida:</strong>{' '}
-                  {formatDateOnlyEs(dateInputToIso(suggestedDate), 'full')}
+                  <strong>Fecha límite / Objetivo:</strong>{' '}
+                  {formatDateOnlyEs(dateInputToIso(targetDate), 'full')}
                 </p>
               )}
               <p>

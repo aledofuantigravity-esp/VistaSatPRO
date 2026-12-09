@@ -26,6 +26,7 @@ import {
 } from '@/lib/installation-dates';
 import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
+import { normalizeOptionalTime } from '@/lib/task-dates';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { resolveTaskType, type Task } from '@/types/database';
 
@@ -88,12 +89,7 @@ export function InstallationsCalendarView({
     for (const t of scheduledInstallations) {
       const dateKeys = getEffectiveInstallationScheduledDates(t);
       if (dateKeys.length === 0) continue;
-      const fallbackTime = t.scheduled_date
-        ? new Date(t.scheduled_date).toLocaleTimeString('es-ES', {
-            hour: '2-digit',
-            minute: '2-digit',
-          })
-        : 'Todo el día';
+      const optTime = normalizeOptionalTime(t.scheduled_time);
 
       dateKeys.forEach((dateKey, idx) => {
         const list = map.get(dateKey) || [];
@@ -101,7 +97,7 @@ export function InstallationsCalendarView({
           id: `inst-${t.id}-${dateKey}`,
           kind: 'installation',
           dateKey,
-          timeLabel: dateKeys.length > 1 ? `Día ${idx + 1}/${dateKeys.length}` : fallbackTime,
+          timeLabel: optTime || (dateKeys.length > 1 ? `Día ${idx + 1}/${dateKeys.length}` : 'Todo el día'),
           task: t,
           hasConflict: conflicts.has(t.id),
           dayIndex: idx + 1,
@@ -114,6 +110,7 @@ export function InstallationsCalendarView({
     for (const t of suggestedInstallations) {
       if (getEffectiveInstallationScheduledDates(t).length > 0) continue;
       const suggKeys = getEffectiveInstallationSuggestedDates(t);
+      const optTime = normalizeOptionalTime(t.scheduled_time);
       suggKeys.forEach((dateKey, idx) => {
         const list = map.get(dateKey) || [];
         list.push({
@@ -121,9 +118,8 @@ export function InstallationsCalendarView({
           kind: 'installation_suggested',
           dateKey,
           timeLabel:
-            suggKeys.length > 1
-              ? `Sug. ${idx + 1}/${suggKeys.length}`
-              : 'Sugerida',
+            optTime ||
+            (suggKeys.length > 1 ? `Sug. ${idx + 1}/${suggKeys.length}` : 'Sugerida'),
           task: t,
           hasConflict: false,
           dayIndex: idx + 1,
@@ -135,6 +131,7 @@ export function InstallationsCalendarView({
 
     if (showSla) {
       for (const t of allOpenTasks) {
+        if (resolveTaskType(t) === 'installation') continue;
         if (!t.due_date) continue;
         if (t.status === 'completed' || t.status === 'cancelled') continue;
         const d = new Date(t.due_date);
@@ -145,7 +142,7 @@ export function InstallationsCalendarView({
           id: `sla-${t.id}`,
           kind: 'sla',
           dateKey,
-          timeLabel: d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+          timeLabel: '',
           task: t,
           hasConflict: false,
         });
@@ -379,6 +376,10 @@ export function InstallationsCalendarView({
                       ev.totalDays && ev.totalDays > 1 && ev.dayIndex
                         ? ` [${ev.dayIndex}/${ev.totalDays}]`
                         : '';
+                    const optTime =
+                      ev.kind === 'installation' || ev.kind === 'installation_suggested'
+                        ? normalizeOptionalTime(ev.task.scheduled_time)
+                        : null;
                     return (
                       <div
                         key={ev.id}
@@ -394,11 +395,11 @@ export function InstallationsCalendarView({
                       >
                         {ev.kind === 'installation' ||
                         ev.kind === 'installation_suggested'
-                          ? `${ev.task.code}${dayTag} · ${
+                          ? `${optTime ? `${optTime} · ` : ''}${ev.task.code}${dayTag} · ${
                               ev.task.customer?.name ||
                               getInstallationVocabulary(resolveDepartment(ev.task.department)).singular
                             }`
-                          : `${ev.timeLabel} · ${ev.task.code}`}
+                          : `Límite · ${ev.task.code}`}
                       </div>
                     );
                   })}
@@ -495,8 +496,14 @@ export function InstallationsCalendarView({
                           ? ev.totalDays && ev.totalDays > 1 && ev.dayIndex
                             ? `${taskVocab.short} ${isProjectTask ? 'sugerido' : 'sugerida'} · Día ${ev.dayIndex}/${ev.totalDays}`
                             : `${taskVocab.singular} ${isProjectTask ? 'sugerido' : 'sugerida'}`
-                          : `Vence SLA ${ev.timeLabel}`}
+                          : 'Fecha límite'}
                       </span>
+                      {normalizeOptionalTime(t.scheduled_time) &&
+                        (ev.kind === 'installation' || ev.kind === 'installation_suggested') && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 bg-navy/10 text-navy rounded-xs">
+                            <Clock size={10} /> {normalizeOptionalTime(t.scheduled_time)}
+                          </span>
+                        )}
                       <StatusBadge status={t.status} />
                       {sla && ev.kind === 'sla' && (
                         <span className={`text-[10px] font-bold px-1.5 py-0.5 ${sla.badgeClass}`}>
@@ -517,7 +524,8 @@ export function InstallationsCalendarView({
                       {ev.kind === 'installation' && ev.totalDays && ev.totalDays > 1
                         ? ` · ${formatInstallationDatesSummary(
                             getEffectiveInstallationScheduledDates(t),
-                            'short'
+                            'short',
+                            t.scheduled_time
                           )}`
                         : ''}
                     </p>

@@ -19,7 +19,7 @@ const manualDigestSchema = z.object({
 });
 
 const DIGEST_TASK_SELECT =
-  'id, code, department, task_type, status, priority, assigned_to, created_by, deleted_at, due_date, scheduled_date, scheduled_dates, suggested_dates, customer:customers(name), assignee:profiles!tasks_assigned_to_fkey(full_name)';
+  'id, code, department, task_type, status, priority, assigned_to, created_by, deleted_at, due_date, scheduled_date, scheduled_time, scheduled_dates, suggested_dates, customer:customers(name), assignee:profiles!tasks_assigned_to_fkey(full_name)';
 
 type DigestCandidateProfile = Pick<
   Profile,

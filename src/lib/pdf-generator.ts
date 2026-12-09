@@ -22,6 +22,7 @@ import {
 } from '@/lib/merchandise-checks';
 import {
   calculateElapsedDaysAndHours,
+  formatDateOnlyEs,
   formatFullDayDateTime,
   getEffectiveClosedAt,
 } from '@/lib/task-dates';
@@ -359,7 +360,7 @@ export function generateTaskPDF(
   const instSuggestedDates = getEffectiveInstallationSuggestedDates(task);
   const instScheduledSummary =
     instScheduledDates.length > 0
-      ? formatInstallationDatesSummary(instScheduledDates, 'short')
+      ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
       : null;
 
   const kpis: Array<{
@@ -381,12 +382,14 @@ export function generateTaskPDF(
       value: formatDurationLabel(task.created_at, task.completed_at),
       sub: task.estimated_duration ? `Est.: ${task.estimated_duration} min` : 'Sin estimación',
     },
-    variant === 'internal'
+    variant === 'internal' && taskType !== 'installation'
       ? {
           accent: slaAccent,
-          label: 'CUMPLIMIENTO SLA',
+          label: 'FECHA LÍMITE / SLA',
           value: slaValue,
-          sub: task.due_date ? `Límite: ${formatDateTimeEs(task.due_date)}` : 'Sin fecha límite',
+          sub: task.due_date
+            ? `Límite: ${formatDateOnlyEs(task.due_date, 'short')}`
+            : 'Sin fecha límite',
           valueColor: slaAccent,
         }
       : {
@@ -782,9 +785,13 @@ export function generateTaskPDF(
     // Tarjeta 1: Fecha(s) acordada(s) o sugerida(s)
     const schedDisplay =
       instScheduledDates.length > 0
-        ? formatInstallationDatesSummary(instScheduledDates, 'short')
+        ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
         : instSuggestedDates.length > 0
-        ? `Sug.: ${formatInstallationDatesSummary(instSuggestedDates, 'short')}`
+        ? `Sug.: ${formatInstallationDatesSummary(
+            instSuggestedDates,
+            'short',
+            task.scheduled_time
+          )}`
         : 'Pendiente de acordar';
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);

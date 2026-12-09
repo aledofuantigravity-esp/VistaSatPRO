@@ -10,12 +10,32 @@ export interface SlaInfo {
   dueDateFormatted: string;
 }
 
+function getMadridDayKey(d: Date): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+  const y = parts.find((p) => p.type === 'year')?.value || '1970';
+  const m = parts.find((p) => p.type === 'month')?.value || '01';
+  const day = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${y}-${m}-${day}`;
+}
+
 /**
- * Calcula el estado de SLA / vencimiento de un parte de trabajo.
- * Los partes completados o cancelados no generan alertas SLA.
+ * Calcula el estado de fecha límite / vencimiento de un parte de trabajo (solo fecha, sin hora).
+ * Las instalaciones/montajes y partes cerrados o cancelados no generan alertas SLA.
  */
-export function getSlaStatus(task: Pick<Task, 'due_date' | 'status'>): SlaInfo | null {
-  if (!task.due_date || task.status === 'completed' || task.status === 'cancelled') {
+export function getSlaStatus(
+  task: Pick<Task, 'due_date' | 'status'> & { task_type?: Task['task_type'] }
+): SlaInfo | null {
+  if (
+    task.task_type === 'installation' ||
+    !task.due_date ||
+    task.status === 'completed' ||
+    task.status === 'cancelled'
+  ) {
     return null;
   }
 
@@ -23,11 +43,10 @@ export function getSlaStatus(task: Pick<Task, 'due_date' | 'status'>): SlaInfo |
   if (Number.isNaN(due.getTime())) return null;
 
   const now = new Date();
-  const formatted = due.toLocaleString('es-ES', {
+  const formatted = due.toLocaleDateString('es-ES', {
     day: '2-digit',
     month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
+    timeZone: 'Europe/Madrid',
   });
 
   if (due.getTime() < now.getTime()) {
@@ -41,12 +60,10 @@ export function getSlaStatus(task: Pick<Task, 'due_date' | 'status'>): SlaInfo |
     };
   }
 
-  const endOfToday = new Date(now);
-  endOfToday.setHours(23, 59, 59, 999);
-  if (due.getTime() <= endOfToday.getTime()) {
+  if (getMadridDayKey(due) <= getMadridDayKey(now)) {
     return {
       state: 'due_today',
-      label: `VENCE HOY (${due.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })})`,
+      label: 'VENCE HOY',
       shortLabel: 'HOY',
       badgeClass:
         'bg-amber-100 text-amber-800 border border-amber-300',
@@ -57,7 +74,7 @@ export function getSlaStatus(task: Pick<Task, 'due_date' | 'status'>): SlaInfo |
   return {
     state: 'upcoming',
     label: `Límite: ${formatted}`,
-    shortLabel: due.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' }),
+    shortLabel: formatted,
     badgeClass:
       'bg-navy/10 text-navy border border-navy/20',
     dueDateFormatted: formatted,
