@@ -17,12 +17,15 @@ import {
   useCalendarDayPreview,
 } from '@/components/calendar/CalendarDayPreview';
 import { StatusBadge } from '@/components/ui/Badge';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { buildPreviewItemFromTask } from '@/lib/calendar-preview';
 import { downloadInstallationIcs } from '@/lib/ics';
 import {
   formatInstallationDatesSummary,
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
+  getMultiDayChipContinuity,
 } from '@/lib/installation-dates';
 import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
 import { getSlaStatus } from '@/lib/sla';
@@ -309,14 +312,14 @@ export function InstallationsCalendarView({
 
       {/* Cuadrícula responsive sin scroll horizontal */}
       <div className="bg-white rounded-md shadow-card border border-border overflow-hidden">
-        <div className="grid grid-cols-7 bg-navy text-white text-[11px] font-bold uppercase text-center py-2">
+        <div className="grid grid-cols-7 bg-off-white text-navy border-t-2 border-t-navy border-b border-border text-[11px] font-extrabold uppercase tracking-wider text-center py-2.5">
           {WEEKDAY_NAMES.map((d) => (
             <div key={d}>{d}</div>
           ))}
         </div>
 
         <div className="grid grid-cols-7 divide-x divide-y divide-border/70">
-          {calendarDays.map((cell) => {
+          {calendarDays.map((cell, cellIdx) => {
             const items = eventsByDay.get(cell.dateKey) || [];
             const instItems = items.filter((e) => e.kind === 'installation');
             const sugItems = items.filter((e) => e.kind === 'installation_suggested');
@@ -358,7 +361,7 @@ export function InstallationsCalendarView({
               >
                 <div className="flex items-center justify-between gap-1 w-full">
                   <span
-                    className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                    className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full tabular-nums ${
                       isToday ? 'bg-navy text-white' : ''
                     }`}
                   >
@@ -380,10 +383,31 @@ export function InstallationsCalendarView({
                       ev.kind === 'installation' || ev.kind === 'installation_suggested'
                         ? normalizeOptionalTime(ev.task.scheduled_time)
                         : null;
+                    const continuity =
+                      (ev.kind === 'installation' ||
+                        ev.kind === 'installation_suggested') &&
+                      ev.totalDays &&
+                      ev.totalDays > 1
+                        ? getMultiDayChipContinuity(
+                            cell.dateKey,
+                            ev.kind === 'installation'
+                              ? getEffectiveInstallationScheduledDates(ev.task)
+                              : getEffectiveInstallationSuggestedDates(ev.task),
+                            cellIdx % 7
+                          )
+                        : { connectsPrev: false, connectsNext: false };
+                    const radiusAndBleedClass = [
+                      continuity.connectsPrev
+                        ? 'rounded-l-none border-l-0 sm:-ml-2 sm:pl-2'
+                        : 'rounded-l-xs',
+                      continuity.connectsNext
+                        ? 'rounded-r-none border-r-0 sm:-mr-2 sm:pr-2'
+                        : 'rounded-r-xs',
+                    ].join(' ');
                     return (
                       <div
                         key={ev.id}
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs truncate ${
+                        className={`relative z-[1] text-[10px] font-bold px-1.5 py-0.5 truncate tabular-nums ${radiusAndBleedClass} ${
                           ev.hasConflict
                             ? 'bg-danger/15 text-danger border border-danger/30'
                             : ev.kind === 'installation'
@@ -453,9 +477,12 @@ export function InstallationsCalendarView({
         </div>
 
         {selectedDayEvents.length === 0 ? (
-          <p className="text-xs text-mid-grey py-2">
-            No hay {instVocab.lowerPlural} citados ni vencimientos SLA en este día.
-          </p>
+          <EmptyState
+            compact
+            icon={<Calendar size={20} className="text-navy" />}
+            title="Día sin actividad registrada"
+            description={`No hay ${instVocab.lowerPlural} citados ni vencimientos SLA en este día.`}
+          />
         ) : (
           <div className="space-y-2.5">
             {selectedDayEvents.map((ev) => {
@@ -516,8 +543,16 @@ export function InstallationsCalendarView({
                       {t.customer?.name || 'Cliente'}
                       {t.equipment_ref ? ` · ${t.equipment_ref}` : ''}
                     </p>
-                    <p className="text-[11px] text-mid-grey">
-                      Técnico: <strong>{t.assignee?.full_name || 'Sin asignar'}</strong>
+                    <p className="text-[11px] text-mid-grey mt-1 flex flex-wrap items-center gap-1.5">
+                      <span>Técnico:</span>
+                      <span className="inline-flex items-center gap-1 font-bold text-charcoal">
+                        <UserAvatar
+                          name={t.assignee?.full_name}
+                          unassigned={!t.assignee}
+                          size="xs"
+                        />
+                        {t.assignee?.full_name || 'Sin asignar'}
+                      </span>
                       {t.site_city || t.customer?.city
                         ? ` · ${t.site_city || t.customer?.city}`
                         : ''}

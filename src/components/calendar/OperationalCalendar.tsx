@@ -34,6 +34,8 @@ import {
 import { UnscheduledDrawer } from '@/components/calendar/UnscheduledDrawer';
 import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { buildPreviewItemFromTask } from '@/lib/calendar-preview';
 import {
   addDaysToDateKey,
@@ -61,6 +63,7 @@ import {
   formatInstallationDatesSummary,
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
+  getMultiDayChipContinuity,
   normalizeDateKeys,
 } from '@/lib/installation-dates';
 import {
@@ -243,14 +246,19 @@ function CalendarEventCard({
               {t.problem_desc}
             </p>
           )}
-          <p className="text-[11px] text-mid-grey mt-0.5">
-            Técnico:{' '}
-            <strong className="text-charcoal">
+          <p className="text-[11px] text-mid-grey mt-1 flex flex-wrap items-center gap-1.5">
+            <span>Técnico:</span>
+            <span className="inline-flex items-center gap-1 font-bold text-charcoal">
+              <UserAvatar
+                name={t.assignee?.full_name}
+                unassigned={!t.assignee}
+                size="xs"
+              />
               {t.assignee?.full_name || 'Sin asignar'}
-            </strong>
+            </span>
             {isInstAny && ev.totalDays && ev.totalDays > 1 && (
-              <span className="text-petrol font-semibold">
-                {' · '}
+              <span className="text-petrol font-semibold tabular-nums">
+                ·{' '}
                 {formatInstallationDatesSummary(
                   isInstClosed
                     ? getEffectiveInstallationScheduledDates(t)
@@ -701,11 +709,11 @@ export function OperationalCalendar({
           }`}
         >
           <div className="flex items-center justify-between gap-1">
-            <p className="text-xl font-extrabold leading-none">
+            <p className="text-xl font-extrabold leading-none tabular-nums">
               {kpis.installationsInPeriod}
             </p>
             <span
-              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs ${
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs tabular-nums ${
                 category === 'installations'
                   ? 'bg-white/20 text-white'
                   : 'bg-petrol/10 text-petrol'
@@ -734,7 +742,7 @@ export function OperationalCalendar({
               : 'bg-white text-charcoal border-border hover:border-navy'
           }`}
         >
-          <p className="text-xl font-extrabold leading-none">
+          <p className="text-xl font-extrabold leading-none tabular-nums">
             {kpis.suggestedInPeriod}
           </p>
           <p
@@ -755,7 +763,7 @@ export function OperationalCalendar({
               : 'bg-white text-charcoal border-border hover:border-magenta'
           }`}
         >
-          <p className="text-xl font-extrabold leading-none">
+          <p className="text-xl font-extrabold leading-none tabular-nums">
             {kpis.unscheduledTotal}
           </p>
           <p
@@ -780,7 +788,7 @@ export function OperationalCalendar({
           }`}
         >
           <p
-            className={`text-xl font-extrabold leading-none ${
+            className={`text-xl font-extrabold leading-none tabular-nums ${
               kpis.overdueCount > 0 ? 'text-danger' : 'text-success'
             }`}
           >
@@ -1068,9 +1076,11 @@ export function OperationalCalendar({
             /* ── VISTA AGENDA CRONOLÓGICA (Móvil-first / Revisión rápida) ──────── */
             <div className="space-y-3">
               {agendaGroups.length === 0 ? (
-                <div className="bg-white rounded-md shadow-card p-8 text-center text-xs text-mid-grey border border-border/60">
-                  No hay {scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para los filtros seleccionados.
-                </div>
+                <EmptyState
+                  icon={<CalendarDays size={22} className="text-navy" />}
+                  title={`Sin eventos en la agenda`}
+                  description={`No hay ${scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para los filtros seleccionados.`}
+                />
               ) : (
                 agendaGroups.map((group) => (
                   <div
@@ -1122,14 +1132,14 @@ export function OperationalCalendar({
             /* ── CUADRÍCULA MES / SEMANA + DETALLE DEL DÍA SELECCIONADO ───────── */
             <>
               <div className="bg-white rounded-md shadow-card border border-border overflow-hidden">
-                <div className="grid grid-cols-7 bg-navy text-white text-[11px] font-bold uppercase text-center py-2">
+                <div className="grid grid-cols-7 bg-off-white text-navy border-t-2 border-t-navy border-b border-border text-[11px] font-extrabold uppercase tracking-wider text-center py-2.5">
                   {WEEKDAY_NAMES.map((d) => (
                     <div key={d}>{d}</div>
                   ))}
                 </div>
 
                 <div className="grid grid-cols-7 divide-x divide-y divide-border/70">
-                  {gridDays.map((cell) => {
+                  {gridDays.map((cell, cellIdx) => {
                     const items = eventsByDay.get(cell.dateKey) || [];
                     const instItems = items.filter(
                       (e) => e.kind === 'installation_closed'
@@ -1188,7 +1198,7 @@ export function OperationalCalendar({
                       >
                         <div className="flex items-center justify-between gap-1 w-full">
                           <span
-                            className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full ${
+                            className={`text-xs font-bold inline-flex items-center justify-center w-6 h-6 rounded-full tabular-nums ${
                               isToday ? 'bg-navy text-white' : ''
                             }`}
                           >
@@ -1216,10 +1226,28 @@ export function OperationalCalendar({
                               (isInst || isInstSug) && ev.timeLabel
                                 ? `${ev.timeLabel} · `
                                 : '';
+                            const continuity =
+                              (isInst || isInstSug) && ev.totalDays && ev.totalDays > 1
+                                ? getMultiDayChipContinuity(
+                                    cell.dateKey,
+                                    isInst
+                                      ? getEffectiveInstallationScheduledDates(ev.task)
+                                      : getEffectiveInstallationSuggestedDates(ev.task),
+                                    cellIdx % 7
+                                  )
+                                : { connectsPrev: false, connectsNext: false };
+                            const radiusAndBleedClass = [
+                              continuity.connectsPrev
+                                ? 'rounded-l-none border-l-0 sm:-ml-2 sm:pl-2'
+                                : 'rounded-l-xs',
+                              continuity.connectsNext
+                                ? 'rounded-r-none border-r-0 sm:-mr-2 sm:pr-2'
+                                : 'rounded-r-xs',
+                            ].join(' ');
                             return (
                               <div
                                 key={ev.id}
-                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-xs truncate ${
+                                className={`relative z-[1] text-[10px] font-bold px-1.5 py-0.5 truncate tabular-nums ${radiusAndBleedClass} ${
                                   isInst
                                     ? 'bg-petrol text-white'
                                     : isInstSug
@@ -1301,9 +1329,12 @@ export function OperationalCalendar({
                 </div>
 
                 {selectedDayEvents.length === 0 ? (
-                  <p className="text-xs text-mid-grey py-2">
-                    No hay {scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para este día.
-                  </p>
+                  <EmptyState
+                    compact
+                    icon={<Calendar size={20} className="text-navy" />}
+                    title="Día sin citas programadas"
+                    description={`No hay ${scopeVocab.lowerPlural} con fecha cerrada ni tareas con fecha sugerida para este día.`}
+                  />
                 ) : (
                   <div className="space-y-2.5">
                     {selectedDayEvents.map((ev) => (

@@ -41,6 +41,7 @@ import { SWUpdateBanner } from '@/components/pwa/SWUpdateBanner';
 import { InstallBanner } from '@/components/pwa/InstallBanner';
 import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
 import { NotificationToast } from '@/components/ui/NotificationToast';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import type { AdminDepartmentScope } from '@/types/database';
 
 const GlobalSearch = dynamic(
@@ -144,19 +145,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...DEPARTMENT_ORDER.map((d) => ({ value: d, label: DEPARTMENT_META[d].label })),
   ];
 
-  const desktopLinks = [
-    { href: '/dashboard', label: 'Panel General', icon: Home, show: true },
-    { href: '/tasks', label: isCoord ? 'Todas las Tareas' : 'Mis Tareas', icon: ClipboardList, show: true },
-    { href: '/installations', label: instVocab.plural, icon: CalendarClock, show: true },
-    { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
-    { href: '/tasks/new', label: 'Nueva Tarea', icon: PlusCircle, show: true },
-    { href: '/customers', label: 'Clientes', icon: Building2, show: true },
-    { href: '/parts', label: 'Productos / Servicios', icon: Package, show: true },
-    { href: '/users', label: 'Equipo y Roles', icon: Users, show: isCoord },
-    { href: '/reports', label: 'Informes', icon: BarChart3, show: isCoord },
-    { href: '/notifications', label: 'Notificaciones', icon: Bell, badge: unreadCount, show: true },
-    { href: '/profile', label: 'Mi Perfil', icon: User, show: true },
-  ].filter((l) => l.show);
+  type DesktopNavLink = {
+    href: string;
+    label: string;
+    icon: typeof Home;
+    show: boolean;
+    badge?: number;
+  };
+
+  const desktopSections: Array<{ title: string; items: DesktopNavLink[] }> = [
+    {
+      title: 'Operativa',
+      items: [
+        { href: '/dashboard', label: 'Panel General', icon: Home, show: true },
+        {
+          href: '/tasks',
+          label: isCoord ? 'Todas las Tareas' : 'Mis Tareas',
+          icon: ClipboardList,
+          show: true,
+        },
+        { href: '/installations', label: instVocab.plural, icon: CalendarClock, show: true },
+        { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
+        { href: '/tasks/new', label: 'Nueva Tarea', icon: PlusCircle, show: true },
+      ].filter((l) => l.show),
+    },
+    {
+      title: 'Gestión',
+      items: [
+        { href: '/customers', label: 'Clientes', icon: Building2, show: true },
+        { href: '/parts', label: 'Productos / Servicios', icon: Package, show: true },
+        { href: '/users', label: 'Equipo y Roles', icon: Users, show: isCoord },
+        { href: '/reports', label: 'Informes', icon: BarChart3, show: isCoord },
+      ].filter((l) => l.show),
+    },
+    {
+      title: 'Cuenta',
+      items: [
+        {
+          href: '/notifications',
+          label: 'Notificaciones',
+          icon: Bell,
+          badge: unreadCount,
+          show: true,
+        },
+        { href: '/profile', label: 'Mi Perfil', icon: User, show: true },
+      ].filter((l) => l.show),
+    },
+  ].filter((sec) => sec.items.length > 0);
 
   const mobileTabs = [
     { href: '/dashboard', label: 'Inicio', icon: Home },
@@ -230,56 +265,98 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Links */}
-        <nav className="flex-1 py-4 px-2 space-y-1 overflow-y-auto">
-          {desktopLinks.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            const isNotifLink = item.href === '/notifications';
-            const hasUnread = isNotifLink && Boolean(item.badge && item.badge > 0);
+        {/* Links agrupados */}
+        <nav className="flex-1 py-3 px-2 overflow-y-auto no-scrollbar">
+          {desktopSections.map((section, secIdx) => (
+            <div key={section.title} className={secIdx > 0 ? 'mt-2' : ''}>
+              {sidebarCollapsed ? (
+                secIdx > 0 && <div className="border-t border-white/10 my-2 mx-2" />
+              ) : (
+                <p
+                  className={`text-[10px] font-bold uppercase tracking-[0.14em] text-white/45 px-3 pb-1 ${
+                    secIdx === 0 ? 'pt-1' : 'pt-2.5 border-t border-white/10'
+                  }`}
+                >
+                  {section.title}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href);
+                  const isNotifLink = item.href === '/notifications';
+                  const hasUnread = isNotifLink && Boolean(item.badge && item.badge > 0);
 
-            const linkClass = hasUnread
-              ? active
-                ? 'bg-magenta/30 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/60 shadow-[0_0_16px_rgba(207,9,94,0.32)]'
-                : 'bg-magenta/20 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/45 shadow-[0_0_16px_rgba(207,9,94,0.28)] hover:bg-magenta/30'
-              : active
-              ? 'bg-white/15 text-white border-l-4 border-magenta'
-              : 'text-white/75 hover:bg-white/10 hover:text-white';
+                  const linkClass = hasUnread
+                    ? active
+                      ? 'bg-magenta/30 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/60 shadow-[0_0_16px_rgba(207,9,94,0.32)]'
+                      : 'bg-magenta/20 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/45 shadow-[0_0_16px_rgba(207,9,94,0.28)] hover:bg-magenta/30'
+                    : active
+                    ? 'bg-white/15 text-white border-l-4 border-magenta'
+                    : 'text-white/75 hover:bg-white/10 hover:text-white';
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-3 text-sm font-semibold transition-all relative rounded-xs ${linkClass}`}
-              >
-                <Icon
-                  size={20}
-                  className={`flex-shrink-0 ${hasUnread ? 'notif-bell-ring text-white' : ''}`}
-                />
-                {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                {item.badge && item.badge > 0 ? (
-                  <UnreadPulseBadge
-                    count={item.badge}
-                    className={sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'ml-auto'}
-                    compact={sidebarCollapsed}
-                  />
-                ) : null}
-              </Link>
-            );
-          })}
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={`group flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all relative rounded-xs ${linkClass}`}
+                    >
+                      <Icon
+                        size={19}
+                        className={`flex-shrink-0 transition-colors ${
+                          hasUnread
+                            ? 'notif-bell-ring text-white'
+                            : active
+                            ? 'text-magenta'
+                            : 'group-hover:text-magenta'
+                        }`}
+                      />
+                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      {item.badge && item.badge > 0 ? (
+                        <UnreadPulseBadge
+                          count={item.badge}
+                          className={sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'ml-auto'}
+                          compact={sidebarCollapsed}
+                        />
+                      ) : null}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {/* Footer usuario */}
-        <div className="p-3 border-t border-white/10 space-y-1">
-          {!sidebarCollapsed && (
-            <div className="px-2 py-2 mb-1">
-              <p className="text-sm font-bold truncate">{profile.full_name}</p>
-              <p className="text-xs text-white/60 truncate">{getUserRoleDisplayLabel(profile)}</p>
+        <div className="p-3 border-t border-white/10 space-y-1.5">
+          {sidebarCollapsed ? (
+            <div className="flex justify-center py-1">
+              <UserAvatar
+                name={profile.full_name}
+                size="sm"
+                className="ring-2 ring-white/20"
+              />
+            </div>
+          ) : (
+            <div className="px-2 py-1.5 mb-0.5 flex items-center gap-2.5">
+              <UserAvatar
+                name={profile.full_name}
+                size="sm"
+                className="ring-2 ring-white/20"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-bold truncate">{profile.full_name}</p>
+                <p className="text-xs text-white/60 truncate">{getUserRoleDisplayLabel(profile)}</p>
+              </div>
             </div>
           )}
           <button
             onClick={signOut}
-            className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-white/80 hover:bg-magenta hover:text-white transition-colors"
+            title={sidebarCollapsed ? 'Cerrar sesión' : undefined}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-semibold text-white/80 hover:bg-magenta hover:text-white transition-colors rounded-xs ${
+              sidebarCollapsed ? 'justify-center' : ''
+            }`}
           >
             <LogOut size={18} />
             {!sidebarCollapsed && <span>Cerrar sesión</span>}
@@ -366,7 +443,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     className={`px-2.5 py-1 text-[11px] font-bold rounded-xs transition-colors ${
                       active
                         ? opt.value === 'project'
-                          ? 'bg-magenta text-white'
+                          ? 'bg-petrol text-white'
+                          : opt.value === 'tech'
+                          ? 'bg-plum text-white'
                           : 'bg-navy text-white'
                         : 'text-mid-grey hover:text-charcoal'
                     }`}
@@ -413,7 +492,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       className={`px-2.5 py-1 text-xs font-bold rounded-xs transition-colors ${
                         active
                           ? opt.value === 'project'
-                            ? 'bg-magenta text-white shadow-xs'
+                            ? 'bg-petrol text-white shadow-xs'
+                            : opt.value === 'tech'
+                            ? 'bg-plum text-white shadow-xs'
                             : 'bg-navy text-white shadow-xs'
                           : 'text-mid-grey hover:text-charcoal'
                       }`}
@@ -424,9 +505,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 })}
               </div>
             )}
-            <span className="text-xs font-semibold text-mid-grey truncate max-w-[260px]">
-              {profile.full_name} · {getUserRoleDisplayLabel(profile)}
-            </span>
+            <div className="flex items-center gap-2 max-w-[280px]">
+              <UserAvatar name={profile.full_name} size="sm" />
+              <span className="text-xs font-semibold text-mid-grey truncate">
+                {profile.full_name} · {getUserRoleDisplayLabel(profile)}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -502,7 +586,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onClick={() => setMoreMenuOpen(false)}
         >
           <div
-            className="w-full bg-white rounded-t-lg shadow-elevated p-5 space-y-4"
+            className="w-full bg-white rounded-t-lg shadow-elevated p-5 space-y-4 toast-enter"
             style={{ paddingBottom: 'max(var(--safe-bottom), 20px)' }}
             onClick={(e) => e.stopPropagation()}
           >

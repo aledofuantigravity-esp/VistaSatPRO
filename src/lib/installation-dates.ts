@@ -428,3 +428,28 @@ export function getInstallationSortDateKey(
   if (dates.length === 0) return '';
   return getInstallationScheduleStatus(dates, nowOrTodayKey).nextRelevantDateKey || dates[0];
 }
+
+/**
+ * Calcula si la pastilla de un evento multi-día debe conectarse visualmente
+ * con la celda anterior o siguiente dentro de la misma fila semanal (lun=0 .. dom=6).
+ */
+export function getMultiDayChipContinuity(
+  dateKey: string,
+  allDateKeys: readonly string[],
+  colIndex: number
+): { connectsPrev: boolean; connectsNext: boolean } {
+  const normalized = normalizeDateKeys(allDateKeys);
+  if (normalized.length <= 1 || !isValidDateKey(dateKey)) {
+    return { connectsPrev: false, connectsNext: false };
+  }
+  const set = new Set(normalized);
+  if (!set.has(dateKey)) {
+    return { connectsPrev: false, connectsNext: false };
+  }
+  const prevKey = shiftDateKey(dateKey, -1);
+  const nextKey = shiftDateKey(dateKey, 1);
+  return {
+    connectsPrev: colIndex > 0 && set.has(prevKey),
+    connectsNext: colIndex < 6 && set.has(nextKey),
+  };
+}

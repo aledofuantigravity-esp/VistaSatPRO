@@ -12,11 +12,12 @@ import {
   Clock,
   MapPin,
   Phone,
-  User,
   Wrench,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
+import { EmptyState } from '@/components/ui/EmptyState';
 import { TaskCard } from '@/components/ui/TaskCard';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { formatRelativeAge, getInstallationDatesTag } from '@/lib/dashboard-helpers';
 import {
   formatInstallationDatesSummary,
@@ -163,7 +164,7 @@ export function DashboardOperationalLists({
                 <h2 className="text-base sm:text-lg font-bold text-charcoal">
                   {isCoord ? 'Partes Aún No Cerrados' : 'Mis Partes Aún No Cerrados'}
                 </h2>
-                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-navy/10 text-navy">
+                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-navy/10 text-navy tabular-nums">
                   {filteredOpenTasks.length}
                 </span>
               </div>
@@ -206,23 +207,24 @@ export function DashboardOperationalLists({
           </div>
 
           {filteredOpenTasks.length === 0 ? (
-            <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
-              <CheckCircle2 size={28} className="text-success mx-auto mb-2" />
-              <p className="text-sm font-bold text-charcoal">
-                {openTypeFilter === 'all'
+            <EmptyState
+              icon={<CheckCircle2 size={22} className="text-success" />}
+              title={
+                openTypeFilter === 'all'
                   ? 'No hay partes pendientes de cierre'
                   : `No hay partes abiertos de tipo ${getTaskTypeLabel(
                       openTypeFilter,
                       departmentScope
-                    )}`}
-              </p>
-            </div>
+                    )}`
+              }
+              description="Cuando entren nuevos partes o cambies el filtro de tipo aparecerán aquí ordenados por prioridad."
+            />
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                 {visibleOpen.map((task) => (
                   <div key={task.id} className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between px-1 text-[11px] text-mid-grey">
+                    <div className="flex items-center justify-between px-1 text-[11px] text-mid-grey tabular-nums">
                       <span>Abierto: {formatRelativeAge(task.created_at)}</span>
                       <span>
                         {new Date(task.created_at).toLocaleDateString('es-ES', {
@@ -266,7 +268,7 @@ export function DashboardOperationalLists({
                     ? `${instVocab.plural} con Fecha Asignada`
                     : `Mis ${instVocab.plural} con Fecha Asignada`}
                 </h2>
-                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-petrol/15 text-petrol">
+                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-petrol/15 text-petrol tabular-nums">
                   {scheduledInstallations.length}
                 </span>
               </div>
@@ -284,12 +286,11 @@ export function DashboardOperationalLists({
           </div>
 
           {scheduledInstallations.length === 0 ? (
-            <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
-              <CalendarCheck2 size={28} className="text-mid-grey mx-auto mb-2" />
-              <p className="text-sm font-bold text-charcoal">
-                No hay {instVocab.lowerPlural} con fecha programada
-              </p>
-            </div>
+            <EmptyState
+              icon={<CalendarCheck2 size={22} className="text-petrol" />}
+              title={`No hay ${instVocab.lowerPlural} con fecha programada`}
+              description={`Las citas acordadas aparecerán aquí ordenadas desde la más próxima.`}
+            />
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
@@ -336,7 +337,7 @@ export function DashboardOperationalLists({
                     ? `${instVocab.plural} Pendientes de Fecha`
                     : `Mis ${instVocab.plural} Sin Fecha Asignada`}
                 </h2>
-                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-amber-100 text-amber-800">
+                <span className="px-2 py-0.5 text-xs font-extrabold rounded-sm bg-amber-100 text-amber-800 tabular-nums">
                   {unscheduledInstallations.length}
                 </span>
               </div>
@@ -355,12 +356,11 @@ export function DashboardOperationalLists({
           </div>
 
           {unscheduledInstallations.length === 0 ? (
-            <div className="bg-white rounded-md p-6 text-center shadow-card border border-border/60">
-              <CheckCircle2 size={28} className="text-success mx-auto mb-2" />
-              <p className="text-sm font-bold text-charcoal">
-                No quedan {instVocab.lowerPlural} sin fecha acordada
-              </p>
-            </div>
+            <EmptyState
+              icon={<CheckCircle2 size={22} className="text-success" />}
+              title={`No quedan ${instVocab.lowerPlural} sin fecha acordada`}
+              description="Todas las órdenes activas tienen fecha fijada con el cliente."
+            />
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
@@ -429,7 +429,7 @@ function InstallationCard({
 
   return (
     <div
-      className={`bg-white rounded-md shadow-card border border-border/60 overflow-hidden min-w-0 border-l-4 ${
+      className={`bg-white rounded-md shadow-card border border-border/60 hover:border-navy/35 transition-colors overflow-hidden min-w-0 border-l-4 ${
         mode === 'scheduled'
           ? scheduleTag?.isPast
             ? 'border-l-danger'
@@ -441,7 +441,7 @@ function InstallationCard({
         <div className="flex items-start justify-between gap-2 min-w-0">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-extrabold tracking-wider text-navy uppercase">
+              <span className="text-xs font-extrabold tracking-wider text-navy uppercase tabular-nums">
                 {task.code}
               </span>
               {deptMeta && (
@@ -528,8 +528,12 @@ function InstallationCard({
 
           <div className="flex items-center gap-2 text-xs text-mid-grey">
             {showAssignee && (
-              <span className="inline-flex items-center gap-1 truncate max-w-[140px]">
-                <User size={12} className="flex-shrink-0" />
+              <span className="inline-flex items-center gap-1.5 truncate max-w-[140px]">
+                <UserAvatar
+                  name={task.assignee?.full_name}
+                  unassigned={!task.assignee}
+                  size="xs"
+                />
                 <span className="truncate">
                   {task.assignee ? task.assignee.full_name : 'Sin asignar'}
                 </span>

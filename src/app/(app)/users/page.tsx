@@ -1000,8 +1000,8 @@ function UsersContent() {
                                 className={`py-2 px-3 text-xs font-bold border rounded-xs transition-colors ${
                                   active
                                     ? deptKey === 'project'
-                                      ? 'bg-magenta text-white border-magenta'
-                                      : 'bg-navy text-white border-navy'
+                                      ? 'bg-petrol text-white border-petrol'
+                                      : 'bg-plum text-white border-plum'
                                     : 'bg-bg-input text-charcoal border-border'
                                 }`}
                               >

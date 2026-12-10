@@ -45,7 +45,20 @@ const DashboardCharts = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 bg-white rounded-md animate-pulse shadow-card" />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {[1, 2].map((i) => (
+          <div
+            key={i}
+            className="bg-white rounded-md shadow-card border border-border/60 p-4 space-y-3 animate-pulse"
+          >
+            <div className="flex items-center justify-between">
+              <div className="h-4 w-40 bg-bg-input rounded-xs" />
+              <div className="h-3 w-16 bg-bg-input rounded-xs" />
+            </div>
+            <div className="h-48 bg-off-white rounded-sm border border-border/40" />
+          </div>
+        ))}
+      </div>
     ),
   }
 );
@@ -173,8 +186,12 @@ export default function DashboardPage() {
   return (
     <div className="p-3 sm:p-6 space-y-3.5 sm:space-y-5 max-w-7xl mx-auto overflow-x-hidden">
       {/* Cabecera Ejecutiva / Operativa */}
-      <div className="bg-gradient-to-r from-navy to-petrol text-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
-        <div className="min-w-0 space-y-1">
+      <div className="relative overflow-hidden bg-gradient-to-r from-navy to-petrol text-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(207,9,94,0.22),transparent_55%)] pointer-events-none"
+        />
+        <div className="relative z-10 min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/80">
             <span className="px-2 py-0.5 bg-magenta text-white rounded-xs">
               {isCoord ? 'Centro de Control SAT' : 'Mi Jornada en Campo'} ·{' '}
@@ -185,7 +202,7 @@ export default function DashboardPage() {
           <h1 className="text-lg sm:text-2xl font-bold text-white leading-tight truncate">
             Hola, {profile.full_name}
           </h1>
-          <p className="text-xs text-white/80">
+          <p className="text-xs text-white/80 tabular-nums">
             {loading
               ? 'Actualizando resumen operativo...'
               : isCoord
@@ -198,7 +215,7 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="relative z-10 flex flex-wrap items-center gap-2">
           {isCoord ? (
             <>
               <span className="hidden sm:inline-flex">{notificationsHeaderButton}</span>
@@ -345,6 +362,10 @@ export default function DashboardPage() {
               }
               active={activeKpi === 'sla_risk'}
               onClick={() => toggleKpi('sla_risk')}
+              progressPct={loading ? null : metrics.slaOnTrackPct}
+              progressColorClass={
+                metrics.overdueCount > 0 ? 'bg-danger' : 'bg-success'
+              }
             />
 
             <KPICard
@@ -359,6 +380,8 @@ export default function DashboardPage() {
               colorClass="bg-success"
               active={activeKpi === 'completed'}
               onClick={() => toggleKpi('completed')}
+              progressPct={loading ? null : metrics.closeRate}
+              progressColorClass="bg-success"
               className="col-span-2 lg:col-span-1"
             />
           </>
@@ -389,6 +412,8 @@ export default function DashboardPage() {
             colorClass="bg-success"
             active={activeKpi === 'completed'}
             onClick={() => toggleKpi('completed')}
+            progressPct={loading ? null : metrics.closeRate}
+            progressColorClass="bg-success"
           />
         )}
       </div>
@@ -405,7 +430,27 @@ export default function DashboardPage() {
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-36 bg-white rounded-md animate-pulse shadow-card" />
+            <div
+              key={i}
+              className="bg-white rounded-md shadow-card border border-border/60 border-l-[5px] border-l-navy/30 p-4 space-y-3 animate-pulse"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <div className="h-3.5 w-24 bg-bg-input rounded-xs" />
+                  <div className="h-4 w-16 bg-bg-input rounded-sm" />
+                </div>
+                <div className="h-5 w-16 bg-bg-input rounded-sm" />
+              </div>
+              <div className="h-4 w-3/5 bg-bg-input rounded-xs" />
+              <div className="h-3 w-full bg-off-white rounded-xs" />
+              <div className="pt-2 border-t border-border/60 flex items-center justify-between">
+                <div className="h-5 w-20 bg-bg-input rounded-sm" />
+                <div className="flex items-center gap-1.5">
+                  <div className="w-5 h-5 rounded-full bg-bg-input" />
+                  <div className="h-3 w-20 bg-bg-input rounded-xs" />
+                </div>
+              </div>
+            </div>
           ))}
         </div>
       ) : (
@@ -438,6 +483,8 @@ function KPICard({
   colorClass,
   active,
   onClick,
+  progressPct,
+  progressColorClass = 'bg-navy',
   className = '',
 }: {
   label: string;
@@ -447,14 +494,21 @@ function KPICard({
   colorClass: string;
   active: boolean;
   onClick: () => void;
+  progressPct?: number | null;
+  progressColorClass?: string;
   className?: string;
 }) {
+  const clampedPct =
+    typeof progressPct === 'number' && !Number.isNaN(progressPct)
+      ? Math.max(0, Math.min(100, progressPct))
+      : null;
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`text-left bg-white rounded-xl sm:rounded-md shadow-card p-3 sm:p-4 border-2 transition-all cursor-pointer min-w-0 flex flex-col justify-between gap-2 ${
+      className={`text-left bg-white rounded-xl sm:rounded-md shadow-card p-3 sm:p-4 border-2 transition-all hover:-translate-y-0.5 cursor-pointer min-w-0 flex flex-col justify-between gap-2 ${
         active
           ? 'border-navy ring-2 ring-navy/20'
           : 'border-border/50 hover:border-navy/40'
@@ -481,12 +535,24 @@ function KPICard({
         </span>
       </div>
 
-      <div className="min-w-0">
-        <div className="text-2xl font-extrabold text-charcoal leading-none">{value}</div>
+      <div className="min-w-0 w-full">
+        <div className="text-2xl font-extrabold text-charcoal leading-none tabular-nums">
+          {value}
+        </div>
         <div className="text-xs font-bold text-charcoal mt-1.5 leading-snug truncate">
           {label}
         </div>
-        <div className="hidden sm:block text-[11px] text-mid-grey mt-0.5 truncate">{sublabel}</div>
+        <div className="hidden sm:block text-[11px] text-mid-grey mt-0.5 truncate tabular-nums">
+          {sublabel}
+        </div>
+        {clampedPct !== null && (
+          <div className="h-1.5 w-full bg-off-white rounded-full overflow-hidden mt-2 border border-border/40">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${progressColorClass}`}
+              style={{ width: `${clampedPct}%` }}
+            />
+          </div>
+        )}
       </div>
     </button>
   );

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
 import {
   createCustomer,
@@ -535,36 +536,68 @@ function NewTaskContent() {
       </div>
 
       {/* Indicador de pasos */}
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          { n: 1, label: '1. Tipo y Cliente' },
-          {
-            n: 2,
-            label:
-              taskType === 'installation'
-                ? `2. ${instVocab.singular}`
-                : taskType === 'cxc_incident'
-                ? '2. Datos CXC'
-                : taskType === 'task'
-                ? '2. Tarea'
-                : '2. Avería RMA',
-          },
-          { n: 3, label: '3. Asignación' },
-        ].map((item) => (
-          <div
-            key={item.n}
-            className={`py-2 px-3 text-xs font-bold text-center border-b-4 ${
-              step === item.n
-                ? 'border-magenta bg-white text-navy'
-                : step > item.n
-                ? 'border-success bg-white text-success'
-                : 'border-border bg-white/60 text-mid-grey'
-            }`}
-          >
-            {item.label}
-          </div>
-        ))}
-      </div>
+      <nav
+        aria-label="Progreso de creación de tarea"
+        className="bg-white rounded-md shadow-card border border-border/60 px-3 py-3 sm:px-5 sm:py-3.5"
+      >
+        <ol className="grid grid-cols-3 items-start gap-2">
+          {[
+            { n: 1, label: 'Tipo y Cliente' },
+            {
+              n: 2,
+              label:
+                taskType === 'installation'
+                  ? instVocab.singular
+                  : taskType === 'cxc_incident'
+                  ? 'Datos CXC'
+                  : taskType === 'task'
+                  ? 'Tarea'
+                  : 'Avería RMA',
+            },
+            { n: 3, label: 'Asignación' },
+          ].map((item, idx) => {
+            const isCompleted = step > item.n;
+            const isCurrent = step === item.n;
+            return (
+              <li
+                key={item.n}
+                className="relative flex flex-col items-center text-center min-w-0"
+              >
+                {idx < 2 && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-3.5 left-[calc(50%+16px)] right-[calc(-50%+16px)] h-0.5 transition-colors ${
+                      step > item.n ? 'bg-success' : 'bg-border'
+                    }`}
+                  />
+                )}
+                <span
+                  className={`relative z-[1] w-7 h-7 rounded-full inline-flex items-center justify-center text-xs font-extrabold tabular-nums transition-all ${
+                    isCompleted
+                      ? 'bg-success text-white'
+                      : isCurrent
+                      ? 'bg-magenta text-white ring-4 ring-magenta/15'
+                      : 'bg-off-white border border-border text-mid-grey'
+                  }`}
+                >
+                  {isCompleted ? <Check size={14} strokeWidth={3} /> : item.n}
+                </span>
+                <span
+                  className={`mt-1.5 text-[11px] sm:text-xs leading-tight truncate max-w-full ${
+                    isCurrent
+                      ? 'font-bold text-navy'
+                      : isCompleted
+                      ? 'font-bold text-success'
+                      : 'font-semibold text-mid-grey'
+                  }`}
+                >
+                  {item.label}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
       {/* Contenido de cada paso */}
       <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-4">
@@ -588,8 +621,8 @@ function NewTaskContent() {
                         className={`py-2.5 px-3 border-2 text-xs font-extrabold uppercase tracking-wider rounded-sm transition-colors ${
                           active
                             ? deptKey === 'project'
-                              ? 'border-magenta bg-magenta text-white'
-                              : 'border-navy bg-navy text-white'
+                              ? 'border-petrol bg-petrol text-white'
+                              : 'border-plum bg-plum text-white'
                             : 'border-border bg-off-white/70 text-charcoal hover:border-navy/40'
                         }`}
                       >
@@ -1370,94 +1403,175 @@ function NewTaskContent() {
             )}
 
             {/* Resumen */}
-            <div className="p-4 bg-off-white border-l-4 border-navy space-y-1.5 text-sm">
-              <p className="text-xs font-bold uppercase text-navy">
+            <div className="p-4 bg-off-white border-l-4 border-navy rounded-r-sm space-y-3">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-navy border-b border-border/70 pb-2">
                 Resumen de la tarea
               </p>
-              <p>
-                <strong>Departamento:</strong> {DEPARTMENT_META[effectiveDepartment].label}
-              </p>
-              <p>
-                <strong>Tipo:</strong> {resolvedTaskTypeLabel}
-              </p>
-              <p>
-                <strong>Cliente:</strong> {displayCustomerName}
-              </p>
-              {taskType !== 'task' && (
-                <p>
-                  <strong>Equipo:</strong> {equipmentRef || 'No especificado'}
-                  {equipmentSn ? ` (S/N: ${equipmentSn})` : ''}
-                </p>
-              )}
-              {taskType === 'installation' && (
-                <>
-                  <p>
-                    <strong>Solicitud / Alcance:</strong>{' '}
-                    {problemDesc.trim() || 'No especificada (opcional)'}
-                  </p>
-                  <p>
-                    <strong>Fechas sugeridas:</strong>{' '}
-                    {!isTechnician && suggestedInstallationDates.length > 0
-                      ? `${formatInstallationDatesSummary(
-                          suggestedInstallationDates,
-                          'full',
-                          suggestedInstallationTime
-                        )} (pendiente de confirmar con cliente)`
-                      : !isTechnician && normalizeOptionalTime(suggestedInstallationTime)
-                      ? `Hora prevista ${normalizeOptionalTime(suggestedInstallationTime)} (fecha pendiente de acordar)`
-                      : 'Pendiente de acordar dentro del parte'}
-                  </p>
-                  <p>
-                    <strong>{instVocab.productsTitle}:</strong>{' '}
-                    {normalizedInstallationProducts.length > 0
-                      ? normalizedInstallationProducts
-                          .map((p) => `${p.name} (x${p.qty})`)
-                          .join(', ')
-                      : 'Sin productos especificados'}
-                  </p>
-                  <p>
-                    <strong>Pedido adjunto:</strong> {orderFile ? orderFile.name : 'Sin adjuntar'}
-                  </p>
-                  <p>
-                    <strong>Documentos de interés:</strong>{' '}
-                    {interestFiles.length > 0
-                      ? interestFiles.map((f) => f.name).join(', ')
-                      : 'Sin adjuntar'}
-                  </p>
-                </>
-              )}
-              {taskType === 'cxc_incident' && (
-                <>
-                  <p>
-                    <strong>Copias actuales:</strong> B/N {meterBw || '—'} · Color{' '}
-                    {meterColor || '—'}
-                  </p>
-                  <p>
-                    <strong>Piezas previstas:</strong>{' '}
-                    {normalizedMaterials.length > 0
-                      ? normalizedMaterials.map((m) => `${m.name} (x${m.qty})`).join(', ')
-                      : 'Ninguna añadida'}
-                  </p>
-                  {normalizedMaterials.length > 0 && crmDeliveryNote.trim() && (
-                    <p>
-                      <strong>Nº de albarán de CRM:</strong> {crmDeliveryNote.trim()}
-                    </p>
-                  )}
-                </>
-              )}
-              <p>
-                <strong>Prioridad:</strong> {TASK_PRIORITY_META[priority].label}
-              </p>
-              {!isTechnician && taskType !== 'installation' && targetDate && (
-                <p>
-                  <strong>Fecha límite / Objetivo:</strong>{' '}
-                  {formatDateOnlyEs(dateInputToIso(targetDate), 'full')}
-                </p>
-              )}
-              <p>
-                <strong>Asignado a:</strong>{' '}
-                {selectedTech?.full_name || 'Pendiente de seleccionar (obligatorio)'}
-              </p>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2.5 text-sm">
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Departamento
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5">
+                    {DEPARTMENT_META[effectiveDepartment].label}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Tipo
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5">
+                    {resolvedTaskTypeLabel}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Cliente
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                    {displayCustomerName}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Prioridad
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5">
+                    {TASK_PRIORITY_META[priority].label}
+                  </dd>
+                </div>
+
+                {taskType !== 'task' && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                      Equipo
+                    </dt>
+                    <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                      {equipmentRef || 'No especificado'}
+                      {equipmentSn ? ` (S/N: ${equipmentSn})` : ''}
+                    </dd>
+                  </div>
+                )}
+
+                {taskType === 'installation' && (
+                  <>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Solicitud / Alcance
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {problemDesc.trim() || 'No especificada (opcional)'}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Fechas sugeridas
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {!isTechnician && suggestedInstallationDates.length > 0
+                          ? `${formatInstallationDatesSummary(
+                              suggestedInstallationDates,
+                              'full',
+                              suggestedInstallationTime
+                            )} (pendiente de confirmar con cliente)`
+                          : !isTechnician && normalizeOptionalTime(suggestedInstallationTime)
+                          ? `Hora prevista ${normalizeOptionalTime(suggestedInstallationTime)} (fecha pendiente de acordar)`
+                          : 'Pendiente de acordar dentro del parte'}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        {instVocab.productsTitle}
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {normalizedInstallationProducts.length > 0
+                          ? normalizedInstallationProducts
+                              .map((p) => `${p.name} (x${p.qty})`)
+                              .join(', ')
+                          : 'Sin productos especificados'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Pedido adjunto
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {orderFile ? orderFile.name : 'Sin adjuntar'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Documentos de interés
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {interestFiles.length > 0
+                          ? interestFiles.map((f) => f.name).join(', ')
+                          : 'Sin adjuntar'}
+                      </dd>
+                    </div>
+                  </>
+                )}
+
+                {taskType === 'cxc_incident' && (
+                  <>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Copias actuales
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 tabular-nums">
+                        B/N {meterBw || '—'} · Color {meterColor || '—'}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Piezas previstas
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
+                        {normalizedMaterials.length > 0
+                          ? normalizedMaterials.map((m) => `${m.name} (x${m.qty})`).join(', ')
+                          : 'Ninguna añadida'}
+                      </dd>
+                    </div>
+                    {normalizedMaterials.length > 0 && crmDeliveryNote.trim() && (
+                      <div className="sm:col-span-2">
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                          Nº de albarán de CRM
+                        </dt>
+                        <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 tabular-nums">
+                          {crmDeliveryNote.trim()}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {!isTechnician && taskType !== 'installation' && targetDate && (
+                  <div>
+                    <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                      Fecha límite / Objetivo
+                    </dt>
+                    <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 tabular-nums">
+                      {formatDateOnlyEs(dateInputToIso(targetDate), 'full')}
+                    </dd>
+                  </div>
+                )}
+
+                <div className="sm:col-span-2 pt-2 border-t border-border/60">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Asignado a
+                  </dt>
+                  <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-1 flex items-center gap-2">
+                    <UserAvatar
+                      name={selectedTech?.full_name}
+                      unassigned={!selectedTech}
+                      size="xs"
+                    />
+                    <span>
+                      {selectedTech?.full_name || 'Pendiente de seleccionar (obligatorio)'}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
             </div>
 
             <div className="pt-2 flex justify-between gap-3">

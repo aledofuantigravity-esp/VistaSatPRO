@@ -110,6 +110,12 @@
   input, select, textarea {
     font-size: 16px;
   }
+
+  /* Foco de teclado accesible con el azul marino corporativo */
+  :focus-visible {
+    outline: 2px solid var(--color-navy);
+    outline-offset: 2px;
+  }
 }
 
 /* ─── Utilidades personalizadas ──────────────────────────────────────────────── */
@@ -130,6 +136,10 @@
   animation: slide-up-fade 0.25s ease-out;
 }
 
+.fade-in-up {
+  animation: slide-up-fade 0.2s ease-out;
+}
+
 .notif-bell-ring {
   transform-origin: top center;
   animation: bell-ring 3.2s ease-in-out infinite;
@@ -148,7 +158,8 @@
   .badge-urgent,
   .notif-bell-ring,
   .notif-badge-glow,
-  .notif-toast-progress {
+  .notif-toast-progress,
+  .fade-in-up {
     animation: none !important;
   }
 }

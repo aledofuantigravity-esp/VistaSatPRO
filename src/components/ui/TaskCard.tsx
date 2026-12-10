@@ -2,8 +2,9 @@
 
 import { memo, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Calendar, Camera, Clock, MapPin, Phone, User, Wrench, ChevronRight } from 'lucide-react';
+import { Calendar, Camera, Clock, MapPin, Phone, Wrench, ChevronRight } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
+import { UserAvatar } from './UserAvatar';
 import { prefetchTaskDetail } from '@/lib/data-service';
 import { formatRelativeAge } from '@/lib/dashboard-helpers';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
@@ -100,15 +101,15 @@ export const TaskCard = memo(function TaskCard({
       onMouseEnter={schedulePrefetch}
       onMouseLeave={cancelPrefetch}
       onFocus={schedulePrefetch}
-      className={`bg-white shadow-card border overflow-hidden transition-transform active:scale-[0.99] ${
+      className={`bg-white shadow-card border overflow-hidden transition-all active:scale-[0.99] ${
         compactMobile ? 'rounded-xl sm:rounded-md' : 'rounded-md'
       } ${
-        selected ? 'border-magenta ring-2 ring-magenta/40' : 'border-border/60'
+        selected ? 'border-magenta ring-2 ring-magenta/40' : 'border-border/60 hover:border-navy/35'
       }`}
       style={{ borderLeftWidth: '5px', borderLeftColor: statusColor }}
     >
       <div className={compactMobile ? 'p-3 sm:p-4' : 'p-4'}>
-        <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="flex items-start justify-between gap-2 mb-2.5">
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             {selectable && (
               <label
@@ -127,7 +128,7 @@ export const TaskCard = memo(function TaskCard({
 
             <Link href={`/tasks/${task.id}`} className="min-w-0 flex-1 block">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-extrabold tracking-wider text-navy uppercase">
+                <span className="text-xs font-extrabold tracking-wider text-navy uppercase tabular-nums">
                   {task.code}
                 </span>
                 {deptMeta && (
@@ -140,18 +141,18 @@ export const TaskCard = memo(function TaskCard({
                 <TaskTypeBadge taskType={taskType} department={task.department} />
                 {sla && (
                   <span
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${sla.badgeClass}`}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase rounded-xs tabular-nums ${sla.badgeClass}`}
                   >
                     <Clock size={10} /> {sla.shortLabel}
                   </span>
                 )}
                 {(task.attachment_count ?? 0) > 0 && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-off-white text-mid-grey border border-border rounded-xs">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-off-white text-mid-grey border border-border rounded-xs tabular-nums">
                     <Camera size={10} /> {task.attachment_count}
                   </span>
                 )}
               </div>
-              <h3 className="text-base font-bold text-charcoal leading-snug mt-0.5 break-words">
+              <h3 className="text-base font-bold text-charcoal leading-snug mt-1 break-words">
                 {task.customer?.name || 'Cliente'}
               </h3>
             </Link>
@@ -224,10 +225,10 @@ export const TaskCard = memo(function TaskCard({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/70">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <StatusBadge status={task.status} />
-              <span className="text-[11px] font-semibold text-mid-grey truncate">
+              <span className="text-[11px] font-semibold text-mid-grey truncate tabular-nums">
                 {contextDateBadge}
               </span>
             </div>
@@ -235,11 +236,17 @@ export const TaskCard = memo(function TaskCard({
             <div
               className={`${
                 compactMobile ? 'hidden sm:flex' : 'flex'
-              } items-center gap-3 text-xs text-mid-grey`}
+              } items-center gap-2.5 text-xs text-mid-grey`}
             >
-              <span className="inline-flex items-center gap-1">
-                <User size={13} />
-                {task.assignee ? task.assignee.full_name : 'Sin asignar'}
+              <span className="inline-flex items-center gap-1.5">
+                <UserAvatar
+                  name={task.assignee?.full_name}
+                  unassigned={!task.assignee}
+                  size="xs"
+                />
+                <span className="truncate max-w-[140px]">
+                  {task.assignee ? task.assignee.full_name : 'Sin asignar'}
+                </span>
               </span>
               <ChevronRight size={16} className="text-navy" />
             </div>
@@ -248,8 +255,12 @@ export const TaskCard = memo(function TaskCard({
 
         {compactMobile && (mapsUrl || phone) && (
           <div className="sm:hidden flex items-center justify-between gap-2 mt-2 pt-1.5 border-t border-border/40 text-[11px] text-mid-grey">
-            <span className="inline-flex items-center gap-1 truncate">
-              <User size={12} className="flex-shrink-0" />
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <UserAvatar
+                name={task.assignee?.full_name}
+                unassigned={!task.assignee}
+                size="xs"
+              />
               <span className="truncate">
                 {task.assignee ? task.assignee.full_name : 'Sin asignar'}
               </span>

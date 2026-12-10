@@ -277,8 +277,8 @@ export function TaskEditModal({
                           ? 'bg-off-white text-mid-grey/50 border-border cursor-not-allowed'
                           : active
                           ? deptKey === 'project'
-                            ? 'bg-magenta text-white border-magenta'
-                            : 'bg-navy text-white border-navy'
+                            ? 'bg-petrol text-white border-petrol'
+                            : 'bg-plum text-white border-plum'
                           : 'bg-white text-charcoal border-border'
                       }`}
                     >
