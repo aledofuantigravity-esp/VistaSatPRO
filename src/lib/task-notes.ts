@@ -122,7 +122,11 @@ export function validateTaskClosureRequirements(
   draftResolution?: string
 ): string | null {
   const taskType = resolveTaskType(task);
-  if (taskType === 'cxc_incident' && !task.equipment_sn?.trim()) {
+  if (
+    taskType === 'cxc_incident' &&
+    !task.is_external_machine &&
+    !task.equipment_sn?.trim()
+  ) {
     return 'Para cerrar una Incidencia CXC es obligatorio introducir y guardar primero el Nº de Serie.';
   }
 

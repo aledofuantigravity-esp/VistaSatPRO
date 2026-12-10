@@ -70,6 +70,9 @@ export function TaskEditModal({
   const [editPriority, setEditPriority] = useState<TaskPriority>(task.priority);
   const [editEquipmentRef, setEditEquipmentRef] = useState(task.equipment_ref || '');
   const [editEquipmentSn, setEditEquipmentSn] = useState(task.equipment_sn || '');
+  const [editExternalMachine, setEditExternalMachine] = useState(
+    Boolean(task.is_external_machine)
+  );
   const [editProblemDesc, setEditProblemDesc] = useState(task.problem_desc);
   const [editSiteContactName, setEditSiteContactName] = useState(
     task.site_contact_name || ''
@@ -138,8 +141,13 @@ export function TaskEditModal({
       );
       return;
     }
-    if (taskType === 'cxc_incident' && task.status === 'completed' && !editEquipmentSn.trim()) {
-      setEditError('El nº de serie es obligatorio cuando la Incidencia CXC está cerrada.');
+    if (
+      taskType === 'cxc_incident' &&
+      task.status === 'completed' &&
+      !editExternalMachine &&
+      !editEquipmentSn.trim()
+    ) {
+      setEditError('El nº de serie es obligatorio cuando la Incidencia CXC está cerrada (salvo máquina externa).');
       return;
     }
     if (isAdmin && editDepartment !== resolveDepartment(task.department) && !editAssignedTo.trim()) {
@@ -163,6 +171,12 @@ export function TaskEditModal({
     }
     if (editEquipmentSn.trim() !== (task.equipment_sn || '')) {
       patch.equipment_sn = editEquipmentSn.trim() || null;
+    }
+    if (
+      taskType === 'cxc_incident' &&
+      editExternalMachine !== Boolean(task.is_external_machine)
+    ) {
+      patch.is_external_machine = editExternalMachine;
     }
     if (editProblemDesc.trim() !== task.problem_desc) {
       patch.problem_desc = editProblemDesc.trim();
@@ -367,11 +381,20 @@ export function TaskEditModal({
             </div>
             <div>
               <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                Nº de Serie {taskType === 'cxc_incident' ? '(obligatorio al cerrar)' : ''}
+                Nº de Serie{' '}
+                {taskType === 'cxc_incident'
+                  ? editExternalMachine
+                    ? '(opcional · máquina externa)'
+                    : '(obligatorio al cerrar)'
+                  : ''}
               </label>
               <input
                 type="text"
-                required={taskType === 'cxc_incident' && task.status === 'completed'}
+                required={
+                  taskType === 'cxc_incident' &&
+                  task.status === 'completed' &&
+                  !editExternalMachine
+                }
                 value={editEquipmentSn}
                 onChange={(e) => setEditEquipmentSn(e.target.value)}
                 placeholder="Ej. SN-12345"
@@ -379,6 +402,31 @@ export function TaskEditModal({
               />
             </div>
           </div>
+
+          {taskType === 'cxc_incident' && (
+            <label
+              htmlFor="edit-cxc-external-machine"
+              className={`flex items-start gap-2.5 p-2.5 border rounded-xs cursor-pointer transition-colors ${
+                editExternalMachine
+                  ? 'bg-petrol/[0.06] border-petrol/40'
+                  : 'bg-off-white/70 border-border hover:border-navy/40'
+              }`}
+            >
+              <input
+                id="edit-cxc-external-machine"
+                type="checkbox"
+                checked={editExternalMachine}
+                onChange={(e) => setEditExternalMachine(e.target.checked)}
+                className="mt-0.5 accent-navy w-4 h-4 cursor-pointer"
+              />
+              <span className="text-xs leading-snug">
+                <strong className="text-charcoal block">Máquina externa</strong>
+                <span className="text-[11px] text-mid-grey">
+                  Exime de rellenar el Nº de Serie y las copias en esta incidencia CXC.
+                </span>
+              </span>
+            </label>
+          )}
 
           <div>
             <label className="block text-xs font-bold uppercase text-mid-grey mb-1">

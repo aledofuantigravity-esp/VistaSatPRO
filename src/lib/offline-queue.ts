@@ -31,6 +31,7 @@ export interface OfflineAction {
       meter_bw?: number | null;
       meter_color?: number | null;
       crm_delivery_note?: string | null;
+      is_external_machine?: boolean;
     };
     commentBody?: string;
     signature?: {

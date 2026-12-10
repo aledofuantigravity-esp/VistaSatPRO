@@ -28,9 +28,15 @@ export function CxcMetersSection({
   const [colorInput, setColorInput] = useState(
     task.meter_color != null ? String(task.meter_color) : ''
   );
+  const [externalMachine, setExternalMachine] = useState(
+    Boolean(task.is_external_machine)
+  );
   const [saving, setSaving] = useState(false);
 
-  const missingSerial = !task.equipment_sn?.trim();
+  const isSavedExternal = Boolean(task.is_external_machine);
+  const missingSerial = !isSavedExternal && !task.equipment_sn?.trim();
+  const missingCopies =
+    !isSavedExternal && task.meter_bw == null && task.meter_color == null;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,13 +48,18 @@ export function CxcMetersSection({
         colorInput.trim() === '' ? null : Math.max(0, parseInt(colorInput, 10) || 0);
       const res = await updateTaskFields(
         task.id,
-        { equipment_sn: nextSn, meter_bw: nextBw, meter_color: nextColor },
+        {
+          equipment_sn: nextSn,
+          meter_bw: nextBw,
+          meter_color: nextColor,
+          is_external_machine: externalMachine,
+        },
         currentUser
       );
       if (res.offlineQueued) {
-        onFeedback('Sin conexión: contadores y nº de serie guardados en cola offline.');
+        onFeedback('Sin conexión: datos CXC guardados en cola offline.');
       } else {
-        onFeedback('Nº de serie y contadores de copias actualizados.');
+        onFeedback('Datos de CXC actualizados.');
         await onChanged();
       }
     } catch (err) {
@@ -66,71 +77,117 @@ export function CxcMetersSection({
         </h2>
         <span
           className={`text-xs font-bold px-2.5 py-1 rounded-xs ${
-            missingSerial
+            isSavedExternal
+              ? 'bg-petrol/10 text-petrol'
+              : missingSerial
               ? 'bg-danger/15 text-danger'
               : 'bg-magenta/10 text-magenta'
           }`}
         >
-          S/N: {task.equipment_sn || 'Pendiente (obligatorio al cerrar)'}
+          {isSavedExternal
+            ? task.equipment_sn
+              ? `Máquina externa · S/N: ${task.equipment_sn}`
+              : 'Máquina externa'
+            : `S/N: ${task.equipment_sn || 'Pendiente (obligatorio al cerrar)'}`}
         </span>
       </div>
 
-      {missingSerial && task.status !== 'completed' && !isDeleted && (
+      {missingSerial && !externalMachine && task.status !== 'completed' && !isDeleted && (
         <div className="p-2.5 bg-amber-50 border-l-4 border-amber-500 text-xs text-charcoal flex items-center gap-2">
           <AlertTriangle size={15} className="text-amber-600 flex-shrink-0" />
           <span>
-            Introduce y guarda el <strong>Nº de Serie</strong> del equipo para poder cerrar esta
-            incidencia CXC.
+            Introduce y guarda el <strong>Nº de Serie</strong> del equipo (o marca{' '}
+            <strong>Máquina externa</strong>) para poder cerrar esta incidencia CXC.
           </span>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-        <div>
-          <label className="block text-xs font-bold uppercase text-danger mb-1">
-            Nº de Serie * (para cerrar)
-          </label>
+      <form onSubmit={handleSave} className="space-y-3">
+        <label
+          htmlFor={`cxc-external-${task.id}`}
+          className={`flex items-start gap-2.5 p-2.5 border rounded-xs transition-colors ${
+            externalMachine
+              ? 'bg-petrol/[0.06] border-petrol/40'
+              : 'bg-off-white/70 border-border'
+          } ${isDeleted ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:border-navy/40'}`}
+        >
           <input
-            type="text"
+            id={`cxc-external-${task.id}`}
+            type="checkbox"
             disabled={isDeleted}
-            value={serialInput}
-            onChange={(e) => setSerialInput(e.target.value)}
-            placeholder="Ej. SN-CXC-90412"
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
+            checked={externalMachine}
+            onChange={(e) => setExternalMachine(e.target.checked)}
+            className="mt-0.5 accent-navy w-4 h-4 cursor-pointer disabled:cursor-not-allowed"
           />
+          <span className="text-xs leading-snug">
+            <strong className="text-charcoal block">Máquina externa</strong>
+            <span className="text-[11px] text-mid-grey">
+              Si se marca y guarda, no será obligatorio indicar el Nº de Serie ni las copias para cerrar el parte.
+            </span>
+          </span>
+        </label>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label
+              className={`block text-xs font-bold uppercase mb-1 ${
+                externalMachine ? 'text-mid-grey' : 'text-danger'
+              }`}
+            >
+              {externalMachine
+                ? 'Nº de Serie (opcional · externa)'
+                : 'Nº de Serie * (para cerrar)'}
+            </label>
+            <input
+              type="text"
+              disabled={isDeleted}
+              value={serialInput}
+              onChange={(e) => setSerialInput(e.target.value)}
+              placeholder={
+                externalMachine ? 'Opcional (máquina externa)' : 'Ej. SN-CXC-90412'
+              }
+              className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+              Copias B/N actuales
+            </label>
+            <input
+              type="number"
+              min={0}
+              disabled={isDeleted}
+              value={bwInput}
+              onChange={(e) => setBwInput(e.target.value)}
+              placeholder="0"
+              className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60 tabular-nums"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+              Copias Color actuales
+            </label>
+            <input
+              type="number"
+              min={0}
+              disabled={isDeleted}
+              value={colorInput}
+              onChange={(e) => setColorInput(e.target.value)}
+              placeholder="0"
+              className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60 tabular-nums"
+            />
+          </div>
+          {!isDeleted && (
+            <Button type="submit" size="sm" variant="primary" isLoading={saving}>
+              <Save size={14} /> Guardar datos CXC
+            </Button>
+          )}
         </div>
-        <div>
-          <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-            Copias B/N actuales
-          </label>
-          <input
-            type="number"
-            min={0}
-            disabled={isDeleted}
-            value={bwInput}
-            onChange={(e) => setBwInput(e.target.value)}
-            placeholder="0"
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-            Copias Color actuales
-          </label>
-          <input
-            type="number"
-            min={0}
-            disabled={isDeleted}
-            value={colorInput}
-            onChange={(e) => setColorInput(e.target.value)}
-            placeholder="0"
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
-          />
-        </div>
-        {!isDeleted && (
-          <Button type="submit" size="sm" variant="primary" isLoading={saving}>
-            <Save size={14} /> Guardar datos CXC
-          </Button>
+
+        {!externalMachine && missingCopies && task.status !== 'completed' && !isDeleted && (
+          <p className="text-[11px] text-mid-grey bg-off-white border border-border/70 px-2.5 py-1.5 rounded-xs">
+            Se recomienda añadir el nº de copias (B/N o Color) antes de cerrar el parte.
+          </p>
         )}
       </form>
     </div>

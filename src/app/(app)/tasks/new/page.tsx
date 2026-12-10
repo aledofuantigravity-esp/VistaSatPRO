@@ -25,7 +25,9 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   createCustomer,
   createTask,
+  ensurePartsCatalogItems,
   listCustomers,
+  listPartsCatalog,
   listProfiles,
   uploadTaskAttachment,
 } from '@/lib/data-service';
@@ -54,6 +56,7 @@ import {
   type Department,
   type InstallationProductItem,
   type MaterialItem,
+  type PartCatalogItem,
   type Profile,
   type TaskPriority,
   type TaskType,
@@ -133,6 +136,7 @@ function NewTaskContent() {
   const [interestFiles, setInterestFiles] = useState<File[]>([]);
 
   // Incidencia CXC (copias y piezas con botón +)
+  const [isExternalMachine, setIsExternalMachine] = useState(false);
   const [meterBw, setMeterBw] = useState('');
   const [meterColor, setMeterColor] = useState('');
   const [cxcPieces, setCxcPieces] = useState<DraftPieceRow[]>([
@@ -146,11 +150,33 @@ function NewTaskContent() {
   const [suggestedInstallationDates, setSuggestedInstallationDates] = useState<string[]>([]);
   const [suggestedInstallationTime, setSuggestedInstallationTime] = useState('');
 
+  const cachedParts = useAppCache((s) => s.partsCatalog);
+  const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
+  const [activeCatalogRowKey, setActiveCatalogRowKey] = useState<string | null>(null);
+
   const isTechnician = profile?.role === 'technician';
   const effectiveDepartment: Department = isAdmin
     ? department
     : resolveDepartment(profile?.department);
   const instVocab = getInstallationVocabulary(effectiveDepartment);
+
+  const deptCatalogParts = useMemo(
+    () =>
+      cachedParts.filter(
+        (p) => p.is_active && resolveDepartment(p.department) === effectiveDepartment
+      ),
+    [cachedParts, effectiveDepartment]
+  );
+
+  const getCatalogSuggestions = (query: string): PartCatalogItem[] => {
+    if (!query.trim()) return deptCatalogParts.slice(0, 6);
+    const q = query.trim().toLowerCase();
+    return deptCatalogParts
+      .filter((p) =>
+        [p.name, p.ref, p.category].filter(Boolean).join(' ').toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  };
 
   const technicians = useMemo(
     () =>
@@ -164,6 +190,7 @@ function NewTaskContent() {
     setDepartment(nextDept);
     if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) {
       setTaskType('installation');
+      setIsExternalMachine(false);
     }
     const deptTechs = allActiveTechs.filter(
       (t) => resolveDepartment(t.department) === nextDept
@@ -229,9 +256,12 @@ function NewTaskContent() {
   useEffect(() => {
     const timer = setTimeout(() => {
       void loadRefs();
+      if (partsLoadedAt === null) {
+        void listPartsCatalog().catch(() => undefined);
+      }
     }, 0);
     return () => clearTimeout(timer);
-  }, [loadRefs]);
+  }, [loadRefs, partsLoadedAt]);
 
   if (!profile) return null;
 
@@ -456,6 +486,8 @@ function NewTaskContent() {
           merchandise_check_done: taskType === 'installation' ? null : undefined,
           meter_bw: parsedBw,
           meter_color: parsedColor,
+          is_external_machine:
+            taskType === 'cxc_incident' ? isExternalMachine : undefined,
           materials_used: taskType === 'cxc_incident' ? normalizedMaterials : undefined,
           crm_delivery_note:
             taskType === 'cxc_incident' && normalizedMaterials.length > 0
@@ -466,6 +498,19 @@ function NewTaskContent() {
         },
         profile
       );
+
+      // Registrar automáticamente en Catálogo de Productos / Servicios los elementos escritos manualmente
+      if (taskType === 'installation' && normalizedInstallationProducts.length > 0) {
+        await ensurePartsCatalogItems(
+          normalizedInstallationProducts.map((p) => ({ name: p.name })),
+          { department: effectiveDepartment, createdBy: profile.id }
+        );
+      } else if (taskType === 'cxc_incident' && normalizedMaterials.length > 0) {
+        await ensurePartsCatalogItems(
+          normalizedMaterials.map((m) => ({ name: m.name, ref: m.ref })),
+          { department: effectiveDepartment, createdBy: profile.id }
+        );
+      }
 
       // Si es Instalación/Montaje y adjuntó pedido o documentos de interés, subirlos automáticamente
       if (taskType === 'installation' && orderFile) {
@@ -658,7 +703,12 @@ function NewTaskContent() {
                       type="button"
                       disabled={!allowed}
                       onClick={() => {
-                        if (allowed) setTaskType(tType);
+                        if (allowed) {
+                          setTaskType(tType);
+                          if (tType !== 'cxc_incident') {
+                            setIsExternalMachine(false);
+                          }
+                        }
                       }}
                       className={`p-3 border-2 text-left transition-all rounded-sm flex items-start gap-2.5 ${
                         !allowed
@@ -891,54 +941,96 @@ function NewTaskContent() {
                   </div>
 
                   <div className="space-y-2">
-                    {installationProducts.map((row, idx) => (
-                      <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                        <input
-                          type="text"
-                          value={row.name}
-                          onChange={(e) =>
-                            updateInstallationProductRow(row.id, 'name', e.target.value)
-                          }
-                          placeholder={`Producto ${idx + 1} (ej. Impresora, Finisher, Bandeja)`}
-                          aria-label={`Nombre del producto ${idx + 1}`}
-                          className="col-span-7 sm:col-span-8 px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          value={row.qty}
-                          onChange={(e) =>
-                            updateInstallationProductRow(row.id, 'qty', e.target.value)
-                          }
-                          aria-label={`Cantidad del producto ${idx + 1}`}
-                          className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
-                        />
-                        <div className="col-span-2 flex items-center gap-1">
-                          {idx === installationProducts.length - 1 && (
-                            <button
-                              type="button"
-                              onClick={addInstallationProductRow}
-                              className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
-                              aria-label="Añadir producto"
-                              title="Añadir otra línea de producto"
-                            >
-                              <Plus size={15} />
-                            </button>
-                          )}
-                          {(installationProducts.length > 1 || row.name.trim().length > 0) && (
-                            <button
-                              type="button"
-                              onClick={() => removeInstallationProductRow(row.id)}
-                              className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
-                              aria-label={`Quitar producto ${idx + 1}`}
-                              title="Quitar línea"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
+                    {installationProducts.map((row, idx) => {
+                      const rowKey = `inst-${row.id}`;
+                      const rowSuggestions = getCatalogSuggestions(row.name);
+                      const showDropdown =
+                        activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
+                      return (
+                        <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
+                          <div className="col-span-7 sm:col-span-8 relative">
+                            <input
+                              type="text"
+                              value={row.name}
+                              onFocus={() => setActiveCatalogRowKey(rowKey)}
+                              onBlur={() =>
+                                setTimeout(
+                                  () =>
+                                    setActiveCatalogRowKey((curr) =>
+                                      curr === rowKey ? null : curr
+                                    ),
+                                  150
+                                )
+                              }
+                              onChange={(e) => {
+                                updateInstallationProductRow(row.id, 'name', e.target.value);
+                                setActiveCatalogRowKey(rowKey);
+                              }}
+                              placeholder={`Producto ${idx + 1} (escribe o elige del catálogo)`}
+                              aria-label={`Nombre del producto ${idx + 1}`}
+                              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                            />
+                            {showDropdown && (
+                              <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-44 overflow-y-auto divide-y divide-border/50">
+                                {rowSuggestions.map((part) => (
+                                  <button
+                                    key={part.id}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      updateInstallationProductRow(row.id, 'name', part.name);
+                                      setActiveCatalogRowKey(null);
+                                    }}
+                                    className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="font-bold text-charcoal truncate">
+                                      {part.name}
+                                    </span>
+                                    <span className="text-[11px] text-mid-grey flex-shrink-0">
+                                      {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <input
+                            type="number"
+                            min={1}
+                            value={row.qty}
+                            onChange={(e) =>
+                              updateInstallationProductRow(row.id, 'qty', e.target.value)
+                            }
+                            aria-label={`Cantidad del producto ${idx + 1}`}
+                            className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
+                          />
+                          <div className="col-span-2 flex items-center gap-1">
+                            {idx === installationProducts.length - 1 && (
+                              <button
+                                type="button"
+                                onClick={addInstallationProductRow}
+                                className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
+                                aria-label="Añadir producto"
+                                title="Añadir otra línea de producto"
+                              >
+                                <Plus size={15} />
+                              </button>
+                            )}
+                            {(installationProducts.length > 1 || row.name.trim().length > 0) && (
+                              <button
+                                type="button"
+                                onClick={() => removeInstallationProductRow(row.id)}
+                                className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
+                                aria-label={`Quitar producto ${idx + 1}`}
+                                title="Quitar línea"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -1066,10 +1158,34 @@ function NewTaskContent() {
             {taskType === 'cxc_incident' && (
               <>
                 <div className="p-3 bg-magenta/10 border-l-4 border-magenta text-xs text-charcoal">
-                  <strong>Incidencia CXC:</strong> El nº de serie es opcional al crear la
-                  incidencia, pero será <strong>obligatorio en la ficha para poder cerrarla</strong>.
-                  Indica las copias actuales en B/N y color y añade piezas con el botón <strong>+</strong>.
+                  <strong>Incidencia CXC:</strong>{' '}
+                  {isExternalMachine
+                    ? 'Al tratarse de una máquina externa, no es obligatorio indicar Nº de serie ni copias al cerrar el parte.'
+                    : 'El nº de serie es opcional al crear la incidencia, pero será obligatorio en la ficha para poder cerrarla. Se recomienda añadir también el nº de copias.'}
                 </div>
+
+                <label
+                  htmlFor="new-cxc-external-machine"
+                  className={`flex items-start gap-2.5 p-3 border rounded-xs cursor-pointer transition-colors ${
+                    isExternalMachine
+                      ? 'bg-petrol/[0.06] border-petrol/40'
+                      : 'bg-off-white/70 border-border hover:border-navy/40'
+                  }`}
+                >
+                  <input
+                    id="new-cxc-external-machine"
+                    type="checkbox"
+                    checked={isExternalMachine}
+                    onChange={(e) => setIsExternalMachine(e.target.checked)}
+                    className="mt-0.5 accent-navy w-4 h-4 cursor-pointer"
+                  />
+                  <span className="text-xs leading-snug">
+                    <strong className="text-charcoal block">Máquina externa</strong>
+                    <span className="text-[11px] text-mid-grey">
+                      Si se marca, no será obligatorio indicar el Nº de Serie ni las copias.
+                    </span>
+                  </span>
+                </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1086,45 +1202,58 @@ function NewTaskContent() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Nº de Serie (obligatorio al cerrar)
+                      {isExternalMachine
+                        ? 'Nº de Serie (opcional · máquina externa)'
+                        : 'Nº de Serie (obligatorio al cerrar)'}
                     </label>
                     <input
                       type="text"
                       value={equipmentSn}
                       onChange={(e) => setEquipmentSn(e.target.value)}
-                      placeholder="Ej. SN-CXC-90412 (opcional al crear)"
+                      placeholder={
+                        isExternalMachine
+                          ? 'Opcional (máquina externa)'
+                          : 'Ej. SN-CXC-90412 (opcional al crear)'
+                      }
                       className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Nº Copias B/N actuales
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={meterBw}
-                      onChange={(e) => setMeterBw(e.target.value)}
-                      placeholder="Ej. 45200"
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                    />
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                        Nº Copias B/N actuales
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={meterBw}
+                        onChange={(e) => setMeterBw(e.target.value)}
+                        placeholder="Ej. 45200"
+                        className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                        Nº Copias Color actuales
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={meterColor}
+                        onChange={(e) => setMeterColor(e.target.value)}
+                        placeholder="Ej. 18400"
+                        className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal tabular-nums"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Nº Copias Color actuales
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={meterColor}
-                      onChange={(e) => setMeterColor(e.target.value)}
-                      placeholder="Ej. 18400"
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                    />
-                  </div>
+                  {!isExternalMachine && (
+                    <p className="text-[11px] text-mid-grey">
+                      Se recomienda añadir el nº de copias (B/N o Color).
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -1158,53 +1287,103 @@ function NewTaskContent() {
                   </div>
 
                   <div className="space-y-2">
-                    {cxcPieces.map((row, idx) => (
-                      <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                        <input
-                          type="text"
-                          value={row.name}
-                          onChange={(e) => updateCxcPieceRow(row.id, 'name', e.target.value)}
-                          placeholder={`Pieza ${idx + 1}`}
-                          className="col-span-6 px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                        />
-                        <input
-                          type="text"
-                          value={row.ref}
-                          onChange={(e) => updateCxcPieceRow(row.id, 'ref', e.target.value)}
-                          placeholder="Ref."
-                          className="col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          value={row.qty}
-                          onChange={(e) => updateCxcPieceRow(row.id, 'qty', e.target.value)}
-                          className="col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            idx === cxcPieces.length - 1
-                              ? addCxcPieceRow()
-                              : removeCxcPieceRow(row.id)
-                          }
-                          className={`col-span-1 h-9 flex items-center justify-center ${
-                            idx === cxcPieces.length - 1
-                              ? 'bg-navy text-white hover:bg-navy-dark'
-                              : 'border border-border text-mid-grey hover:text-danger'
-                          }`}
-                          aria-label={
-                            idx === cxcPieces.length - 1 ? 'Añadir pieza' : 'Quitar pieza'
-                          }
-                        >
-                          {idx === cxcPieces.length - 1 ? (
-                            <Plus size={15} />
-                          ) : (
-                            <Trash2 size={14} />
-                          )}
-                        </button>
-                      </div>
-                    ))}
+                    {cxcPieces.map((row, idx) => {
+                      const rowKey = `cxc-${row.id}`;
+                      const rowSuggestions = getCatalogSuggestions(row.name);
+                      const showDropdown =
+                        activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
+                      return (
+                        <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
+                          <div className="col-span-6 relative">
+                            <input
+                              type="text"
+                              value={row.name}
+                              onFocus={() => setActiveCatalogRowKey(rowKey)}
+                              onBlur={() =>
+                                setTimeout(
+                                  () =>
+                                    setActiveCatalogRowKey((curr) =>
+                                      curr === rowKey ? null : curr
+                                    ),
+                                  150
+                                )
+                              }
+                              onChange={(e) => {
+                                updateCxcPieceRow(row.id, 'name', e.target.value);
+                                setActiveCatalogRowKey(rowKey);
+                              }}
+                              placeholder={`Pieza ${idx + 1} (catálogo)`}
+                              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                            />
+                            {showDropdown && (
+                              <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-44 overflow-y-auto divide-y divide-border/50">
+                                {rowSuggestions.map((part) => (
+                                  <button
+                                    key={part.id}
+                                    type="button"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      setCxcPieces((prev) =>
+                                        prev.map((r) =>
+                                          r.id === row.id
+                                            ? { ...r, name: part.name, ref: part.ref || r.ref }
+                                            : r
+                                        )
+                                      );
+                                      setActiveCatalogRowKey(null);
+                                    }}
+                                    className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="font-bold text-charcoal truncate">
+                                      {part.name}
+                                    </span>
+                                    <span className="text-[11px] text-mid-grey flex-shrink-0">
+                                      {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <input
+                            type="text"
+                            value={row.ref}
+                            onChange={(e) => updateCxcPieceRow(row.id, 'ref', e.target.value)}
+                            placeholder="Ref."
+                            className="col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            value={row.qty}
+                            onChange={(e) => updateCxcPieceRow(row.id, 'qty', e.target.value)}
+                            className="col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              idx === cxcPieces.length - 1
+                                ? addCxcPieceRow()
+                                : removeCxcPieceRow(row.id)
+                            }
+                            className={`col-span-1 h-9 flex items-center justify-center ${
+                              idx === cxcPieces.length - 1
+                                ? 'bg-navy text-white hover:bg-navy-dark'
+                                : 'border border-border text-mid-grey hover:text-danger'
+                            }`}
+                            aria-label={
+                              idx === cxcPieces.length - 1 ? 'Añadir pieza' : 'Quitar pieza'
+                            }
+                          >
+                            {idx === cxcPieces.length - 1 ? (
+                              <Plus size={15} />
+                            ) : (
+                              <Trash2 size={14} />
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {normalizedMaterials.length > 0 && (
@@ -1514,6 +1693,14 @@ function NewTaskContent() {
 
                 {taskType === 'cxc_incident' && (
                   <>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                        Máquina externa
+                      </dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5">
+                        {isExternalMachine ? 'Sí (S/N y copias opcionales)' : 'No'}
+                      </dd>
+                    </div>
                     <div>
                       <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
                         Copias actuales

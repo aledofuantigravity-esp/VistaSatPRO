@@ -1742,36 +1742,42 @@ function TasksContent() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
           {paginatedTasks.map((t) =>
             tab === 'trash' ? (
-              <div key={t.id} className="space-y-0">
-                <TaskCard
-                  task={t}
-                  dateContext="trash"
-                  compactMobile={mobileDensity === 'compact'}
-                  showDepartment={showDepartmentBadge}
-                />
-                <div className="bg-danger/10 border border-t-0 border-danger/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs rounded-b-md">
-                  <div className="min-w-0">
-                    <p className="font-bold text-danger">
-                      Eliminado por {t.deleter?.full_name || 'Usuario'} ·{' '}
-                      {t.deleted_at ? new Date(t.deleted_at).toLocaleString('es-ES') : ''}
-                    </p>
-                    {t.deletion_reason && (
-                      <p className="text-dark-grey italic truncate">
-                        Motivo: {t.deletion_reason}
+              <TaskCard
+                key={t.id}
+                task={t}
+                dateContext="trash"
+                compactMobile={mobileDensity === 'compact'}
+                showDepartment={showDepartmentBadge}
+                footer={
+                  <div className="bg-danger/[0.06] border-t border-danger/20 px-4 py-2.5 flex flex-col items-center text-center gap-2 text-xs">
+                    <div className="min-w-0 max-w-full">
+                      <p className="text-[11px] font-bold text-danger tabular-nums">
+                        Eliminado por {t.deleter?.full_name || 'Usuario'}
+                        {t.deleted_at
+                          ? ` · ${new Date(t.deleted_at).toLocaleString('es-ES')}`
+                          : ''}
                       </p>
-                    )}
+                      {t.deletion_reason && (
+                        <p className="text-[11px] text-dark-grey italic truncate mt-0.5">
+                          Motivo: {t.deletion_reason}
+                        </p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={restoringId === t.id}
+                      onClick={() => handleRestore(t.id, t.code)}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-navy bg-white/90 hover:bg-navy hover:text-white border border-navy/35 transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw
+                        size={12}
+                        className={restoringId === t.id ? 'animate-spin' : ''}
+                      />
+                      {restoringId === t.id ? 'Restaurando...' : 'Restaurar'}
+                    </button>
                   </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    isLoading={restoringId === t.id}
-                    onClick={() => handleRestore(t.id, t.code)}
-                  >
-                    <RotateCcw size={14} /> Restaurar
-                  </Button>
-                </div>
-              </div>
+                }
+              />
             ) : (
               <TaskCard
                 key={t.id}

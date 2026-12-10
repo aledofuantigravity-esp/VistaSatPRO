@@ -101,6 +101,13 @@ export function describeTaskFieldChanges(
   if (patch.meter_bw !== undefined || patch.meter_color !== undefined) {
     labels.push('contadores B/N y color');
   }
+  if (patch.is_external_machine !== undefined) {
+    labels.push(
+      patch.is_external_machine
+        ? 'máquina externa (activada)'
+        : 'máquina externa (desactivada)'
+    );
+  }
   if (
     patch.site_contact_name !== undefined ||
     patch.site_contact_phone !== undefined ||

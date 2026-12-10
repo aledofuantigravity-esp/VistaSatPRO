@@ -700,7 +700,11 @@ export function generateTaskPDF(
     setColorText(COLOR.MID_GREY);
     doc.text('EQUIPO / MODELO', M + 3.5, y + 4.5);
     doc.text(
-      taskType === 'cxc_incident' ? 'Nº DE SERIE (OBLIGATORIO)' : 'Nº DE SERIE',
+      taskType === 'cxc_incident'
+        ? task.is_external_machine
+          ? 'Nº DE SERIE (MÁQUINA EXTERNA)'
+          : 'Nº DE SERIE (OBLIGATORIO)'
+        : 'Nº DE SERIE',
       M + CW / 2 + 4,
       y + 4.5
     );
@@ -715,7 +719,12 @@ export function generateTaskPDF(
     );
     setColorText(task.equipment_sn ? COLOR.NAVY : COLOR.MID_GREY);
     doc.text(
-      sanitizePdfText(task.equipment_sn || 'Sin especificar').slice(0, 40),
+      sanitizePdfText(
+        task.equipment_sn ||
+          (taskType === 'cxc_incident' && task.is_external_machine
+            ? 'Máquina externa (no requerido)'
+            : 'Sin especificar')
+      ).slice(0, 40),
       M + CW / 2 + 4,
       y + 10.2
     );

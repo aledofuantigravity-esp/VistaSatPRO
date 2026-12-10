@@ -394,27 +394,31 @@ function InstallationsContent() {
                   {pendingDateList.map((t) => {
                     const suggDates = getEffectiveInstallationSuggestedDates(t);
                     return (
-                      <div key={t.id} className="space-y-0">
-                        <TaskCard task={t} showDepartment={showDepartmentBadge} />
-                        <div className="bg-magenta/10 border border-t-0 border-magenta/30 px-4 py-2 flex flex-wrap items-center justify-between gap-2 rounded-b-md">
-                          <span className="text-xs font-bold text-magenta">
-                            {suggDates.length > 0
-                              ? `Sugeridas: ${formatInstallationDatesSummary(
-                                  suggDates,
-                                  'short'
-                                )}`
-                              : `Sin fecha de ${instVocab.lowerSingular} acordada`}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => openScheduleModal(t)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-navy text-white text-xs font-bold hover:bg-navy-dark"
-                          >
-                            <Calendar size={13} />{' '}
-                            {suggDates.length > 0 ? 'Confirmar / Elegir' : 'Asignar fechas'}
-                          </button>
-                        </div>
-                      </div>
+                      <TaskCard
+                        key={t.id}
+                        task={t}
+                        showDepartment={showDepartmentBadge}
+                        footer={
+                          <div className="bg-magenta/[0.08] border-t border-magenta/20 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-magenta">
+                              {suggDates.length > 0
+                                ? `Sugeridas: ${formatInstallationDatesSummary(
+                                    suggDates,
+                                    'short'
+                                  )}`
+                                : `Sin fecha de ${instVocab.lowerSingular} acordada`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openScheduleModal(t)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-navy text-white text-xs font-bold hover:bg-navy-dark cursor-pointer"
+                            >
+                              <Calendar size={13} />{' '}
+                              {suggDates.length > 0 ? 'Confirmar / Elegir' : 'Asignar fechas'}
+                            </button>
+                          </div>
+                        }
+                      />
                     );
                   })}
                 </div>
@@ -446,45 +450,49 @@ function InstallationsContent() {
                   {scheduledList.map((t) => {
                     const hasConflict = conflicts.has(t.id);
                     return (
-                      <div key={t.id} className="space-y-0">
-                        <TaskCard task={t} showDepartment={showDepartmentBadge} />
-                        <div
-                          className={`border border-t-0 px-4 py-2 flex flex-wrap items-center justify-between gap-2 rounded-b-md ${
-                            hasConflict
-                              ? 'bg-danger/10 border-danger/40'
-                              : 'bg-petrol/10 border-petrol/30'
-                          }`}
-                        >
-                          <span
-                            className={`text-xs font-bold flex items-center gap-1 ${
-                              hasConflict ? 'text-danger' : 'text-petrol'
+                      <TaskCard
+                        key={t.id}
+                        task={t}
+                        showDepartment={showDepartmentBadge}
+                        footer={
+                          <div
+                            className={`border-t px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+                              hasConflict
+                                ? 'bg-danger/10 border-danger/25'
+                                : 'bg-petrol/[0.08] border-petrol/20'
                             }`}
                           >
-                            {hasConflict && <AlertTriangle size={13} />}
-                            Programada:{' '}
-                            {formatInstallationDatesSummary(
-                              getEffectiveInstallationScheduledDates(t),
-                              'medium'
-                            )}
-                          </span>
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => downloadInstallationIcs(t)}
-                              className="inline-flex items-center gap-1 text-xs font-bold text-magenta hover:underline"
+                            <span
+                              className={`text-xs font-bold flex items-center gap-1 ${
+                                hasConflict ? 'text-danger' : 'text-petrol'
+                              }`}
                             >
-                              <CalendarPlus size={13} /> .ics
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openScheduleModal(t)}
-                              className="text-xs font-bold text-navy hover:underline"
-                            >
-                              Cambiar fecha
-                            </button>
+                              {hasConflict && <AlertTriangle size={13} />}
+                              Programada:{' '}
+                              {formatInstallationDatesSummary(
+                                getEffectiveInstallationScheduledDates(t),
+                                'medium'
+                              )}
+                            </span>
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => downloadInstallationIcs(t)}
+                                className="inline-flex items-center gap-1 text-xs font-bold text-magenta hover:underline cursor-pointer"
+                              >
+                                <CalendarPlus size={13} /> .ics
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openScheduleModal(t)}
+                                className="text-xs font-bold text-navy hover:underline cursor-pointer"
+                              >
+                                Cambiar fecha
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </div>
+                        }
+                      />
                     );
                   })}
                 </div>

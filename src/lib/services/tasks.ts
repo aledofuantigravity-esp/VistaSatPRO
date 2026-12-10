@@ -413,6 +413,7 @@ export async function createTask(
     merchandise_check_notes?: string | null;
     meter_bw?: number | null;
     meter_color?: number | null;
+    is_external_machine?: boolean;
     materials_used?: MaterialItem[];
     crm_delivery_note?: string | null;
     installation_products?: InstallationProductItem[];
@@ -485,6 +486,7 @@ export async function createTask(
     scheduled_date: _ignoredScheduledDate,
     scheduled_time: _ignoredScheduledTime,
     due_date: _ignoredDueDate,
+    is_external_machine: _ignoredExternalMachine,
     ...restInput
   } = input;
   void _ignoredProducts;
@@ -495,6 +497,7 @@ export async function createTask(
   void _ignoredScheduledDate;
   void _ignoredScheduledTime;
   void _ignoredDueDate;
+  void _ignoredExternalMachine;
 
   const normalizedInput = {
     ...restInput,
@@ -514,6 +517,9 @@ export async function createTask(
       : {}),
     ...(effectiveType === 'cxc_incident' && normalizedCrmDeliveryNote
       ? { crm_delivery_note: normalizedCrmDeliveryNote }
+      : {}),
+    ...(effectiveType === 'cxc_incident' && input.is_external_machine === true
+      ? { is_external_machine: true }
       : {}),
     ...(effectiveType === 'installation' && normalizedProducts.length > 0
       ? { installation_products: normalizedProducts }
@@ -570,9 +576,9 @@ export async function createTask(
         'Falta ejecutar la migración SQL 0030 (hora opcional en instalaciones y montajes) en Supabase.'
       );
     }
-    if (isMissingColumnError(error, 'scheduled_time')) {
+    if (isMissingColumnError(error, 'is_external_machine')) {
       throw new Error(
-        'Falta ejecutar la migración SQL 0030 (hora opcional en instalaciones y montajes) en Supabase.'
+        'Falta ejecutar la migración SQL 0032 (máquina externa en CXC) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'createTask' });
@@ -921,6 +927,7 @@ export async function updateTaskFields(
     physical_work_order_attached: boolean | null;
     meter_bw: number | null;
     meter_color: number | null;
+    is_external_machine: boolean;
     materials_used: MaterialItem[];
     crm_delivery_note: string | null;
     installation_products: InstallationProductItem[];
@@ -1012,7 +1019,13 @@ export async function updateTaskFields(
     const onlyInstallationProducts =
       keys.length === 1 && keys[0] === 'installation_products';
     const isCxcUpdate = keys.every((k) =>
-      ['equipment_sn', 'meter_bw', 'meter_color', 'crm_delivery_note'].includes(k)
+      [
+        'equipment_sn',
+        'meter_bw',
+        'meter_color',
+        'crm_delivery_note',
+        'is_external_machine',
+      ].includes(k)
     );
 
     if (onlyResolution) {
@@ -1067,6 +1080,7 @@ export async function updateTaskFields(
             meter_bw: normalizedPatch.meter_bw,
             meter_color: normalizedPatch.meter_color,
             crm_delivery_note: normalizedPatch.crm_delivery_note,
+            is_external_machine: normalizedPatch.is_external_machine,
           },
         },
       });
@@ -1124,9 +1138,9 @@ export async function updateTaskFields(
         'Falta ejecutar la migración SQL 0030 (hora opcional en instalaciones y montajes) en Supabase.'
       );
     }
-    if (isMissingColumnError(error, 'scheduled_time')) {
+    if (isMissingColumnError(error, 'is_external_machine')) {
       throw new Error(
-        'Falta ejecutar la migración SQL 0030 (hora opcional en instalaciones y montajes) en Supabase.'
+        'Falta ejecutar la migración SQL 0032 (máquina externa en CXC) en Supabase.'
       );
     }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });

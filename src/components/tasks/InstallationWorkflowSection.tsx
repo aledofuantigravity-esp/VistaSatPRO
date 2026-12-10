@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarPlus,
@@ -21,9 +21,12 @@ import { Button } from '@/components/ui/Button';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import {
   deleteTaskAttachment,
+  ensurePartsCatalogItems,
+  listPartsCatalog,
   updateTaskFields,
   uploadTaskAttachment,
 } from '@/lib/data-service';
+import { useAppCache } from '@/store/app-cache';
 import { downloadInstallationIcs } from '@/lib/ics';
 import { resolveDepartment } from '@/lib/departments';
 import {
@@ -47,9 +50,11 @@ import { formatDateOnlyEs, normalizeOptionalTime } from '@/lib/task-dates';
 import type {
   Attachment,
   AttachmentKind,
+  Department,
   InstallationProductItem,
   MerchandiseCheckItem,
   MerchandiseCheckStatus,
+  PartCatalogItem,
   Profile,
   Task,
 } from '@/types/database';
@@ -223,6 +228,7 @@ function InstallationDocumentsCard({
 
 function InstallationProductsCard({
   taskId,
+  department,
   initialProducts,
   instVocab,
   currentUser,
@@ -231,6 +237,7 @@ function InstallationProductsCard({
   onFeedback,
 }: {
   taskId: string;
+  department: Department;
   initialProducts: InstallationProductItem[];
   instVocab: InstallationVocabulary;
   currentUser: Profile;
@@ -238,6 +245,8 @@ function InstallationProductsCard({
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
 }) {
+  const cachedParts = useAppCache((s) => s.partsCatalog);
+  const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
   const [rows, setRows] = useState<DraftProductRow[]>(() =>
     initialProducts.map((p) => ({
       id: p.id,
@@ -245,8 +254,32 @@ function InstallationProductsCard({
       qty: String(Math.max(1, Number(p.qty) || 1)),
     }))
   );
+  const [activeSuggestRowId, setActiveSuggestRowId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isDeleted || partsLoadedAt !== null) return;
+    void listPartsCatalog().catch(() => undefined);
+  }, [isDeleted, partsLoadedAt]);
+
+  const deptCatalogParts = useMemo(
+    () =>
+      cachedParts.filter(
+        (p) => p.is_active && resolveDepartment(p.department) === department
+      ),
+    [cachedParts, department]
+  );
+
+  const getRowSuggestions = (query: string): PartCatalogItem[] => {
+    if (!query.trim()) return deptCatalogParts.slice(0, 6);
+    const q = query.trim().toLowerCase();
+    return deptCatalogParts
+      .filter((p) =>
+        [p.name, p.ref, p.category].filter(Boolean).join(' ').toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  };
 
   const normalizedDraft: InstallationProductItem[] = rows
     .filter((r) => r.name.trim().length > 0)
@@ -301,7 +334,15 @@ function InstallationProductsCard({
       if (res.offlineQueued) {
         onFeedback(`Sin conexión: ${instVocab.productsLower} guardados en cola offline.`);
       } else {
-        onFeedback(`${instVocab.productsTitle} actualizados.`);
+        const createdCatalog = await ensurePartsCatalogItems(
+          normalizedDraft.map((p) => ({ name: p.name })),
+          { department, createdBy: currentUser.id }
+        );
+        onFeedback(
+          createdCatalog.length > 0
+            ? `${instVocab.productsTitle} actualizados (${createdCatalog.length} añadido/s al Catálogo).`
+            : `${instVocab.productsTitle} actualizados.`
+        );
         await onChanged();
       }
     } catch (err) {
@@ -378,48 +419,91 @@ function InstallationProductsCard({
             </p>
           ) : (
             <div className="space-y-2">
-              {rows.map((row, idx) => (
-                <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                  <input
-                    type="text"
-                    value={row.name}
-                    onChange={(e) => handleUpdateRow(row.id, 'name', e.target.value)}
-                    placeholder={`Producto ${idx + 1} (ej. Impresora, Finisher, Bandeja)`}
-                    aria-label={`Producto a instalar ${idx + 1}`}
-                    className="col-span-7 sm:col-span-8 px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    value={row.qty}
-                    onChange={(e) => handleUpdateRow(row.id, 'qty', e.target.value)}
-                    aria-label={`Cantidad producto ${idx + 1}`}
-                    className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal"
-                  />
-                  <div className="col-span-2 flex items-center gap-1">
-                    {idx === rows.length - 1 && (
+              {rows.map((row, idx) => {
+                const rowSuggestions = getRowSuggestions(row.name);
+                const showDropdown =
+                  activeSuggestRowId === row.id && rowSuggestions.length > 0;
+                return (
+                  <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
+                    <div className="col-span-7 sm:col-span-8 relative">
+                      <input
+                        type="text"
+                        value={row.name}
+                        onFocus={() => setActiveSuggestRowId(row.id)}
+                        onBlur={() =>
+                          setTimeout(
+                            () =>
+                              setActiveSuggestRowId((curr) =>
+                                curr === row.id ? null : curr
+                              ),
+                            150
+                          )
+                        }
+                        onChange={(e) => {
+                          handleUpdateRow(row.id, 'name', e.target.value);
+                          setActiveSuggestRowId(row.id);
+                        }}
+                        placeholder={`Producto ${idx + 1} (escribe o elige del catálogo)`}
+                        aria-label={`Producto a instalar ${idx + 1}`}
+                        className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                      />
+                      {showDropdown && (
+                        <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-48 overflow-y-auto divide-y divide-border/50">
+                          {rowSuggestions.map((part) => (
+                            <button
+                              key={part.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleUpdateRow(row.id, 'name', part.name);
+                                setActiveSuggestRowId(null);
+                              }}
+                              className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="font-bold text-charcoal truncate">
+                                {part.name}
+                              </span>
+                              <span className="text-[11px] text-mid-grey flex-shrink-0">
+                                {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <input
+                      type="number"
+                      min={1}
+                      value={row.qty}
+                      onChange={(e) => handleUpdateRow(row.id, 'qty', e.target.value)}
+                      aria-label={`Cantidad producto ${idx + 1}`}
+                      className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal"
+                    />
+                    <div className="col-span-2 flex items-center gap-1">
+                      {idx === rows.length - 1 && (
+                        <button
+                          type="button"
+                          onClick={handleAddRow}
+                          className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
+                          aria-label="Añadir otra línea de producto"
+                          title="Añadir otra línea"
+                        >
+                          <Plus size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={handleAddRow}
-                        className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
-                        aria-label="Añadir otra línea de producto"
-                        title="Añadir otra línea"
+                        onClick={() => handleRemoveRow(row.id)}
+                        className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
+                        aria-label={`Eliminar producto ${idx + 1}`}
+                        title="Quitar producto"
                       >
-                        <Plus size={15} />
+                        <Trash2 size={14} />
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveRow(row.id)}
-                      className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
-                      aria-label={`Eliminar producto ${idx + 1}`}
-                      title="Quitar producto"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1349,6 +1433,7 @@ export function InstallationWorkflowSection({
       <InstallationProductsCard
         key={productsKey}
         taskId={task.id}
+        department={resolveDepartment(task.department)}
         initialProducts={savedProducts}
         instVocab={instVocab}
         currentUser={currentUser}

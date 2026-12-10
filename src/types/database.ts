@@ -202,6 +202,7 @@ export interface Task {
   physical_work_order_attached?: boolean | null;
   meter_bw?: number | null;
   meter_color?: number | null;
+  is_external_machine?: boolean;
   // Auditoría y borrado lógico
   created_by: string | null;
   created_at: string;

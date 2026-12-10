@@ -2,6 +2,61 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveDepartment } from '@/lib/departments';
 import { useAppCache } from '@/store/app-cache';
 import type { Department, PartCatalogItem } from '@/types/database';
+import { isOnline } from './shared';
+
+/**
+ * Normaliza el nombre de un producto o servicio para detectar duplicados
+ * ignorando mayúsculas, tildes y espacios repetidos.
+ */
+export function normalizeCatalogPartKey(name?: string | null): string {
+  return (name ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+export interface CatalogPartDraftInput {
+  name: string;
+  ref?: string | null;
+  category?: string | null;
+}
+
+/**
+ * Devuelve únicamente los elementos cuya clave normalizada no exista todavía
+ * en `existingParts` para el departamento indicado, deduplicando el propio lote.
+ */
+export function findMissingCatalogParts(
+  items: readonly CatalogPartDraftInput[],
+  existingParts: readonly Pick<PartCatalogItem, 'name' | 'department'>[],
+  department: Department
+): Array<{ name: string; ref: string | null; category: string | null }> {
+  const existingKeys = new Set<string>();
+  for (const part of existingParts) {
+    if (resolveDepartment(part.department) !== department) continue;
+    const key = normalizeCatalogPartKey(part.name);
+    if (key) existingKeys.add(key);
+  }
+
+  const missing: Array<{ name: string; ref: string | null; category: string | null }> = [];
+  const seenInBatch = new Set<string>();
+
+  for (const raw of items) {
+    const cleanName = (raw.name ?? '').trim().replace(/\s+/g, ' ');
+    if (!cleanName) continue;
+    const key = normalizeCatalogPartKey(cleanName);
+    if (!key || existingKeys.has(key) || seenInBatch.has(key)) continue;
+    seenInBatch.add(key);
+    missing.push({
+      name: cleanName,
+      ref: raw.ref?.trim() || null,
+      category: raw.category?.trim() || null,
+    });
+  }
+
+  return missing;
+}
 
 const PARTS_CACHE_TTL_MS = 60_000;
 let inFlightParts: Promise<{ parts: PartCatalogItem[]; migrationPending?: boolean }> | null = null;
@@ -141,4 +196,70 @@ export async function deletePartCatalogItem(partId: string): Promise<void> {
   if (error) throw new Error(error.message);
   const current = useAppCache.getState().partsCatalog;
   useAppCache.getState().setPartsCatalog(current.filter((p) => p.id !== partId));
+}
+
+/**
+ * Registra automáticamente en `parts_catalog` los productos/servicios introducidos manualmente
+ * en un parte si aún no existían en ese departamento. No bloquea el guardado del parte si falla.
+ */
+export async function ensurePartsCatalogItems(
+  items: readonly CatalogPartDraftInput[],
+  options: {
+    department?: Department | string | null;
+    createdBy?: string | null;
+  }
+): Promise<PartCatalogItem[]> {
+  if (!isOnline() || items.length === 0) return [];
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return [];
+
+  const targetDept = resolveDepartment(options.department);
+
+  try {
+    const cache = useAppCache.getState();
+    let existing = cache.partsCatalog;
+    if (cache.partsLoadedAt === null) {
+      const loaded = await listPartsCatalog();
+      if (loaded.migrationPending) return [];
+      existing = loaded.parts;
+    }
+
+    const missing = findMissingCatalogParts(items, existing, targetDept);
+    if (missing.length === 0) return [];
+
+    const rows = missing.map((item) => ({
+      name: item.name,
+      ref: item.ref,
+      category: item.category,
+      department: targetDept,
+      created_by: options.createdBy || null,
+    }));
+
+    const { data, error } = await supabase
+      .from('parts_catalog')
+      .insert(rows)
+      .select();
+
+    if (error) {
+      console.warn('[PartsCatalog] Auto-registro omitido:', error.message);
+      return [];
+    }
+
+    const created = (data || []) as PartCatalogItem[];
+    if (created.length > 0) {
+      const latest = useAppCache.getState().partsCatalog;
+      const mergedMap = new Map<string, PartCatalogItem>();
+      for (const p of latest) mergedMap.set(p.id, p);
+      for (const p of created) mergedMap.set(p.id, p);
+      useAppCache
+        .getState()
+        .setPartsCatalog(
+          Array.from(mergedMap.values()).sort((a, b) => a.name.localeCompare(b.name))
+        );
+    }
+    return created;
+  } catch (err) {
+    console.warn('[PartsCatalog] Error en auto-registro:', err);
+    return [];
+  }
 }

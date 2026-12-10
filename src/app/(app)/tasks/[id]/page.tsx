@@ -280,7 +280,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     const validationMsg = validateTaskClosureRequirements(task, resolutionDraft);
     if (validationMsg) {
       setCloseError(validationMsg);
-      if (taskType === 'cxc_incident' && !task.equipment_sn?.trim()) {
+      if (taskType === 'cxc_incident' && !task.is_external_machine && !task.equipment_sn?.trim()) {
         setMobileSectionOverrides((prev) => ({ ...prev, cxc_meters: true }));
       } else if (
         isResolutionRequiredForClosure(taskType) &&
@@ -849,10 +849,25 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                       </div>
                       <div>
                         <span className="text-xs font-bold text-mid-grey block">
-                          Nº de Serie {taskType === 'cxc_incident' ? '(Obligatorio)' : ''}
+                          Nº de Serie{' '}
+                          {taskType === 'cxc_incident'
+                            ? task.is_external_machine
+                              ? '(Máquina externa)'
+                              : '(Obligatorio)'
+                            : ''}
                         </span>
-                        <span className="font-semibold text-charcoal">
-                          {task.equipment_sn || '—'}
+                        <span className="font-semibold text-charcoal inline-flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {task.equipment_sn ||
+                              (taskType === 'cxc_incident' && task.is_external_machine
+                                ? 'No requerido (Máquina externa)'
+                                : '—')}
+                          </span>
+                          {taskType === 'cxc_incident' && task.is_external_machine && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase bg-petrol/10 text-petrol rounded-xs">
+                              Máquina externa
+                            </span>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -886,12 +901,19 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
               return (
                 <MobileCollapsibleSection
                   title="Nº de Serie y Copias CXC"
-                  badge={task.equipment_sn ? 'OK' : 'Oblig.'}
+                  badge={
+                    task.is_external_machine
+                      ? 'Externa'
+                      : task.equipment_sn
+                      ? 'OK'
+                      : 'Oblig.'
+                  }
                   icon={<Gauge size={15} className="text-magenta" />}
                   isOpen={isSectionOpenOnMobile('cxc_meters')}
                   onToggle={() => toggleSectionOnMobile('cxc_meters')}
                 >
                   <CxcMetersSection
+                    key={`${task.id}-${task.updated_at}`}
                     task={task}
                     currentUser={profile}
                     isDeleted={isDeleted}

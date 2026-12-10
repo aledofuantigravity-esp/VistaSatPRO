@@ -158,10 +158,46 @@ describe('task-notes helpers', () => {
     );
     expect(
       validateTaskClosureRequirements(
-        buildTask({ task_type: 'cxc_incident', equipment_sn: null }),
+        buildTask({ task_type: 'cxc_incident', equipment_sn: null, is_external_machine: false }),
         'Reparado'
       )
     ).toMatch(/Nº de Serie/i);
+    // CXC normal con S/N y sin copias permite el cierre (las copias son recomendadas, no bloqueantes)
+    expect(
+      validateTaskClosureRequirements(
+        buildTask({
+          task_type: 'cxc_incident',
+          equipment_sn: 'SN-OK',
+          meter_bw: null,
+          meter_color: null,
+          is_external_machine: false,
+        }),
+        'Ajustado alimentador'
+      )
+    ).toBeNull();
+    // CXC de Máquina externa permite el cierre sin Nº de Serie ni copias (solo requiere resolución)
+    expect(
+      validateTaskClosureRequirements(
+        buildTask({
+          task_type: 'cxc_incident',
+          equipment_sn: null,
+          meter_bw: null,
+          meter_color: null,
+          is_external_machine: true,
+        }),
+        'Revisión completada en máquina externa'
+      )
+    ).toBeNull();
+    expect(
+      validateTaskClosureRequirements(
+        buildTask({
+          task_type: 'cxc_incident',
+          equipment_sn: null,
+          is_external_machine: true,
+        }),
+        '   '
+      )
+    ).toMatch(/obligatorio indicar la resolución/i);
     expect(
       validateTaskClosureRequirements(
         buildTask({ task_type: 'cxc_incident', equipment_sn: 'SN-OK' }),

@@ -30,6 +30,7 @@ interface TaskCardProps {
   dateContext?: TaskListTab;
   compactMobile?: boolean;
   showDepartment?: boolean;
+  footer?: React.ReactNode;
 }
 
 export const TaskCard = memo(function TaskCard({
@@ -40,6 +41,7 @@ export const TaskCard = memo(function TaskCard({
   dateContext = 'open',
   compactMobile = false,
   showDepartment = false,
+  footer,
 }: TaskCardProps) {
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -326,6 +328,8 @@ export const TaskCard = memo(function TaskCard({
           )}
         </div>
       )}
+
+      {footer}
     </div>
   );
 });

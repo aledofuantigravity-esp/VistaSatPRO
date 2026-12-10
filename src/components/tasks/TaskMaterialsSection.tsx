@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, FileText, PackagePlus, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
-import { listPartsCatalog, updateTaskFields } from '@/lib/data-service';
+import {
+  ensurePartsCatalogItems,
+  listPartsCatalog,
+  updateTaskFields,
+} from '@/lib/data-service';
 import { resolveDepartment } from '@/lib/departments';
 import { describeMaterialsDiff } from '@/lib/task-layout';
 import { useAppCache } from '@/store/app-cache';
@@ -100,7 +104,17 @@ export function TaskMaterialsSection({
       if (res.offlineQueued) {
         onFeedback('Sin conexión: material guardado en cola offline.');
       } else {
+        const createdCatalog = await ensurePartsCatalogItems(
+          [{ name: item.name, ref: item.ref }],
+          {
+            department: resolveDepartment(task.department),
+            createdBy: currentUser.id,
+          }
+        );
         await onChanged();
+        if (createdCatalog.length > 0) {
+          onFeedback('Material añadido y guardado en Catálogo de Productos / Servicios.');
+        }
       }
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'No se pudo añadir el material.');
@@ -145,8 +159,19 @@ export function TaskMaterialsSection({
       if (res.offlineQueued) {
         onFeedback('Sin conexión: actualización de material guardada en cola offline.');
       } else {
+        const createdCatalog = await ensurePartsCatalogItems(
+          [{ name: updatedItem.name, ref: updatedItem.ref }],
+          {
+            department: resolveDepartment(task.department),
+            createdBy: currentUser.id,
+          }
+        );
         await onChanged();
-        onFeedback('Material actualizado.');
+        onFeedback(
+          createdCatalog.length > 0
+            ? 'Material actualizado y guardado en Catálogo de Productos / Servicios.'
+            : 'Material actualizado.'
+        );
       }
     } catch (err) {
       onFeedback(err instanceof Error ? err.message : 'No se pudo actualizar el material.');
