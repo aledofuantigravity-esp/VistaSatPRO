@@ -2,12 +2,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
-import { resolveDepartment } from '@/lib/departments';
+import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
+import { formatActorDisplayName, truncateNotificationText } from '@/lib/task-notification-summary';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
-import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
+import type { Department, Profile, TaskPriority, TaskType, UserRole } from '@/types/database';
 
 const pushPayloadSchema = z.union([
   z.object({
@@ -29,6 +30,7 @@ const pushPayloadSchema = z.union([
     title: z.string().trim().min(1).max(120),
     body: z.string().trim().min(1).max(300),
     isNewTask: z.boolean().optional(),
+    previousDepartment: z.enum(['tech', 'project']).optional(),
   }),
 ]);
 
@@ -39,11 +41,6 @@ const pushPayloadSchema = z.union([
  */
 export async function POST(request: Request) {
   try {
-    const rl = await checkRateLimit(`push:${getClientIp(request)}`, 20, 60_000);
-    if (!rl.allowed) {
-      return rateLimitExceededResponse(rl);
-    }
-
     const supabaseAdmin = getSupabaseAdminClient();
     const supabaseServer = await getSupabaseServerClient();
 
@@ -63,9 +60,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
 
+    // Límite por usuario autenticado (evita bloqueos por IP compartida en oficina o acciones en lote)
+    const rl = await checkRateLimit(`push:user:${authUser.id}`, 60, 60_000);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const { data: callerProfile } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, department, is_active')
+      .select('id, full_name, role, department, is_active')
       .eq('id', authUser.id)
       .single();
 
@@ -96,7 +99,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, pushCount });
     }
 
-    const { taskId, type, title, body, isNewTask } = parsed.data as {
+    const { taskId, type, title, body, isNewTask, previousDepartment } = parsed.data as {
       taskId: string;
       type:
         | 'task_created'
@@ -110,6 +113,7 @@ export async function POST(request: Request) {
       title: string;
       body: string;
       isNewTask?: boolean;
+      previousDepartment?: Department;
     };
 
     // Derivar actorId exclusivamente de la sesión verificada
@@ -117,7 +121,7 @@ export async function POST(request: Request) {
 
     const { data: task } = await supabaseAdmin
       .from('tasks')
-      .select('id, department, assigned_to, created_by, deleted_by, status, priority, task_type')
+      .select('id, code, department, assigned_to, created_by, deleted_by, status, priority, task_type')
       .eq('id', taskId)
       .single();
 
@@ -213,7 +217,104 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, recipients: inAppCount, pushCount });
+    // 7. Si un Administrador trasladó el parte entre departamentos, avisar también al Coordinador de origen
+    let prevDeptPushCount = 0;
+    if (
+      isCallerAdmin &&
+      previousDepartment &&
+      previousDepartment !== taskDepartment
+    ) {
+      const originPushIds: string[] = [];
+      const originInAppIds: string[] = [];
+      const typedCandidates = (candidateProfiles || []) as Array<
+        Pick<
+          Profile,
+          'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
+        >
+      >;
+
+      for (const candidate of typedCandidates) {
+        if (candidate.role !== 'coordinator') continue;
+        if (resolveDepartment(candidate.department) !== previousDepartment) continue;
+
+        const decision = evaluateUserNotificationDelivery({
+          recipient: candidate,
+          actorId,
+          task: {
+            department: previousDepartment,
+            assigned_to: null,
+            created_by: null,
+            priority: (task.priority || 'medium') as TaskPriority,
+            task_type: ((task as { task_type?: string }).task_type ||
+              'rma_incident') as TaskType,
+          },
+          eventType: 'task_updated',
+          now,
+        });
+
+        if (decision.push) originPushIds.push(candidate.id);
+        if (decision.inApp) originInAppIds.push(candidate.id);
+      }
+
+      const actorDisplay = formatActorDisplayName({
+        full_name: (callerProfile as { full_name?: string | null }).full_name,
+        role: callerProfile.role as UserRole,
+      });
+      const originLabel = DEPARTMENT_META[previousDepartment].label;
+      const destLabel = DEPARTMENT_META[taskDepartment].label;
+      const taskCode = (task as { code?: string | null }).code || 'parte';
+      const transferTitle = truncateNotificationText(
+        `Parte ${taskCode} trasladado a ${destLabel}`,
+        120
+      );
+      const transferBody = truncateNotificationText(
+        `${actorDisplay} movió el parte ${taskCode} de ${originLabel} a ${destLabel}.`,
+        300
+      );
+
+      const originPushRes = await sendWebPushBatch({
+        supabaseAdmin,
+        userIds: originPushIds,
+        payload: {
+          title: transferTitle,
+          body: transferBody,
+          taskId: null,
+          type: 'task_updated',
+        },
+        scope: 'transfer_origin',
+        route: '/api/push/send',
+      });
+      prevDeptPushCount = originPushRes.pushCount;
+
+      if (originInAppIds.length > 0) {
+        const originRows = originInAppIds.map((recipientId) => ({
+          recipient_id: recipientId,
+          actor_id: actorId,
+          task_id: null,
+          type: 'task_updated',
+          title: transferTitle,
+          body: transferBody,
+          push_sent: originPushRes.pushedUserIds.has(recipientId),
+        }));
+        const { error: originErr } = await supabaseAdmin
+          .from('notifications')
+          .insert(originRows);
+        if (!originErr) {
+          inAppCount += originRows.length;
+        } else {
+          captureMonitoringError(originErr, {
+            route: '/api/push/send',
+            scope: 'transfer_origin_insert',
+          });
+        }
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      recipients: inAppCount,
+      pushCount: pushCount + prevDeptPushCount,
+    });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/push/send' });
     return NextResponse.json(

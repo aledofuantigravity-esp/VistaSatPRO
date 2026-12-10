@@ -214,7 +214,14 @@ export function TaskEditModal({
     setSavingEdit(true);
     setEditError(null);
     try {
-      await updateTaskFields(task.id, patch, profile);
+      await updateTaskFields(
+        task.id,
+        patch,
+        profile,
+        patch.department !== undefined
+          ? { previousDepartment: resolveDepartment(task.department) }
+          : undefined
+      );
       await onSaved('Datos del parte actualizados y auditados en el historial.');
     } catch (err) {
       setEditError(

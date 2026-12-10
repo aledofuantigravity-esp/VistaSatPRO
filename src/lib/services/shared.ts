@@ -1,5 +1,6 @@
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import type { AppNotification } from '@/types/database';
+import { truncateNotificationText } from '@/lib/task-notification-summary';
+import type { AppNotification, Department } from '@/types/database';
 
 export function isOnline(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine;
@@ -15,16 +16,28 @@ export function triggerPushEndpoint(body: {
   title: string;
   body: string;
   isNewTask?: boolean;
+  previousDepartment?: Department;
 }): void {
   if (!isSupabaseConfigured() || !isOnline()) return;
-  const { actorId: _unused, ...safeBody } = body;
+  const { actorId: _unused, title, body: msgBody, ...restBody } = body;
   void _unused;
+  const payload = {
+    ...restBody,
+    title: truncateNotificationText(title, 120),
+    body: truncateNotificationText(msgBody, 300),
+  };
   void fetch('/api/push/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(safeBody),
+    body: JSON.stringify(payload),
     keepalive: true,
-  }).catch((err) => {
-    console.warn('[Push] No se pudo contactar con /api/push/send:', err);
-  });
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        console.warn(`[Push] /api/push/send devolvió HTTP ${res.status}`);
+      }
+    })
+    .catch((err) => {
+      console.warn('[Push] No se pudo contactar con /api/push/send:', err);
+    });
 }

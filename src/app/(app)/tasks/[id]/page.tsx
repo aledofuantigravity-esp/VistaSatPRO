@@ -427,6 +427,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     const updatedItem = await updateTaskNote(task.id, entry.id, nextText, {
       id: profile.id,
       full_name: profile.full_name,
+      role: profile.role,
     });
     setHistory((prev) => prev.map((h) => (h.id === entry.id ? updatedItem : h)));
     showTempMessage('Nota técnica actualizada.');
@@ -451,7 +452,11 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       return;
     }
 
-    await deleteTaskNote(task.id, entry.id, profile.id);
+    await deleteTaskNote(task.id, entry.id, {
+      id: profile.id,
+      full_name: profile.full_name,
+      role: profile.role,
+    });
     setHistory((prev) => prev.filter((h) => h.id !== entry.id));
     showTempMessage('Nota técnica eliminada.');
     await load(true);

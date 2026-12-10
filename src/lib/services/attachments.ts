@@ -5,8 +5,11 @@ import {
   validateFileMagicBytes,
   type AllowedBinaryKind,
 } from '@/lib/file-validation';
+import { resolveDepartment } from '@/lib/departments';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { enqueueOfflineAction } from '@/lib/offline-queue';
+import { formatActorDisplayName } from '@/lib/task-notification-summary';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import type { Attachment, AttachmentKind, Profile, Task } from '@/types/database';
 import { isOnline, triggerPushEndpoint } from './shared';
@@ -174,7 +177,7 @@ export async function saveTaskSignature(
     actorId: actor.id,
     type: 'task_updated',
     title: `Firma registrada en ${taskRow.code}`,
-    body: `${actor.full_name} registró la firma de conformidad (${cleanSigner || 'Cliente'}).`,
+    body: `${formatActorDisplayName(actor)} registró la firma de conformidad (${cleanSigner || 'Cliente'}).`,
   });
 
   return {};
@@ -353,6 +356,15 @@ export async function uploadTaskAttachment(
     throw new Error(dbError.message);
   }
 
+  const { data: taskRow } = await supabase
+    .from('tasks')
+    .select('code, department')
+    .eq('id', taskId)
+    .maybeSingle();
+
+  const instVocab = getInstallationVocabulary(resolveDepartment(taskRow?.department));
+  const taskCode = taskRow?.code || 'parte';
+
   await supabase.from('task_history').insert({
     task_id: taskId,
     actor_id: actor.id,
@@ -360,7 +372,7 @@ export async function uploadTaskAttachment(
     new_value: processedFile.name,
     note:
       kind === 'installation_order'
-        ? `Pedido de instalación adjunto: ${processedFile.name}`
+        ? `${instVocab.orderDoc} adjunto: ${processedFile.name}`
         : kind === 'interest_document'
         ? `Documento de interés adjunto: ${processedFile.name}`
         : kind === 'physical_work_order'
@@ -377,11 +389,13 @@ export async function uploadTaskAttachment(
     type: 'task_updated',
     title:
       kind === 'installation_order'
-        ? 'Pedido de instalación adjunto'
+        ? `${instVocab.orderDoc} en ${taskCode}`
         : kind === 'interest_document'
-        ? 'Documento de interés adjunto'
-        : 'Nueva fotografía adjunta',
-    body: `${actor.full_name} adjuntó ${processedFile.name}.`,
+        ? `Documento de interés en ${taskCode}`
+        : kind === 'physical_work_order'
+        ? `Parte físico adjunto en ${taskCode}`
+        : `Nueva fotografía en ${taskCode}`,
+    body: `${formatActorDisplayName(actor)} adjuntó ${processedFile.name}.`,
   });
 
   const att = attData as Attachment;
@@ -425,9 +439,18 @@ export async function deleteTaskAttachment(
     }
   }
 
+  const { data: taskRow } = await supabase
+    .from('tasks')
+    .select('code, department')
+    .eq('id', taskId)
+    .maybeSingle();
+
+  const instVocab = getInstallationVocabulary(resolveDepartment(taskRow?.department));
+  const taskCode = taskRow?.code || 'parte';
+
   const deleteLabel =
     attachment.attachment_kind === 'installation_order'
-      ? `Pedido de instalación eliminado (${attachment.file_name})`
+      ? `${instVocab.orderDoc} eliminado (${attachment.file_name})`
       : attachment.attachment_kind === 'interest_document'
       ? `Documento de interés eliminado (${attachment.file_name})`
       : attachment.attachment_kind === 'physical_work_order'
@@ -445,4 +468,12 @@ export async function deleteTaskAttachment(
 
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
+
+  triggerPushEndpoint({
+    taskId,
+    actorId: actor.id,
+    type: 'task_updated',
+    title: `Adjunto eliminado en ${taskCode}`,
+    body: `${formatActorDisplayName(actor)}: ${deleteLabel}.`,
+  });
 }

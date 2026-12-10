@@ -30,6 +30,10 @@ import {
 } from '@/lib/departments';
 import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
+  describeTaskFieldChanges,
+  formatActorDisplayName,
+} from '@/lib/task-notification-summary';
+import {
   getTaskStatusLabel,
   normalizeTaskStatus,
   resolveTaskType,
@@ -50,6 +54,7 @@ import {
   type TaskPriority,
   type TaskStatus,
   type TaskType,
+  type UserRole,
 } from '@/types/database';
 import { isOnline, triggerPushEndpoint } from './shared';
 
@@ -584,7 +589,7 @@ export async function createTask(
     title: created.assigned_to
       ? `Nueva tarea asignada: ${created.code}`
       : `Nueva tarea disponible: ${created.code}`,
-    body: `${created.customer?.name || 'Cliente'} — ${
+    body: `${formatActorDisplayName(actor)} · ${created.customer?.name || 'Cliente'} — ${
       input.equipment_ref ||
       input.problem_desc.slice(0, 60) ||
       (effectiveType === 'installation' ? 'Nueva instalación' : 'Nuevo parte')
@@ -641,7 +646,7 @@ export async function updateTaskStatus(
     actorId: actor.id,
     type: 'status_changed',
     title: `Estado actualizado en ${data.code}`,
-    body: `${actor.full_name} cambió el estado a "${getTaskStatusLabel(newStatus)}".`,
+    body: `${formatActorDisplayName(actor)} cambió el estado a "${getTaskStatusLabel(newStatus)}".`,
   });
 
   return {};
@@ -697,7 +702,7 @@ export async function addTaskNote(
     actorId: actor.id,
     type: 'comment_added',
     title: `Nueva nota técnica en ${taskRow?.code || 'parte'}`,
-    body: `${actor.full_name}: "${cleanNote.slice(0, 90)}"`,
+    body: `${formatActorDisplayName(actor)}: "${cleanNote.slice(0, 90)}"`,
   });
 
   return {};
@@ -707,7 +712,7 @@ export async function updateTaskNote(
   taskId: string,
   noteId: string,
   newNote: string,
-  actor: { id: string; full_name?: string }
+  actor: { id: string; full_name?: string; role?: UserRole | null }
 ): Promise<TaskHistoryItem> {
   const trimmed = newNote.trim();
   if (!trimmed) {
@@ -783,15 +788,30 @@ export async function updateTaskNote(
       : `Nota técnica modificada: "${trimmed.slice(0, 160)}"`,
   });
 
+  const { data: taskRow } = await supabase
+    .from('tasks')
+    .select('code')
+    .eq('id', taskId)
+    .maybeSingle();
+
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
+
+  triggerPushEndpoint({
+    taskId,
+    actorId: actor.id,
+    type: 'task_updated',
+    title: `Nota técnica modificada en ${taskRow?.code || 'parte'}`,
+    body: `${formatActorDisplayName(actor)} editó una nota técnica: "${trimmed.slice(0, 90)}"`,
+  });
+
   return data as TaskHistoryItem;
 }
 
 export async function deleteTaskNote(
   taskId: string,
   noteId: string,
-  actorId: string
+  actorOrId: string | { id: string; full_name?: string; role?: UserRole | null }
 ): Promise<void> {
   if (!isOnline()) {
     throw new Error('Se requiere conexión para eliminar una nota técnica guardada.');
@@ -802,6 +822,16 @@ export async function deleteTaskNote(
   if (!supabase) {
     throw new Error('Servicio de base de datos no disponible.');
   }
+
+  const resolvedActorObj =
+    typeof actorOrId === 'string'
+      ? useAppCache.getState().profiles.find((p) => p.id === actorOrId) || {
+          id: actorOrId,
+          full_name: undefined,
+          role: undefined,
+        }
+      : actorOrId;
+  const actorId = resolvedActorObj.id;
 
   const { data: existing } = await supabase
     .from('task_history')
@@ -843,8 +873,22 @@ export async function deleteTaskNote(
       : 'Nota técnica eliminada',
   });
 
+  const { data: taskRow } = await supabase
+    .from('tasks')
+    .select('code')
+    .eq('id', taskId)
+    .maybeSingle();
+
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
+
+  triggerPushEndpoint({
+    taskId,
+    actorId,
+    type: 'task_updated',
+    title: `Nota técnica eliminada en ${taskRow?.code || 'parte'}`,
+    body: `${formatActorDisplayName(resolvedActorObj)} eliminó una nota técnica.`,
+  });
 }
 
 export async function updateTaskFields(
@@ -891,6 +935,7 @@ export async function updateTaskFields(
     merchandiseAuditNote?: string;
     previousResolution?: string | null;
     previousResolutionNotes?: string | null;
+    previousDepartment?: Department;
   }
 ): Promise<{ offlineQueued?: boolean }> {
   if (
@@ -1042,7 +1087,7 @@ export async function updateTaskFields(
     .from('tasks')
     .update(normalizedPatch)
     .eq('id', taskId)
-    .select('code')
+    .select('code, department')
     .single();
 
   if (error || !data) {
@@ -1177,17 +1222,25 @@ export async function updateTaskFields(
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
 
+  const changeInfo = describeTaskFieldChanges(
+    normalizedPatch as Record<string, unknown>,
+    {
+      previousDepartment: options?.previousDepartment,
+      department: resolveDepartment(
+        (data as { department?: Department | null }).department
+      ),
+    }
+  );
+  const actorLabel = formatActorDisplayName(actor);
+
   triggerPushEndpoint({
     taskId,
     actorId: actor.id,
-    type:
-      patch.assigned_to !== undefined
-        ? 'reassigned'
-        : patch.priority !== undefined
-        ? 'priority_changed'
-        : 'task_updated',
+    type: changeInfo.eventType,
     title: `Parte ${data.code} actualizado`,
-    body: `${actor.full_name} ha actualizado el parte.`,
+    body: `${actorLabel} modificó en ${data.code}: ${changeInfo.summary}.`,
+    previousDepartment:
+      patch.department !== undefined ? options?.previousDepartment : undefined,
   });
 
   return {};
@@ -1247,8 +1300,8 @@ export async function bulkUpdateTasks(
       title: `Parte ${row.code} actualizado`,
       body:
         patch.priority !== undefined
-          ? `${actor.full_name} cambió la prioridad a ${TASK_PRIORITY_META[patch.priority].label}.`
-          : `${actor.full_name} actualizó la asignación en lote.`,
+          ? `${formatActorDisplayName(actor)} cambió la prioridad a ${TASK_PRIORITY_META[patch.priority].label}.`
+          : `${formatActorDisplayName(actor)} actualizó la asignación en lote.`,
     });
   }
 
@@ -1287,7 +1340,7 @@ export async function softDeleteTask(
     actorId: actor.id,
     type: 'task_updated',
     title: `Parte eliminado: ${data.code}`,
-    body: `${actor.full_name} movió el parte a la papelera${
+    body: `${formatActorDisplayName(actor)} movió el parte a la papelera${
       cleanReason ? ` (${cleanReason})` : ''
     }.`,
   });
@@ -1323,7 +1376,7 @@ export async function restoreTask(
     actorId: actor.id,
     type: 'task_updated',
     title: `Parte restaurado: ${data.code}`,
-    body: `${actor.full_name} ha recuperado el parte desde la papelera.`,
+    body: `${formatActorDisplayName(actor)} ha recuperado el parte desde la papelera.`,
   });
 }
 
@@ -1400,7 +1453,7 @@ export async function addTaskComment(
     actorId: actor.id,
     type: 'comment_added',
     title: `Nuevo mensaje en ${taskRow?.code || 'parte'}`,
-    body: `${actor.full_name}: "${cleanBody.slice(0, 90)}"`,
+    body: `${formatActorDisplayName(actor)}: "${cleanBody.slice(0, 90)}"`,
   });
 
   return data as TaskComment;

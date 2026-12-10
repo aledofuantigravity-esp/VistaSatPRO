@@ -247,4 +247,78 @@ describe('notification-preferences', () => {
     });
     expect(blockedRmaDecision).toEqual({ inApp: false, push: false });
   });
+
+  it('notifica al Coordinador del departamento cuando un Administrador modifica o adjunta en un parte (y nunca al otro dpto)', () => {
+    const coordTech = {
+      id: 'coord-tech',
+      role: 'coordinator' as const,
+      department: 'tech' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole('coordinator', 'tech'),
+    };
+    const coordProj = {
+      id: 'coord-proj',
+      role: 'coordinator' as const,
+      department: 'project' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole(
+        'coordinator',
+        'project'
+      ),
+    };
+
+    const adminUploadOnTechInstall = {
+      department: 'tech' as const,
+      assigned_to: 'tech-1',
+      created_by: 'other-user',
+      priority: 'medium' as const,
+      task_type: 'installation' as const,
+    };
+
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: coordTech,
+        actorId: 'admin-1',
+        task: adminUploadOnTechInstall,
+        eventType: 'task_updated',
+      })
+    ).toEqual({ inApp: true, push: true });
+
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: coordProj,
+        actorId: 'admin-1',
+        task: adminUploadOnTechInstall,
+        eventType: 'task_updated',
+      })
+    ).toEqual({ inApp: false, push: false });
+
+    const adminUploadOnProjectMontaje = {
+      department: 'project' as const,
+      assigned_to: 'tech-proj-1',
+      created_by: 'admin-1',
+      priority: 'medium' as const,
+      task_type: 'installation' as const,
+    };
+
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: coordProj,
+        actorId: 'admin-1',
+        task: adminUploadOnProjectMontaje,
+        eventType: 'task_updated',
+      })
+    ).toEqual({ inApp: true, push: true });
+
+    expect(
+      evaluateUserNotificationDelivery({
+        recipient: coordTech,
+        actorId: 'admin-1',
+        task: adminUploadOnProjectMontaje,
+        eventType: 'task_updated',
+      })
+    ).toEqual({ inApp: false, push: false });
+  });
 });
