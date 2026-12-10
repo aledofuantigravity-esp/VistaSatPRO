@@ -1,0 +1,387 @@
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     CAPÍTULO 04: CÓMO CREAR Y GESTIONAR CLIENTES
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<section id="cap-04" class="chapter-start">
+  <div class="chapter-banner">
+    <div class="banner-top">
+      <p class="chapter-num">Capítulo 04</p>
+      <div class="banner-roles">
+        <span class="role-tag rt-magenta">Admin</span>
+        <span class="role-tag">Coordinador</span>
+        <span class="role-tag">Técnico</span>
+      </div>
+    </div>
+    <h2>Cómo Crear y Gestionar Clientes</h2>
+    <p class="chapter-lead">
+      Cualquier miembro activo del equipo (incluidos técnicos) puede dar de alta nuevos clientes,
+      ya sea desde el directorio general o sobre la marcha al abrir un parte.
+    </p>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>Vía 1 · Alta desde el directorio (<code>/customers</code>)</h4>
+      <div class="steps-list" style="margin-bottom:0;">
+        <div class="step-row">
+          <span class="step-num">1</span>
+          <div class="step-body">
+            Entra en <strong>Clientes</strong> en el bloque <em>Gestión</em> del menú lateral (o en <em>Más</em> desde móvil).
+          </div>
+        </div>
+        <div class="step-row">
+          <span class="step-num sn-mag">2</span>
+          <div class="step-body">
+            Pulsa el botón <span class="ui-btn ui-btn-mag">+ Nuevo Cliente</span> en la esquina superior derecha.
+          </div>
+        </div>
+        <div class="step-row">
+          <span class="step-num sn-petrol">3</span>
+          <div class="step-body">
+            Rellena el <strong>Nombre o Razón Social</strong> (único campo obligatorio) y los datos de contacto/dirección disponibles y pulsa <strong>Guardar</strong>.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h4>Vía 2 · Alta rápida al abrir un parte (<code>/tasks/new</code>)</h4>
+      <div class="steps-list" style="margin-bottom:0;">
+        <div class="step-row">
+          <span class="step-num">1</span>
+          <div class="step-body">
+            En el <strong>Paso 1</strong> de <em>Nueva Tarea</em>, deja el desplegable en <em>«— Sin seleccionar (crear nuevo cliente manualmente) —»</em>.
+          </div>
+        </div>
+        <div class="step-row">
+          <span class="step-num sn-mag">2</span>
+          <div class="step-body">
+            Escribe el nombre del cliente, su CIF/NIF opcional y los datos del sitio (contacto, teléfono, dirección y ciudad).
+          </div>
+        </div>
+        <div class="step-row">
+          <span class="step-num sn-ok">3</span>
+          <div class="step-body">
+            Al terminar de crear el parte, <strong>el cliente se guarda automáticamente</strong> en el catálogo de Clientes para que la próxima vez ya puedas elegirlo de la lista.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3><span>4.1 Pantalla de Clientes y Alta Rápida desde Parte</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/04_clientes_alta.png" alt="Pantalla de alta de nuevo cliente y creación automática dentro de Nueva Tarea"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Único campo obligatorio (Nombre / Razón Social)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Teléfono y dirección activan <em>Llamar</em> y <em>Abrir Maps</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Alta manual en Paso 1 de Nueva Tarea con guardado automático</span>
+    </figcaption>
+  </figure>
+
+  <h3><span>4.2 Los 9 Campos de la Ficha de Cliente y Permisos</span></h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:24%;">Campo</th>
+        <th style="width:14%;">¿Obligatorio?</th>
+        <th style="width:62%;">Para qué sirve en la aplicación</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Nombre / Razón Social</strong></td>
+        <td><span class="badge b-danger">Sí</span></td>
+        <td>Nombre visible en todos los partes, calendarios, búsquedas y documentos PDF.</td>
+      </tr>
+      <tr>
+        <td><strong>CIF / NIF</strong></td>
+        <td>Opcional</td>
+        <td>Identificación fiscal del cliente para búsquedas e informes.</td>
+      </tr>
+      <tr>
+        <td><strong>Persona de contacto · Teléfono · Email</strong></td>
+        <td>Opcional</td>
+        <td>Se autocompletan al crear una tarea nueva; el teléfono habilita el botón directo <strong>Llamar</strong> en las tarjetas.</td>
+      </tr>
+      <tr>
+        <td><strong>Dirección · Ciudad · Provincia · C.P.</strong></td>
+        <td>Opcional</td>
+        <td>Alimentan el enlace <strong>Abrir Maps</strong> y permiten localizar la intervención sin volver a teclear la calle.</td>
+      </tr>
+      <tr>
+        <td><strong>Notas internas</strong></td>
+        <td>Opcional</td>
+        <td>Horario de carga/descarga, persona en recepción, código de alarma u observaciones fijas.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout callout-warn">
+    <span class="callout-title">Permisos sobre clientes existentes</span>
+    Los <strong>técnicos</strong> pueden consultar clientes, ver su historial de partes y dar de alta clientes nuevos, pero solo los <strong>Coordinadores</strong> y <strong>Administradores</strong> pueden editar fichas existentes o activar/desactivar clientes desde <code>/customers</code>.
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     CAPÍTULO 05: CÓMO ABRIR UN PARTE PASO A PASO (/tasks/new)
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<section id="cap-05" class="chapter-start">
+  <div class="chapter-banner">
+    <div class="banner-top">
+      <p class="chapter-num">Capítulo 05</p>
+      <div class="banner-roles">
+        <span class="role-tag rt-magenta">Admin</span>
+        <span class="role-tag">Coordinador</span>
+        <span class="role-tag">Técnico</span>
+      </div>
+    </div>
+    <h2>Cómo Abrir un Parte Paso a Paso (Nueva Tarea)</h2>
+    <p class="chapter-lead">
+      Guía guiada del asistente de 3 pasos para crear Instalaciones/Montajes, Incidencias CXC,
+      Incidencias RMA o Tareas generales sin errores.
+    </p>
+  </div>
+
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/05_nueva_tarea_paso1.png" alt="Asistente Nueva Tarea Paso 1: Departamento, Tipo de parte y Cliente"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Barra de progreso de 3 pasos</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Selector de división (<em>Tech</em> vs. <em>Project</em>, en Admin)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Los 4 tipos (en Project aparecen bloqueados RMA y CXC)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Selector de cliente o alta manual</span>
+    </figcaption>
+  </figure>
+
+  <div class="steps-list">
+    <div class="step-row">
+      <span class="step-num">1</span>
+      <div class="step-body">
+        <strong class="step-title">Paso 1 · Departamento, Tipo de Parte y Cliente</strong>
+        <ul style="margin:2px 0 0 0; font-size:7.9pt;">
+          <li><strong>Departamento:</strong> Si eres Coordinador o Técnico queda fijado al tuyo. Si eres <strong>Admin</strong> eliges entre <span class="badge b-plum">Tech</span> y <span class="badge b-petrol">Project</span>.</li>
+          <li><strong>Tipo de parte:</strong> En <strong>Tech</strong> eliges los 4 tipos; en <strong>Project</strong> solo están activos <em>Montaje</em> y <em>Tarea</em> (RMA y CXC aparecen con candado).</li>
+          <li><strong>Cliente y ubicación:</strong> Elige un cliente de la lista (rellena contacto y dirección solo) o déjalo sin seleccionar para darlo de alta al instante. Pulsa <span class="ui-btn">Siguiente</span>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-num sn-mag">2</span>
+      <div class="step-body">
+        <strong class="step-title">Paso 2 · Datos específicos según el tipo seleccionado</strong>
+        <table style="margin:4px 0 2px 0;">
+          <thead>
+            <tr>
+              <th style="width:24%;">Tipo de parte</th>
+              <th style="width:76%;">Qué campos rellenar en el Paso 2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="badge b-petrol">Instalación / Montaje</span></td>
+              <td><strong>Equipo/Modelo</strong>, <strong>Solicitud/Alcance (opcional)</strong>, <strong>Productos a instalar/montar</strong> (escribe o elige del desplegable del catálogo; añade más líneas con <strong>+</strong>), adjunta el <strong>Pedido</strong> y <strong>Documentos de Interés</strong> (PDF/imagen).</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-magenta">Incidencia CXC</span></td>
+              <td>Check opcional <strong>«Máquina externa»</strong> (si lo marcas, no será obligatorio el Nº de Serie ni las copias), Equipo/Modelo, Nº de Serie (obligatorio al cerrar salvo máquina externa), Copias B/N y Color (recomendadas si no es externa), Descripción *, <strong>Piezas previstas</strong> con preselección del catálogo + <strong>Nº de albarán CRM</strong>.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-navy">Incidencia RMA</span></td>
+              <td>Equipo/Modelo, Nº de Serie (opcional), <strong>Descripción de la avería *</strong> y Nivel de prioridad (Baja, Media, Alta, Urgente).</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-plum">Tarea general</span></td>
+              <td><strong>Descripción de la tarea *</strong> y Prioridad. Ideal para gestiones administrativas, revisiones o recogidas internas.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="step-row">
+      <span class="step-num sn-petrol">3</span>
+      <div class="step-body">
+        <strong class="step-title">Paso 3 · Asignación obligatoria, Fechas y Resumen final</strong>
+        <ul style="margin:2px 0 0 0; font-size:7.9pt;">
+          <li><strong>Asignación de técnico:</strong> Todo parte debe asignarse a un técnico activo del departamento. Si eres técnico, se asigna a ti. Si solo hay 1 técnico activo en el área, el sistema lo asigna automáticamente.</li>
+          <li><strong>Fechas (solo Admin / Coordinador):</strong>
+            <ul>
+              <li>En <strong>RMA, CXC y Tarea</strong>: elige una sola fecha en <strong>Fecha límite / Objetivo (opcional)</strong> (sin hora; aparece en Calendario y avisa al acercarse el vencimiento).</li>
+              <li>En <strong>Instalación / Montaje</strong>: no existe fecha límite SLA; puedes proponer <strong>Fechas sugeridas</strong> (1 día o varios seguidos/salteados sin límite) y una <strong>Hora prevista opcional</strong>.</li>
+            </ul>
+          </li>
+          <li><strong>Confirmación:</strong> Revisa el cuadro <em>Resumen de la tarea</em> (en 2 columnas ordenadas) y pulsa <span class="ui-btn ui-btn-mag">✓ Crear Tarea</span>. Se genera código automático <code>VS-2026-XXXX</code>, se crean el cliente nuevo o productos nuevos en Catálogo y se envían las notificaciones.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/06_nueva_tarea_cxc_resumen.png" alt="Paso 2 CXC con Máquina externa y catálogo, más Paso 3 con Resumen en 2 columnas"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Check <em>Máquina externa</em> exime de S/N y copias</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Aviso recomendado de copias B/N y Color</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Desplegable de preselección del Catálogo</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Confirmación y creación con código automático</span>
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     CAPÍTULO 06: GESTIÓN DE PARTES, FILTROS Y PAPELERA (/tasks)
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<section id="cap-06" class="chapter-start">
+  <div class="chapter-banner">
+    <div class="banner-top">
+      <p class="chapter-num">Capítulo 06</p>
+      <div class="banner-roles">
+        <span class="role-tag rt-magenta">Admin</span>
+        <span class="role-tag">Coordinador</span>
+        <span class="role-tag">Técnico</span>
+      </div>
+    </div>
+    <h2>Listado de Partes, Filtros Avanzados y Papelera</h2>
+    <p class="chapter-lead">
+      Localiza rápidamente trabajos abiertos, históricos cerrados o partes eliminados usando pestañas,
+      filtros guardados y acciones masivas.
+    </p>
+  </div>
+
+  <h3><span>6.1 Las 4 Pestañas, Vistas Guardadas y Acciones Masivas</span></h3>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Pestañas principales y filtros</h4>
+      <ul style="font-size:7.8pt; margin-bottom:0;">
+        <li><strong>Abiertas:</strong> Pendientes, En Proceso y En Espera.</li>
+        <li><strong>Cerradas:</strong> Partes completados con su fecha de cierre.</li>
+        <li><strong>Canceladas:</strong> Trabajos anulados con trazabilidad.</li>
+        <li><strong>Papelera (Coord./Admin):</strong> Partes borrados con motivo.</li>
+        <li><strong>Filtros y Vistas Guardadas:</strong> Combina tipo, estado, prioridad, cliente, técnico o rango de fechas y guarda la combinación en <em>Vistas guardadas</em> (persistente en tu navegador).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Ordenador vs. Smartphone y acciones masivas</h4>
+      <ul style="font-size:7.8pt; margin-bottom:0;">
+        <li><strong>Escritorio:</strong> Puedes alternar entre vista <strong>Tarjetas</strong> y vista <strong>Tabla</strong>, además de exportar un resumen PDF.</li>
+        <li><strong>Smartphone:</strong> Selector de densidad <strong>Compacta</strong> (oculta descripción larga y muestra botones circulares de Maps/Llamar) o <strong>Detallada</strong>, más menú de acciones rápidas (<code>⋮</code>).</li>
+        <li><strong>Selección múltiple (Coord./Admin):</strong> Marca varias tarjetas para reasignar técnico o cambiar prioridad de golpe.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3><span>6.2 Papelera: Tarjeta Unificada y Botón «Restaurar»</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/07_listado_tareas_papelera.png" alt="Listado de partes con pestañas y tarjeta unificada de Papelera con botón Restaurar centrado"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Pestañas <em>Abiertas · Cerradas · Canceladas · Papelera</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Tarjeta estándar con avatar del técnico</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Franja integrada en Papelera con botón <em>Restaurar</em> centrado y discreto</span>
+    </figcaption>
+  </figure>
+  <div class="card">
+    <ul style="font-size:7.8pt; margin-bottom:0;">
+      <li>Cuando un Coordinador o Admin borra un parte, es obligatorio escribir un <strong>motivo</strong>; el parte pasa a <strong>Papelera</strong> sin perder fotos, notas ni historial.</li>
+      <li>Para recuperarlo, entra en <em>Papelera</em> y pulsa el botón centrado <strong>↻ Restaurar</strong> de la propia tarjeta: vuelve inmediatamente al estado que tenía.</li>
+      <li>Solo el <strong>Administrador</strong> puede eliminar definitivamente un parte desde la papelera (acción irreversible).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════════════════════
+     CAPÍTULO 07: GESTIÓN COMPLETA EN LA FICHA DEL PARTE (/tasks/[id])
+     ═══════════════════════════════════════════════════════════════════════════ -->
+<section id="cap-07" class="chapter-start">
+  <div class="chapter-banner">
+    <div class="banner-top">
+      <p class="chapter-num">Capítulo 07</p>
+      <div class="banner-roles">
+        <span class="role-tag rt-magenta">Admin</span>
+        <span class="role-tag">Coordinador</span>
+        <span class="role-tag">Técnico</span>
+      </div>
+    </div>
+    <h2>Gestión Completa dentro de la Ficha del Parte</h2>
+    <p class="chapter-lead">
+      Todo el ciclo de vida de la intervención: cambio de estado, notas, catálogo automático,
+      Incidencias CXC (Máquina externa), cotejo de mercancía, firma del cliente y PDF dual.
+    </p>
+  </div>
+
+  <h3><span>7.1 Flujo de Trabajo y Orden Adaptado según Tipo de Parte</span></h3>
+  <div class="callout callout-info">
+    <span class="callout-title">¿Cómo cambio el estado de un parte?</span>
+    En la cabecera verás los botones de estado: <strong>Pendiente → En Proceso → En Espera</strong>. Al pasar a <strong>En Proceso</strong> o <strong>Completada</strong> se registra la fecha/hora real para calcular los tiempos de respuesta en Informes. Para finalizar definitivamente usa el botón <span class="ui-btn ui-btn-mag">✓ Cerrar Parte</span> (o <em>Finalizar Instalación/Montaje</em> / <em>Cerrar Incidencia</em>).
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:22%;">Tipo de parte</th>
+        <th style="width:78%;">Secciones visibles en la ficha (de arriba a abajo)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge b-petrol">Instalación / Montaje</span></td>
+        <td>1. Productos a instalar/montar (con catálogo) · 2. Pedido adjunto y Documentos de interés · 3. Planificación multi-día y hora · 4. Cotejo de mercancía por albarán · 5. Fotos · 6. Notas técnicas · 7. Chat · 8. Resolución (opcional) · 9. Firma digital y PDF.</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-magenta">Incidencia CXC</span></td>
+        <td>1. Alcance y equipo · 2. <strong>Nº de Serie, Máquina externa y Copias CXC</strong> · 3. Fotos · 4. Piezas CXC + Albarán CRM · 5. Notas técnicas · 6. Chat · 7. Resolución (obligatoria) · 8. Firma, Parte físico opcional y PDF.</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-navy">Incidencia RMA</span></td>
+        <td>1. Alcance y equipo · 2. Notas técnicas · 3. Fotos de avería/reparación · 4. Resolución (obligatoria) · 5. Materiales empleados · 6. Chat · 7. Firma y PDF.</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-plum">Tarea general</span></td>
+        <td>1. Alcance · 2. Notas técnicas · 3. Fotos/adjuntos · 4. Resolución (obligatoria) · 5. Chat interno · 6. Firma opcional y PDF.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3 id="cap-07-cxc"><span>7.2 Incidencia CXC («Máquina externa») y Auto-Registro en Catálogo</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/08_ficha_parte_cxc_catalogo.png" alt="Ficha del parte CXC en ordenador y vista móvil con barra inferior de firma, PDF y cierre"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">1</span> Botones de cambio de estado y cierre</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">2</span> Bloque CXC con casilla <em>Máquina externa</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">3</span> Piezas/productos con alta automática en Catálogo</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">4</span> Barra móvil fija: <em>Firma · PDF · Cerrar</em></span>
+    </figcaption>
+  </figure>
+
+  <div class="card">
+    <h4>Reglas de cierre en Incidencias CXC</h4>
+    <ul style="font-size:7.8pt; margin-bottom:0;">
+      <li><strong>CXC normal (check desmarcado):</strong> El <strong>Nº de Serie</strong> es <strong>obligatorio</strong> para cerrar el parte. Las <strong>Copias B/N y Color</strong> no bloquean el cierre, pero verás el mensaje discreto: <em>«Se recomienda añadir el nº de copias (B/N o Color) antes de cerrar el parte»</em>.</li>
+      <li><strong>Check «Máquina externa» marcado:</strong> Puedes activarlo al crear el parte, dentro de <em>Nº de Serie y Lectura de Copias (CXC)</em> o en <em>Modificar datos</em> y pulsar <strong>Guardar datos CXC</strong>. Exime por completo de rellenar Nº de Serie y copias al cerrar y muestra <span class="badge b-petrol">Máquina externa</span> en ficha y PDF.</li>
+    </ul>
+  </div>
+
+  <h3 id="cap-07-cat"><span>7.3 Productos, Materiales y Auto-Registro en Catálogo</span></h3>
+  <div class="callout callout-tip">
+    <span class="callout-title">Preselección inteligente y creación automática en Catálogo</span>
+    Tanto en <strong>Productos a instalar/montar</strong> (Instalaciones y Montajes) como en <strong>Piezas/Materiales</strong> (CXC y RMA), al escribir en la caja te aparecerán sugerencias del <em>Catálogo de Productos / Servicios</em> de tu departamento (en CXC también rellena la Referencia). Si escribes un producto o pieza nueva manualmente que no existía todavía, al guardar el parte <strong>se añade automáticamente al Catálogo</strong> (sin duplicar si cambian mayúsculas, tildes o espacios) para que la próxima vez ya salga preseleccionable, igual que ocurre con los clientes.
+  </div>
+
+  <h3><span>7.4 Notas Editables, Cotejo de Mercancía, Documentos, Firma y PDF</span></h3>
+  <div class="grid-2">
+    <div class="card">
+      <h4>Notas técnicas, Chat, Fotos y Cotejo</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Notas Técnicas:</strong> Ahora puedes <strong>añadir, editar y borrar notas</strong> registradas (muestra etiqueta <em>Editado por…</em>). Cada cambio queda en el historial.</li>
+        <li><strong>Cotejo de mercancía (Instalación/Montaje):</strong> Añade tantos bloques como albaranes recibas. El <strong>nº de albarán es obligatorio</strong> para marcar un cotejo como <em>Realizado</em>.</li>
+        <li><strong>Documentos de Interés / Pedido:</strong> Al subir un Documento de Interés en cualquier parte, se notifica automáticamente al Coordinador del departamento.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>Firma Digital, PDF Dual y Auditoría</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Firma del cliente:</strong> Recoge firma táctil en pantalla junto al nombre del firmante.</li>
+        <li><strong>Parte PDF (Interno vs. Cliente):</strong> Si estás en cuenta de Coordinador/Admin puedes generar versión <strong>Cliente</strong> (oculta precios o anotaciones internas si procede) o <strong>Interno</strong> completa. En CXC con check activado imprime <code>Nº DE SERIE (MÁQUINA EXTERNA)</code>.</li>
+        <li><strong>Modificar datos:</strong> Botón superior en la ficha (Coord./Admin) para editar cliente, equipo, fechas, departamento o check de Máquina externa.</li>
+      </ul>
+    </div>
+  </div>
+</section>

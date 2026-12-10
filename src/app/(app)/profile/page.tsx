@@ -606,7 +606,7 @@ function ProfileContentInner({
           <div>
             <h2 className="text-base font-bold text-charcoal">Manual de Usuario (PDF)</h2>
             <p className="text-xs text-mid-grey">
-              Guía completa con todos los apartados, campos, roles, flujos y modo offline.
+              Guía práctica por roles y departamentos: cómo abrir partes, crear clientes, Máquina externa CXC, catálogo automático, calendario y dudas frecuentes.
             </p>
           </div>
         </div>
