@@ -38,6 +38,15 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        source: '/docs/(.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=0, must-revalidate',
+          },
+        ],
+      },
+      {
         source: '/api/(.*)',
         headers: [
           {

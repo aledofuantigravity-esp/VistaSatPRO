@@ -43,6 +43,8 @@ import {
   type PushSubscriptionRecord,
 } from '@/types/database';
 
+const MANUAL_PDF_URL = '/docs/Manual_Usuario_VistaSatPRO.pdf?v=20261211-3';
+
 export default function ProfilePage() {
   return <ProfileContent />;
 }
@@ -612,7 +614,7 @@ function ProfileContentInner({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="/docs/Manual_Usuario_VistaSatPRO.pdf"
+            href={MANUAL_PDF_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold bg-navy text-white hover:bg-navy-dark rounded-sm min-h-[38px] transition-colors"
@@ -620,7 +622,7 @@ function ProfileContentInner({
             <ExternalLink size={14} /> Abrir Manual (PDF)
           </a>
           <a
-            href="/docs/Manual_Usuario_VistaSatPRO.pdf"
+            href={MANUAL_PDF_URL}
             download="Manual_Usuario_VistaSatPRO.pdf"
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold border-2 border-navy text-navy hover:bg-navy hover:text-white rounded-sm min-h-[38px] transition-colors"
           >
