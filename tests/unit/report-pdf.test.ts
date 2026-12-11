@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractPdfText } from './helpers/pdf-text';
 import { computeReportAnalytics } from '@/lib/report-analytics';
 import {
   buildReportPdfFilename,
@@ -260,8 +261,11 @@ describe('report-analytics y report-pdf-generator', () => {
     expect(await clientBlob.slice(0, 5).text()).toBe('%PDF-');
     expect(internalBlob.size).toBeGreaterThan(clientBlob.size);
 
-    const internalText = await internalBlob.text();
-    const clientText = await clientBlob.text();
+    const internalText = await extractPdfText(internalBlob);
+    const clientText = await extractPdfText(clientBlob);
+
+    expect(internalText).toContain('/BaseFont /Poppins');
+    expect(clientText).toContain('/BaseFont /Poppins');
 
     expect(internalText).toContain('INFORME EJECUTIVO INTERNO');
     expect(internalText).toContain('TIEMPO MEDIO POR TIPO');

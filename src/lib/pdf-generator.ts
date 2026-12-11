@@ -7,6 +7,18 @@ import {
   sanitizePdfText,
   type PdfVariant,
 } from '@/lib/pdf-helpers';
+import {
+  PDF_COLORS,
+  PDF_FONT,
+  applyPdfTheme,
+  drawBrandWordmark as drawThemeWordmark,
+  drawShopTopBar,
+  drawUnifiedPdfFooter,
+  setPdfDraw,
+  setPdfFill,
+  setPdfText,
+  type RgbTuple,
+} from '@/lib/pdf-theme';
 import { getSlaStatus } from '@/lib/sla';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
@@ -59,30 +71,8 @@ export interface GenerateTaskPdfOptions {
   interestAttachments?: Attachment[];
 }
 
-type RgbTuple = readonly [number, number, number];
-
-// Paleta corporativa VistaSatPRO (sincronizada con globals.css)
 const COLOR = {
-  NAVY: [1, 32, 103] as RgbTuple,
-  NAVY_DARK: [35, 47, 93] as RgbTuple,
-  MAGENTA: [213, 8, 86] as RgbTuple,
-  PETROL: [0, 72, 118] as RgbTuple,
-  CHARCOAL: [34, 34, 34] as RgbTuple,
-  DARK_GREY: [53, 55, 64] as RgbTuple,
-  MID_GREY: [102, 102, 102] as RgbTuple,
-  LIGHT_GREY: [155, 155, 155] as RgbTuple,
-  OFF_WHITE: [248, 247, 247] as RgbTuple,
-  SOFT_NAVY: [238, 242, 249] as RgbTuple,
-  BORDER: [221, 221, 221] as RgbTuple,
-  WHITE: [255, 255, 255] as RgbTuple,
-  SUCCESS: [26, 122, 74] as RgbTuple,
-  SUCCESS_BG: [232, 246, 239] as RgbTuple,
-  WARNING: [180, 106, 8] as RgbTuple,
-  WARNING_BG: [254, 243, 199] as RgbTuple,
-  DANGER: [212, 0, 0] as RgbTuple,
-  DANGER_BG: [254, 226, 226] as RgbTuple,
-  INFO: [14, 116, 169] as RgbTuple,
-  INFO_BG: [224, 242, 254] as RgbTuple,
+  ...PDF_COLORS,
   NEUTRAL_BG: [235, 237, 242] as RgbTuple,
 };
 
@@ -94,7 +84,7 @@ function getStatusBadgeColors(status: string): { bg: RgbTuple; text: RgbTuple } 
 }
 
 function getPriorityBadgeColors(priority: string): { bg: RgbTuple; text: RgbTuple } {
-  if (priority === 'urgent') return { bg: COLOR.DANGER_BG, text: COLOR.DANGER };
+  if (priority === 'urgent') return { bg: COLOR.MAGENTA, text: COLOR.WHITE };
   if (priority === 'high') return { bg: COLOR.WARNING_BG, text: COLOR.WARNING };
   if (priority === 'medium') return { bg: COLOR.INFO_BG, text: COLOR.INFO };
   return { bg: COLOR.NEUTRAL_BG, text: COLOR.DARK_GREY };
@@ -125,6 +115,7 @@ export function generateTaskPDF(
   const interestAttachments = options.interestAttachments || [];
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  applyPdfTheme(doc);
   const pageWidth = doc.internal.pageSize.getWidth();
   const M = 14;
   const CW = pageWidth - M * 2; // 182 mm
@@ -154,30 +145,21 @@ export function generateTaskPDF(
   let y = 0;
   let sectionNum = 1;
 
-  const setColorFill = (rgb: RgbTuple) => doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-  const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
-  const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+  const setColorFill = (rgb: RgbTuple) => setPdfFill(doc, rgb);
+  const setColorDraw = (rgb: RgbTuple) => setPdfDraw(doc, rgb);
+  const setColorText = (rgb: RgbTuple) => setPdfText(doc, rgb);
 
   const drawBrandWordmark = (wx: number, wy: number) => {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18.5);
-    setColorText(COLOR.NAVY);
-    doc.text('Vista', wx, wy);
-    const w1 = doc.getTextWidth('Vista');
-    setColorText(COLOR.MAGENTA);
-    doc.text('Sat', wx + w1, wy);
-    const w2 = doc.getTextWidth('Sat');
-    setColorText(COLOR.NAVY);
-    doc.text('PRO', wx + w1 + w2, wy);
+    drawThemeWordmark(doc, wx, wy, 17.5);
   };
 
   const drawContinuationHeader = () => {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8.5);
     setColorText(COLOR.NAVY);
     doc.text(sanitizePdfText(`VistaSatPRO · ${typeLabel}`), M, 7.6);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(7.6);
     setColorText(COLOR.MID_GREY);
     doc.text(
@@ -218,9 +200,9 @@ export function generateTaskPDF(
     setColorFill(COLOR.MAGENTA);
     doc.rect(M, y + 1, 1.4, 2.2, 'F');
 
-    setColorText(COLOR.NAVY);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
+    setColorText(COLOR.NAVY_DARK);
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(9.2);
     doc.text(numbered, M + 4.5, y + 0.6);
     y += 10.5;
   };
@@ -234,7 +216,7 @@ export function generateTaskPDF(
     alignRight = false
   ): number => {
     const clean = sanitizePdfText(text).toUpperCase();
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.2);
     const padX = 3.2;
     const textW = doc.getTextWidth(clean);
@@ -247,7 +229,8 @@ export function generateTaskPDF(
     return pillW;
   };
 
-  // ─── 1. CABECERA PRINCIPAL (PÁGINA 1 SOBRE FONDO BLANCO LIMPIO) ───────────
+  // ─── 1. CABECERA PRINCIPAL (ESTILO SHOP.VISTALEGRE.COM) ───────────────────
+  drawShopTopBar(doc);
   let brandX = M;
   if (logoDataUrl) {
     try {
@@ -264,7 +247,7 @@ export function generateTaskPDF(
 
   drawBrandWordmark(brandX, 14.5);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8.8);
   setColorText(COLOR.MID_GREY);
   doc.text(sanitizePdfText(headerSubtitle), brandX, 21);
@@ -289,12 +272,12 @@ export function generateTaskPDF(
   setColorFill(COLOR.NAVY);
   doc.rect(pageWidth - M - 48, 6.8, 1.5, 13.5, 'F');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(6.6);
   setColorText(COLOR.MID_GREY);
   doc.text('CÓDIGO DE PARTE', pageWidth - M - 23.5, 11.2, { align: 'center' });
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(12.2);
   setColorText(COLOR.NAVY);
   doc.text(sanitizePdfText(task.code), pageWidth - M - 23.5, 17.6, { align: 'center' });
@@ -436,18 +419,18 @@ export function generateTaskPDF(
     setColorFill(kpi.accent);
     doc.rect(x, y, kpiW, 1.8, 'F');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.6);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(kpi.label), x + 2.8, y + 5.6);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8.8);
     setColorText(kpi.valueColor || COLOR.NAVY);
     const valLines = doc.splitTextToSize(sanitizePdfText(kpi.value), kpiW - 5.6);
     doc.text(valLines[0] || '—', x + 2.8, y + 10.8);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(7.1);
     setColorText(COLOR.MID_GREY);
     const subLines = doc.splitTextToSize(sanitizePdfText(kpi.sub), kpiW - 5.6);
@@ -532,7 +515,7 @@ export function generateTaskPDF(
     doc.setFontSize(8.2);
     let h = 11; // cabecera 7.5 + margen top
     const measured = rows.map((row) => {
-      doc.setFont('helvetica', row.bold ? 'bold' : 'normal');
+      doc.setFont(PDF_FONT, row.bold ? 'bold' : 'normal');
       const lines = doc.splitTextToSize(row.value || '—', valMaxW) as string[];
       const rowH = Math.max(1, lines.length) * 4 + 1.8;
       h += rowH;
@@ -562,19 +545,19 @@ export function generateTaskPDF(
     setColorDraw(COLOR.BORDER);
     doc.line(x, y + 7.4, x + twoColW, y + 7.4);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8);
     setColorText(COLOR.NAVY);
     doc.text(sanitizePdfText(title).toUpperCase(), x + 3.2, y + 5.1);
 
     let cy = y + 12.2;
     for (const r of rows) {
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.9);
       setColorText(COLOR.MID_GREY);
       doc.text(`${r.label}:`, x + 3.2, cy);
 
-      doc.setFont('helvetica', r.bold ? 'bold' : 'normal');
+      doc.setFont(PDF_FONT, r.bold ? 'bold' : 'normal');
       doc.setFontSize(8.1);
       setColorText(COLOR.CHARCOAL);
       doc.text(r.lines, x + 3.2 + labelW, cy);
@@ -655,12 +638,12 @@ export function generateTaskPDF(
     setColorFill(dc.accent);
     doc.rect(dx, y, 1.4, datesCardH, 'F');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.5);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(dc.title), dx + 3.4, y + 4.8);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.6);
     setColorText(dc.valueColor);
     const valLines = (
@@ -668,7 +651,7 @@ export function generateTaskPDF(
     ).slice(0, 2);
     doc.text(valLines, dx + 3.4, y + 9.4);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(dc.sub), dx + 3.4, y + 17.5);
@@ -695,7 +678,7 @@ export function generateTaskPDF(
     doc.setLineWidth(0.3);
     doc.roundedRect(M, y, CW, 13.5, 1.2, 1.2, 'FD');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7);
     setColorText(COLOR.MID_GREY);
     doc.text('EQUIPO / MODELO', M + 3.5, y + 4.5);
@@ -709,7 +692,7 @@ export function generateTaskPDF(
       y + 4.5
     );
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(9.2);
     setColorText(COLOR.CHARCOAL);
     doc.text(
@@ -770,12 +753,12 @@ export function generateTaskPDF(
       setColorDraw(COLOR.BORDER);
       doc.roundedRect(cx, y, cxcW, 14.5, 1.2, 1.2, 'FD');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7);
       setColorText(COLOR.MID_GREY);
       doc.text(card.label, cx + 3.5, y + 4.8);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(10.5);
       setColorText(card.valColor);
       doc.text(card.value, cx + 3.5, y + 11.2);
@@ -805,7 +788,7 @@ export function generateTaskPDF(
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
     doc.roundedRect(M, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text(
@@ -842,7 +825,7 @@ export function generateTaskPDF(
     setColorFill(cotejoBg);
     setColorDraw(COLOR.BORDER);
     doc.roundedRect(c2x, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text('COTEJO DE MERCANCÍA', c2x + 3, y + 4.8);
@@ -850,7 +833,7 @@ export function generateTaskPDF(
     setColorText(cotejoFg);
     doc.text(sanitizePdfText(merchSummary.label), c2x + 3, y + 11);
     if (deliveryNotes.length > 0) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(6.8);
       setColorText(COLOR.DARK_GREY);
       doc.text(
@@ -861,7 +844,7 @@ export function generateTaskPDF(
         y + 15.6
       );
     } else if (merchSummary.checkedAt) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(6.8);
       setColorText(COLOR.DARK_GREY);
       doc.text(formatDateTimeEs(merchSummary.checkedAt), c2x + 3, y + 15.6);
@@ -892,7 +875,7 @@ export function generateTaskPDF(
     setColorFill(physBg);
     setColorDraw(COLOR.BORDER);
     doc.roundedRect(c3x, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text('PARTE DE TRABAJO FÍSICO', c3x + 3, y + 4.8);
@@ -900,7 +883,7 @@ export function generateTaskPDF(
     setColorText(physFg);
     doc.text(physLabel, c3x + 3, y + 11);
     if (physicalWorkOrderPhotos.length > 0) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(6.8);
       setColorText(COLOR.DARK_GREY);
       doc.text(
@@ -916,7 +899,7 @@ export function generateTaskPDF(
       ensureSpace(16);
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 6.4, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.4);
       setColorText(COLOR.WHITE);
       doc.text(
@@ -927,7 +910,7 @@ export function generateTaskPDF(
       y += 6.4;
 
       merchandiseChecks.forEach((chk, idx) => {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.8);
         const noteLines = chk.notes?.trim()
           ? (doc.splitTextToSize(
@@ -947,7 +930,7 @@ export function generateTaskPDF(
         const chkLabel = chk.delivery_note
           ? `Albarán: ${chk.delivery_note}`
           : `Cotejo #${idx + 1} (sin nº de albarán)`;
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(8.2);
         setColorText(COLOR.NAVY);
         doc.text(sanitizePdfText(chkLabel), M + 3.5, y + 4.5);
@@ -958,7 +941,7 @@ export function generateTaskPDF(
             : chk.status === 'not_done'
             ? COLOR.DANGER
             : COLOR.WARNING;
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.5);
         setColorText(stColor);
         doc.text(
@@ -974,7 +957,7 @@ export function generateTaskPDF(
             chk.checked_at ? `Verificado: ${formatDateTimeEs(chk.checked_at)}` : null,
             variant === 'internal' && chk.checked_by_name ? chk.checked_by_name : null,
           ].filter(Boolean);
-          doc.setFont('helvetica', 'normal');
+          doc.setFont(PDF_FONT, 'normal');
           doc.setFontSize(7);
           setColorText(COLOR.MID_GREY);
           doc.text(sanitizePdfText(metaParts.join(' · ')), M + 3.5, curY);
@@ -982,7 +965,7 @@ export function generateTaskPDF(
         }
 
         if (noteLines.length > 0) {
-          doc.setFont('helvetica', 'normal');
+          doc.setFont(PDF_FONT, 'normal');
           doc.setFontSize(7.6);
           setColorText(COLOR.DARK_GREY);
           doc.text(noteLines, M + 3.5, curY);
@@ -1002,7 +985,7 @@ export function generateTaskPDF(
       setColorFill(COLOR.OFF_WHITE);
       setColorDraw(COLOR.BORDER);
       doc.roundedRect(M, y, CW, noteH, 1, 1, 'FD');
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.1);
       setColorText(COLOR.DARK_GREY);
       doc.text(checkNoteLines, M + 4, y + 4.5);
@@ -1015,7 +998,7 @@ export function generateTaskPDF(
       setColorFill(COLOR.SOFT_NAVY);
       setColorDraw(COLOR.BORDER);
       doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.5);
       setColorText(COLOR.NAVY);
       doc.text(
@@ -1023,7 +1006,7 @@ export function generateTaskPDF(
         M + 3.5,
         y + 5
       );
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.8);
       setColorText(COLOR.CHARCOAL);
       orderAttachments.forEach((ord, idx) => {
@@ -1042,11 +1025,11 @@ export function generateTaskPDF(
       setColorFill(COLOR.SOFT_NAVY);
       setColorDraw(COLOR.BORDER);
       doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.5);
       setColorText(COLOR.NAVY);
       doc.text(`DOCUMENTOS DE INTERÉS ADJUNTOS (${interestAttachments.length}):`, M + 3.5, y + 5);
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.8);
       setColorText(COLOR.CHARCOAL);
       interestAttachments.forEach((docAtt, idx) => {
@@ -1067,7 +1050,7 @@ export function generateTaskPDF(
       : taskType === 'task'
       ? 'DESCRIPCIÓN DE LA TAREA'
       : 'DESCRIPCIÓN DE LA INCIDENCIA / AVERÍA';
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8.8);
   const descLines = doc.splitTextToSize(
     sanitizePdfText(
@@ -1088,12 +1071,12 @@ export function generateTaskPDF(
   setColorFill(COLOR.PETROL);
   doc.rect(M, y, 1.5, descBoxH, 'F');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7.3);
   setColorText(COLOR.PETROL);
   doc.text(descTitle, M + 4.5, y + 5.2);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8.8);
   setColorText(COLOR.CHARCOAL);
   doc.text(descLines, M + 4.5, y + 10.2);
@@ -1118,13 +1101,13 @@ export function generateTaskPDF(
     setColorFill(cleanResolution ? COLOR.SUCCESS : COLOR.WARNING);
     doc.rect(M, y, 1.5, resBoxH, 'F');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.5);
     setColorText(cleanResolution ? COLOR.SUCCESS : COLOR.WARNING);
     doc.text('RESOLUCIÓN DEL PROBLEMA', M + 4.5, y + 5.2);
 
     if (cleanResolution && audit) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.2);
       setColorText(COLOR.MID_GREY);
       doc.text(
@@ -1135,7 +1118,7 @@ export function generateTaskPDF(
       );
     }
 
-    doc.setFont(cleanResolution ? 'helvetica' : 'helvetica', cleanResolution ? 'normal' : 'italic');
+    doc.setFont(cleanResolution ? PDF_FONT : PDF_FONT, cleanResolution ? 'normal' : 'italic');
     doc.setFontSize(8.9);
     setColorText(COLOR.CHARCOAL);
     doc.text(resLines, M + 4.5, y + 10.4);
@@ -1152,7 +1135,7 @@ export function generateTaskPDF(
       addSectionTitle(`Notas Técnicas e Incidencias (${technicalNotes.length})`);
 
       technicalNotes.forEach((noteItem, idx) => {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(8.5);
         const noteLines = doc.splitTextToSize(sanitizePdfText(noteItem.text), CW - 9) as string[];
         const cardH = 8 + noteLines.length * 4.3 + 2.5;
@@ -1167,19 +1150,19 @@ export function generateTaskPDF(
           doc.rect(M, y, 1.4, cardH, 'F');
         }
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(8);
         setColorText(COLOR.NAVY);
         doc.text(sanitizePdfText(noteItem.authorName), M + 4, y + 5.2);
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.3);
         setColorText(COLOR.MID_GREY);
         doc.text(formatDateTimeEs(noteItem.createdAt), M + CW - 3.5, y + 5.2, {
           align: 'right',
         });
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(8.5);
         setColorText(COLOR.CHARCOAL);
         doc.text(noteLines, M + 4, y + 10);
@@ -1200,7 +1183,7 @@ export function generateTaskPDF(
     const drawProductsHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7.2, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(8);
       setColorText(COLOR.WHITE);
       doc.text(
@@ -1216,7 +1199,7 @@ export function generateTaskPDF(
 
     let totalProductUnits = 0;
     installationProducts.forEach((prod, idx) => {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.4);
       const nameLines = doc.splitTextToSize(sanitizePdfText(prod.name), colProdW - 4) as string[];
       const maxLines = Math.max(nameLines.length, 1);
@@ -1235,7 +1218,7 @@ export function generateTaskPDF(
       setColorText(COLOR.CHARCOAL);
       doc.text(nameLines, M + 3, y + 4.6);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
       const qty = Math.max(1, Math.floor(Number(prod.qty) || 1));
       totalProductUnits += qty;
@@ -1248,7 +1231,7 @@ export function generateTaskPDF(
     setColorFill(COLOR.SOFT_NAVY);
     setColorDraw(COLOR.BORDER);
     doc.rect(M, y, CW, 7, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8);
     setColorText(COLOR.NAVY);
     doc.text(
@@ -1271,7 +1254,7 @@ export function generateTaskPDF(
     const drawMaterialsHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7.2, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(8);
       setColorText(COLOR.WHITE);
       doc.text('DESCRIPCIÓN DEL MATERIAL / REPUESTO', M + 3, y + 4.8);
@@ -1284,7 +1267,7 @@ export function generateTaskPDF(
 
     let totalUnits = 0;
     task.materials_used.forEach((mat, idx) => {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.4);
       const nameLines = doc.splitTextToSize(sanitizePdfText(mat.name), colDescW - 5) as string[];
       const refLines = doc.splitTextToSize(sanitizePdfText(mat.ref || '—'), colRefW - 4) as string[];
@@ -1306,7 +1289,7 @@ export function generateTaskPDF(
       setColorText(COLOR.DARK_GREY);
       doc.text(refLines, M + colDescW + 2, y + 4.6);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
       const qty = Math.max(1, Number(mat.qty) || 1);
       totalUnits += qty;
@@ -1320,7 +1303,7 @@ export function generateTaskPDF(
     setColorFill(COLOR.SOFT_NAVY);
     setColorDraw(COLOR.BORDER);
     doc.rect(M, y, CW, 7, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8);
     setColorText(COLOR.NAVY);
     doc.text(
@@ -1337,16 +1320,16 @@ export function generateTaskPDF(
       setColorDraw(COLOR.BORDER);
       doc.setLineWidth(0.22);
       doc.rect(M, y, CW, 7.5, 'FD');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(8.2);
       setColorText(COLOR.NAVY);
       const labelTxt = 'Nº DE ALBARÁN CRM:';
       doc.text(labelTxt, M + 3, y + 4.9);
       const labelW = doc.getTextWidth(labelTxt);
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(task.crm_delivery_note.trim()), M + 5 + labelW, y + 4.9);
-      y += 9.5;
+      y += 12;
     } else {
       y += 12;
     }
@@ -1363,7 +1346,7 @@ export function generateTaskPDF(
 
       timelineEvents.forEach((item, idx) => {
         const formatted = formatHistoryEventForPdf(item);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(8.2);
         const detailLines = doc.splitTextToSize(formatted.text, CW - 12) as string[];
         const itemH = 4.6 + detailLines.length * 4 + 2.5;
@@ -1392,12 +1375,12 @@ export function generateTaskPDF(
 
         const ts = formatDateTimeEs(item.created_at);
         const actor = sanitizePdfText(item.actor?.full_name || 'Sistema');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(8);
         setColorText(COLOR.NAVY);
         doc.text(`${ts} · ${actor}`, M + 8, y + 2.2);
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(8.1);
         setColorText(
           formatted.tone === 'danger'
@@ -1432,7 +1415,7 @@ export function generateTaskPDF(
       const drawW = Math.max(20, safeW * scale);
       const drawH = Math.max(20, safeH * scale);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.3);
       const captionLines = doc.splitTextToSize(
         sanitizePdfText(img.label || 'Fotografía adjunta'),
@@ -1455,13 +1438,13 @@ export function generateTaskPDF(
       setColorDraw(COLOR.BORDER);
       doc.line(M, y + headerH, M + CW, y + headerH);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.8);
       setColorText(COLOR.NAVY);
       doc.text(`${opts.badgePrefix} ${i + 1} de ${items.length}`, M + 3.5, y + 4.8);
 
       if (img.capturedAt) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.3);
         setColorText(COLOR.MID_GREY);
         doc.text(sanitizePdfText(img.capturedAt), M + CW - 3.5, y + 4.8, { align: 'right' });
@@ -1475,7 +1458,7 @@ export function generateTaskPDF(
         doc.setLineWidth(0.25);
         doc.rect(imgX, imgY, drawW, drawH);
       } catch {
-        doc.setFont('helvetica', 'italic');
+        doc.setFont(PDF_FONT, 'italic');
         doc.setFontSize(8);
         setColorText(COLOR.LIGHT_GREY);
         doc.text('No se pudo renderizar esta imagen', pageWidth / 2, imgY + drawH / 2, {
@@ -1483,7 +1466,7 @@ export function generateTaskPDF(
         });
       }
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.3);
       setColorText(COLOR.DARK_GREY);
       doc.text(captionLines, M + 4, imgY + drawH + 5.5);
@@ -1528,7 +1511,7 @@ export function generateTaskPDF(
         const scale = Math.min(imgBoxW / safeW, imgBoxH / safeH);
         const drawW = Math.max(16, safeW * scale);
         const drawH = Math.max(16, safeH * scale);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.8);
         const captionLines = doc.splitTextToSize(
           sanitizePdfText(img.label || 'Fotografía adjunta'),
@@ -1563,13 +1546,13 @@ export function generateTaskPDF(
         setColorDraw(COLOR.BORDER);
         doc.line(cx, y + headerH, cx + cardW, y + headerH);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.5);
         setColorText(COLOR.NAVY);
         doc.text(`Foto ${p.index} de ${photos.length}`, cx + 3, y + 4.7);
 
         if (p.img.capturedAt) {
-          doc.setFont('helvetica', 'normal');
+          doc.setFont(PDF_FONT, 'normal');
           doc.setFontSize(6.9);
           setColorText(COLOR.MID_GREY);
           doc.text(sanitizePdfText(p.img.capturedAt), cx + cardW - 3, y + 4.7, {
@@ -1585,7 +1568,7 @@ export function generateTaskPDF(
           doc.setLineWidth(0.2);
           doc.rect(imgX, imgY, p.drawW, p.drawH);
         } catch {
-          doc.setFont('helvetica', 'italic');
+          doc.setFont(PDF_FONT, 'italic');
           doc.setFontSize(7.5);
           setColorText(COLOR.LIGHT_GREY);
           doc.text('No disponible', cx + cardW / 2, y + headerH + imgBoxH / 2, {
@@ -1593,7 +1576,7 @@ export function generateTaskPDF(
           });
         }
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.8);
         setColorText(COLOR.DARK_GREY);
         doc.text(p.captionLines, cx + 3.5, y + headerH + 3 + imgBoxH + 4.2);
@@ -1632,7 +1615,7 @@ export function generateTaskPDF(
   setColorFill(COLOR.OFF_WHITE);
   doc.rect(M + 0.2, y + 0.2, sigColW - 0.4, 7, 'F');
   doc.line(M, y + 7.2, M + sigColW, y + 7.2);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7.8);
   setColorText(COLOR.NAVY);
   doc.text('CONFORMIDAD DEL CLIENTE', M + 3.2, y + 4.9);
@@ -1646,19 +1629,19 @@ export function generateTaskPDF(
     try {
       doc.addImage(task.client_signature_url, 'PNG', M + 6, y + 10.5, sigColW - 12, 23);
     } catch {
-      doc.setFont('helvetica', 'italic');
+      doc.setFont(PDF_FONT, 'italic');
       doc.setFontSize(8);
       setColorText(COLOR.MID_GREY);
       doc.text('Firma registrada digitalmente', M + sigColW / 2, y + 22.5, { align: 'center' });
     }
   } else {
-    doc.setFont('helvetica', 'italic');
+    doc.setFont(PDF_FONT, 'italic');
     doc.setFontSize(7.5);
     setColorText(COLOR.LIGHT_GREY);
     doc.text('Sin firma digital registrada', M + sigColW / 2, y + 22.5, { align: 'center' });
   }
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7.8);
   setColorText(COLOR.CHARCOAL);
   doc.text(
@@ -1666,7 +1649,7 @@ export function generateTaskPDF(
     M + 4,
     y + 39.2
   );
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(7);
   setColorText(COLOR.MID_GREY);
   doc.text(
@@ -1687,12 +1670,12 @@ export function generateTaskPDF(
   setColorFill(COLOR.OFF_WHITE);
   doc.rect(rx + 0.2, y + 0.2, sigColW - 0.4, 7, 'F');
   doc.line(rx, y + 7.2, rx + sigColW, y + 7.2);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7.8);
   setColorText(COLOR.NAVY);
   doc.text('VALIDACIÓN TÉCNICA SAT', rx + 3.2, y + 4.9);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7.8);
   setColorText(COLOR.MID_GREY);
   doc.text('Técnico:', rx + 4, y + 13);
@@ -1703,16 +1686,16 @@ export function generateTaskPDF(
     y + 13
   );
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   setColorText(COLOR.MID_GREY);
   doc.text('Referencia:', rx + 4, y + 18.5);
   setColorText(COLOR.CHARCOAL);
   doc.text(sanitizePdfText(task.code), rx + 22, y + 18.5);
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   setColorText(COLOR.MID_GREY);
   doc.text('Cierre:', rx + 4, y + 24);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   setColorText(COLOR.CHARCOAL);
   doc.text(
     task.completed_at ? formatDateTimeEs(task.completed_at) : 'Pendiente de cierre',
@@ -1726,7 +1709,7 @@ export function generateTaskPDF(
   setColorDraw(stampColors.text);
   doc.setLineWidth(0.45);
   doc.roundedRect(rx + 4, y + 30.5, sigColW - 8, 13.5, 1.5, 1.5, 'FD');
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(9.5);
   setColorText(stampColors.text);
   doc.text(`ESTADO: ${statusLabel.toUpperCase()}`, rx + sigColW / 2, y + 38.8, {
@@ -1734,32 +1717,14 @@ export function generateTaskPDF(
   });
 
   // ─── 11. PIE DE PÁGINA CORPORATIVO EN TODAS LAS PÁGINAS ───────────────────
-  const pageCount = doc.getNumberOfPages();
   const generatedLabel = formatDateTimeEs(new Date().toISOString());
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    setColorDraw(COLOR.BORDER);
-    doc.setLineWidth(0.3);
-    doc.line(M, 283.5, pageWidth - M, 283.5);
-    setColorFill(COLOR.MAGENTA);
-    doc.rect(M, 283.2, 26, 0.8, 'F');
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    setColorText(COLOR.MID_GREY);
-    doc.text(
-      sanitizePdfText(
-        `VistaSatPRO · ${task.code} · ${
-          variant === 'client' ? 'Copia para Cliente' : 'Informe Interno SAT'
-        }`
-      ),
-      M,
-      288.8
-    );
-    doc.text(`Generado el ${generatedLabel} · Pág. ${i}/${pageCount}`, pageWidth - M, 288.8, {
-      align: 'right',
-    });
-  }
+  drawUnifiedPdfFooter(
+    doc,
+    M,
+    `VistaSatPRO · ${task.code} · ${
+      variant === 'client' ? 'Copia para Cliente' : 'Informe Interno SAT'
+    } · ${generatedLabel}`
+  );
 
   return doc.output('blob');
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildTasksPdfData } from '@/lib/tasks-pdf-data';
 import { buildTasksPdfFilename, generateTasksPDF } from '@/lib/tasks-pdf-generator';
+import { extractPdfText } from './helpers/pdf-text';
 import type { Profile, Task } from '@/types/database';
 
 const techViewer: Profile = {
@@ -387,8 +388,11 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
     expect(await techBlob.slice(0, 5).text()).toBe('%PDF-');
     expect(await adminBlob.slice(0, 5).text()).toBe('%PDF-');
 
-    const techText = Buffer.from(await techBlob.arrayBuffer()).toString('latin1');
-    const adminText = Buffer.from(await adminBlob.arrayBuffer()).toString('latin1');
+    const techText = await extractPdfText(techBlob);
+    const adminText = await extractPdfText(adminBlob);
+
+    expect(techText).toContain('/BaseFont /Poppins');
+    expect(adminText).toContain('/BaseFont /Poppins');
 
     // Técnico: bloques segmentados, cliente, solicitud instalación y tiempos medios
     expect(techText).toContain('HOJA DE RUTA');
@@ -436,7 +440,7 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
       viewer: techViewer,
       now: fixedNow,
     });
-    const rawText = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    const rawText = await extractPdfText(blob);
     expect(rawText).toContain('ALB-LIST-01, ALB-LIST-02');
     expect(rawText).toContain('Sin observaciones adicionales.');
   });
@@ -474,7 +478,7 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
       departmentScope: 'project',
       now: fixedNow,
     });
-    const text = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    const text = await extractPdfText(blob);
     expect(text).toContain('MONTAJES ABIERTOS');
     expect(text).toContain('Montajes con Fecha de Montaje Asignada');
     expect(text).toContain('Solicitud de montaje');

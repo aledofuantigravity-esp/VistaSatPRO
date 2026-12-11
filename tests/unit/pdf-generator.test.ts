@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractPdfText } from './helpers/pdf-text';
 import { generateTaskPDF } from '@/lib/pdf-generator';
 import {
   buildPdfFilename,
@@ -214,9 +215,11 @@ describe('pdf-helpers y generateTaskPDF', () => {
       variant: 'internal',
     });
 
-    const clientText = await clientWith.text();
-    const internalText = await internalWith.text();
+    const clientText = await extractPdfText(clientWith);
+    const internalText = await extractPdfText(internalWith);
 
+    expect(clientText).toContain('/BaseFont /Poppins');
+    expect(internalText).toContain('/BaseFont /Poppins');
     expect(clientWith.size).toBeGreaterThan(clientWithout.size);
     expect(internalWith.size).toBeGreaterThan(internalWithout.size);
     expect(clientText).toContain('PRODUCTOS A INSTALAR');
@@ -228,12 +231,16 @@ describe('pdf-helpers y generateTaskPDF', () => {
     for (const nonInstType of ['rma_incident', 'cxc_incident', 'task'] as TaskType[]) {
       const otherTask = makeTask(nonInstType);
       otherTask.installation_products = [{ id: 'px', name: 'Producto Residual', qty: 3 }];
-      const otherClient = await generateTaskPDF(otherTask, sampleHistory, [], [], {
-        variant: 'client',
-      }).text();
-      const otherInternal = await generateTaskPDF(otherTask, sampleHistory, [], [], {
-        variant: 'internal',
-      }).text();
+      const otherClient = await extractPdfText(
+        generateTaskPDF(otherTask, sampleHistory, [], [], {
+          variant: 'client',
+        })
+      );
+      const otherInternal = await extractPdfText(
+        generateTaskPDF(otherTask, sampleHistory, [], [], {
+          variant: 'internal',
+        })
+      );
       expect(otherClient).not.toContain('PRODUCTOS A INSTALAR');
       expect(otherInternal).not.toContain('PRODUCTOS A INSTALAR');
     }
@@ -248,7 +255,7 @@ describe('pdf-helpers y generateTaskPDF', () => {
     cxcTask.crm_delivery_note = 'ALB-CRM-2026-777';
 
     const blob = generateTaskPDF(cxcTask, sampleHistory, [], [], { variant: 'internal' });
-    const rawLatin1 = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    const rawLatin1 = await extractPdfText(blob);
     expect(rawLatin1).toContain('ALBAR');
     expect(rawLatin1).toContain('ALB-CRM-2026-777');
 
@@ -257,7 +264,7 @@ describe('pdf-helpers y generateTaskPDF', () => {
     rmaTask.materials_used = [{ id: 'm1', name: 'Fusor RMA', qty: 1 }];
     rmaTask.crm_delivery_note = 'ALB-NO-DEBE-SALIR';
     const rmaBlob = generateTaskPDF(rmaTask, sampleHistory, [], [], { variant: 'internal' });
-    const rmaLatin1 = Buffer.from(await rmaBlob.arrayBuffer()).toString('latin1');
+    const rmaLatin1 = await extractPdfText(rmaBlob);
     expect(rmaLatin1).not.toContain('ALB-NO-DEBE-SALIR');
   });
 
@@ -292,11 +299,8 @@ describe('pdf-helpers y generateTaskPDF', () => {
       variant: 'internal',
     });
 
-    const unescapePdf = (raw: string) => raw.replace(/\\\(/g, '(').replace(/\\\)/g, ')');
-    const clientText = unescapePdf(Buffer.from(await clientBlob.arrayBuffer()).toString('latin1'));
-    const internalText = unescapePdf(
-      Buffer.from(await internalBlob.arrayBuffer()).toString('latin1')
-    );
+    const clientText = await extractPdfText(clientBlob);
+    const internalText = await extractPdfText(internalBlob);
 
     for (const raw of [clientText, internalText]) {
       expect(raw).toContain('COTEJOS DE MERCANC');
@@ -320,7 +324,7 @@ describe('pdf-helpers y generateTaskPDF', () => {
     const blob = generateTaskPDF(projTask, sampleHistory, [], [], {
       variant: 'client',
     });
-    const text = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    const text = await extractPdfText(blob);
     expect(text).toContain('PARTE DE MONTAJE PROFESIONAL');
     expect(text).toContain('PRODUCTOS A MONTAR');
     expect(text).toContain('SOLICITUD DE MONTAJE');

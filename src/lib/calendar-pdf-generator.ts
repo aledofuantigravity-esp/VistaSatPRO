@@ -11,6 +11,19 @@ import {
   getMerchandiseDeliveryNotes,
 } from '@/lib/merchandise-checks';
 import { resolveDepartment, type AdminDepartmentScope } from '@/lib/departments';
+import {
+  PDF_COLORS as COLOR,
+  PDF_FONT,
+  applyPdfTheme,
+  drawBrandWordmark,
+  drawContextStrip,
+  drawShopTopBar,
+  drawUnifiedPdfFooter,
+  setPdfDraw,
+  setPdfFill,
+  setPdfText,
+  type RgbTuple,
+} from '@/lib/pdf-theme';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
 import { normalizeOptionalTime } from '@/lib/task-dates';
 import {
@@ -37,28 +50,6 @@ export interface CalendarPlanPdfInput {
   todayKey?: string;
   now?: Date;
 }
-
-type RgbTuple = readonly [number, number, number];
-
-const COLOR = {
-  NAVY: [1, 32, 103] as RgbTuple,
-  MAGENTA: [213, 8, 86] as RgbTuple,
-  PETROL: [0, 72, 118] as RgbTuple,
-  PLUM: [94, 54, 84] as RgbTuple,
-  CHARCOAL: [34, 34, 34] as RgbTuple,
-  DARK_GREY: [53, 55, 64] as RgbTuple,
-  MID_GREY: [102, 102, 102] as RgbTuple,
-  OFF_WHITE: [248, 247, 247] as RgbTuple,
-  SOFT_NAVY: [238, 242, 249] as RgbTuple,
-  BORDER: [221, 221, 221] as RgbTuple,
-  WHITE: [255, 255, 255] as RgbTuple,
-  SUCCESS: [26, 122, 74] as RgbTuple,
-  SUCCESS_BG: [232, 246, 239] as RgbTuple,
-  WARNING: [180, 106, 8] as RgbTuple,
-  WARNING_BG: [254, 243, 199] as RgbTuple,
-  DANGER: [212, 0, 0] as RgbTuple,
-  DANGER_BG: [254, 226, 226] as RgbTuple,
-};
 
 const TYPE_COLOR: Record<TaskType, RgbTuple> = {
   installation: COLOR.PETROL,
@@ -116,83 +107,69 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
   const now = input.now ?? new Date();
   const todayKey = input.todayKey || toLocalDateKey(now);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  applyPdfTheme(doc);
   const pageWidth = doc.internal.pageSize.getWidth();
   const M = 14;
   const CW = pageWidth - M * 2; // 182 mm
   const MAX_Y = 276;
 
-  const setColorFill = (rgb: RgbTuple) => doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-  const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
-  const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+  const setColorFill = (rgb: RgbTuple) => setPdfFill(doc, rgb);
+  const setColorDraw = (rgb: RgbTuple) => setPdfDraw(doc, rgb);
+  const setColorText = (rgb: RgbTuple) => setPdfText(doc, rgb);
 
   let y = 0;
 
-  // ─── CABECERA CORPORATIVA ──────────────────────────────────────────────────
-  setColorFill(COLOR.NAVY);
-  doc.rect(0, 0, pageWidth, 26, 'F');
-  setColorFill(COLOR.MAGENTA);
-  doc.rect(0, 26, pageWidth, 1.4, 'F');
+  // ─── CABECERA LIMPIA ESTILO SHOP.VISTALEGRE.COM ────────────────────────────
+  drawShopTopBar(doc);
 
   let textLeft = M;
   if (input.logoDataUrl) {
     try {
-      doc.addImage(input.logoDataUrl, 'PNG', M, 5, 16, 16);
-      textLeft = M + 19;
+      doc.addImage(input.logoDataUrl, 'PNG', M, 5.2, 13.5, 13.5);
+      textLeft = M + 16.5;
     } catch {
       textLeft = M;
     }
   }
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  setColorText(COLOR.WHITE);
-  doc.text('VistaSatPRO', textLeft, 11.5);
+  drawBrandWordmark(doc, textLeft, 11.5, 16.5);
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  setColorText([215, 226, 245]);
-  doc.text('HOJA DE PLANIFICACIÓN OPERATIVA · CALENDARIO', textLeft, 17);
+  doc.setFont(PDF_FONT, 'normal');
+  doc.setFontSize(7.8);
+  setColorText(COLOR.NAVY_DARK);
+  doc.text('HOJA DE PLANIFICACIÓN OPERATIVA · CALENDARIO', textLeft, 16.5);
 
-  doc.setFontSize(7.6);
-  doc.text(
-    sanitizePdfText(`Emitido: ${now.toLocaleString('es-ES')}`),
-    pageWidth - M,
-    10.5,
-    { align: 'right' }
-  );
-  if (input.generatedBy) {
-    doc.text(
-      sanitizePdfText(`Por: ${input.generatedBy}`),
-      pageWidth - M,
-      15.5,
-      { align: 'right' }
-    );
-  }
-  doc.text(
-    sanitizePdfText(`Período: ${input.periodTitle}`),
-    pageWidth - M,
-    20.5,
-    { align: 'right' }
-  );
+  doc.setFont(PDF_FONT, 'bold');
+  doc.setFontSize(8.2);
+  setColorText(COLOR.NAVY_DARK);
+  doc.text(sanitizePdfText(input.periodTitle), pageWidth - M, 10.5, {
+    align: 'right',
+  });
 
-  y = 33;
-
-  // Banda de filtros activos
-  setColorFill(COLOR.SOFT_NAVY);
-  setColorDraw(COLOR.BORDER);
-  doc.setLineWidth(0.22);
-  doc.roundedRect(M, y, CW, 8.5, 1, 1, 'FD');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.4);
-  setColorText(COLOR.NAVY);
+  doc.setFont(PDF_FONT, 'normal');
+  doc.setFontSize(7.2);
+  setColorText(COLOR.MID_GREY);
   doc.text(
     sanitizePdfText(
-      `Vista: ${input.periodTitle}  |  Categoría: ${input.categoryLabel}  |  Técnico: ${input.techLabel}`
+      [
+        `Emitido: ${now.toLocaleString('es-ES')}`,
+        input.generatedBy ? `Por: ${input.generatedBy}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
     ),
-    M + 3.5,
-    y + 5.5
+    pageWidth - M,
+    15.5,
+    { align: 'right' }
   );
-  y += 12;
+
+  // Franja contextual #F4F4F4 de filtros activos
+  y = drawContextStrip(
+    doc,
+    19,
+    M,
+    `Vista: ${input.periodTitle}  |  Categoría: ${input.categoryLabel}  |  Técnico: ${input.techLabel}`
+  ) + 4;
 
   // ─── TIRA DE 4 KPIs ────────────────────────────────────────────────────────
   const scope: AdminDepartmentScope = input.departmentScope || 'tech';
@@ -237,22 +214,22 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
     const cx = M + i * (kpiW + kpiGap);
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
-    doc.roundedRect(cx, y, kpiW, kpiH, 1, 1, 'FD');
+    doc.roundedRect(cx, y, kpiW, kpiH, 1.1, 1.1, 'FD');
     setColorFill(card.accent);
     doc.rect(cx, y, kpiW, 1.4, 'F');
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.5);
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(6.3);
     setColorText(COLOR.MID_GREY);
     doc.text(card.label, cx + 2.5, y + 5.4);
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(10.8);
     setColorText(card.accent);
     doc.text(card.value, cx + 2.5, y + 10.6);
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.5);
+    doc.setFont(PDF_FONT, 'normal');
+    doc.setFontSize(6.4);
     setColorText(COLOR.DARK_GREY);
     doc.text(sanitizePdfText(card.sub), cx + 2.5, y + 14.3);
   });
@@ -262,9 +239,9 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
   const ensureSpace = (needed: number) => {
     if (y + needed <= MAX_Y) return;
     doc.addPage();
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8.2);
-    setColorText(COLOR.NAVY);
+    setColorText(COLOR.NAVY_DARK);
     doc.text(
       sanitizePdfText(`VistaSatPRO · Planificación Operativa (${input.periodTitle})`),
       M,
@@ -285,9 +262,9 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
     ensureSpace(18);
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
-    doc.roundedRect(M, y, CW, 14, 1.2, 1.2, 'FD');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
+    doc.roundedRect(M, y, CW, 14, 1.1, 1.1, 'FD');
+    doc.setFont(PDF_FONT, 'normal');
+    doc.setFontSize(8.2);
     setColorText(COLOR.MID_GREY);
     doc.text(
       sanitizePdfText(
@@ -305,8 +282,8 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         ? COLOR.DANGER_BG
         : grp.isToday
         ? COLOR.SOFT_NAVY
-        : COLOR.OFF_WHITE;
-      const hdrText = grp.isOverdue ? COLOR.DANGER : COLOR.NAVY;
+        : COLOR.STRIP_BG;
+      const hdrText = grp.isOverdue ? COLOR.DANGER : COLOR.NAVY_DARK;
 
       setColorFill(hdrFill);
       setColorDraw(COLOR.BORDER);
@@ -315,13 +292,13 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
       setColorFill(grp.isOverdue ? COLOR.DANGER : COLOR.MAGENTA);
       doc.rect(M, y, 2, 7, 'F');
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8.2);
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(8);
       setColorText(hdrText);
       doc.text(sanitizePdfText(grp.label.toUpperCase()), M + 4.5, y + 4.8);
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(7.4);
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(7.2);
       setColorText(COLOR.MID_GREY);
       doc.text(
         `${grp.events.length} parte${grp.events.length === 1 ? '' : 's'}`,
@@ -363,8 +340,8 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         }
 
         const descString = subDetails.join(' | ');
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(7.2);
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(7.1);
         const extraLines = descString
           ? (doc.splitTextToSize(sanitizePdfText(descString), CW - 10) as string[]).slice(
               0,
@@ -385,10 +362,12 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         doc.rect(M, y, 1.5, rowH, 'F');
 
         // Línea principal: Código + Tipo/Modalidad + Cliente + Técnico/Prioridad derecha
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.8);
-        setColorText(COLOR.NAVY);
-        doc.text(sanitizePdfText(t.code), M + 4, y + 4.8);
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.6);
+        setColorText(COLOR.NAVY_DARK);
+        const evCodeTxt = sanitizePdfText(t.code);
+        doc.text(evCodeTxt, M + 4, y + 4.8);
+        const evCodeW = doc.getTextWidth(evCodeTxt);
 
         const taskDept = resolveDepartment(t.department);
         const taskVocab = getInstallationVocabulary(taskDept);
@@ -409,8 +388,10 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
           ? 'FECHA LIMITE'
           : `${getTaskTypeShortLabel(tt, taskDept).toUpperCase()} · OBJETIVO`;
 
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(6);
         const tagW = doc.getTextWidth(sanitizePdfText(kindTag)) + 4;
-        const tagX = M + 28;
+        const tagX = Math.max(M + 28, M + 4 + evCodeW + 2.5);
         if (isInstClosed) {
           setColorFill(COLOR.PETROL);
           doc.roundedRect(tagX, y + 1.6, tagW, 4.4, 0.8, 0.8, 'F');
@@ -421,16 +402,14 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
           doc.roundedRect(tagX, y + 1.6, tagW, 4.4, 0.8, 0.8, 'FD');
           setColorText(isSla ? COLOR.WARNING : TYPE_COLOR[tt]);
         }
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.2);
         doc.text(sanitizePdfText(kindTag), tagX + 2, y + 4.6);
 
-        const custX = tagX + tagW + 3;
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.7);
+        const custX = tagX + tagW + 2.5;
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.5);
         setColorText(COLOR.CHARCOAL);
         doc.text(
-          sanitizePdfText(t.customer?.name || 'Cliente').slice(0, 34),
+          sanitizePdfText(t.customer?.name || 'Cliente').slice(0, 30),
           custX,
           y + 4.8
         );
@@ -438,16 +417,16 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         const rightInfo = `${t.assignee?.full_name || 'Sin asignar'} · ${
           TASK_PRIORITY_META[t.priority].label
         } · ${getTaskStatusLabel(t.status)}`;
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(6.8);
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(6.6);
         setColorText(COLOR.MID_GREY);
         doc.text(sanitizePdfText(rightInfo), M + CW - 3, y + 4.8, {
           align: 'right',
         });
 
         if (extraLines.length > 0) {
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(7.2);
+          doc.setFont(PDF_FONT, 'normal');
+          doc.setFontSize(7);
           setColorText(COLOR.DARK_GREY);
           doc.text(extraLines, M + 4, y + 8.6);
         }
@@ -460,26 +439,11 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
   }
 
   // ─── PIE CORPORATIVO PAGINADO ──────────────────────────────────────────────
-  const pageCount = doc.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    setColorDraw(COLOR.BORDER);
-    doc.setLineWidth(0.25);
-    doc.line(M, 284, pageWidth - M, 284);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.6);
-    setColorText(COLOR.MID_GREY);
-    doc.text(
-      sanitizePdfText(`VistaSatPRO · Calendario Operativo (${input.periodTitle})`),
-      M,
-      289
-    );
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Página ${i} de ${pageCount}`, pageWidth - M, 289, {
-      align: 'right',
-    });
-  }
+  drawUnifiedPdfFooter(
+    doc,
+    M,
+    `VistaSatPRO · Calendario Operativo (${input.periodTitle})`
+  );
 
   return doc.output('blob');
 }

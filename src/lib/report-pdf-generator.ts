@@ -1,6 +1,18 @@
 import { jsPDF } from 'jspdf';
 import { getScopeDisplayLabel, resolveDepartment } from '@/lib/departments';
 import { formatDurationLabel, sanitizePdfText } from '@/lib/pdf-helpers';
+import {
+  PDF_COLORS as COLOR,
+  PDF_FONT,
+  applyPdfTheme,
+  drawBrandWordmark as drawThemeWordmark,
+  drawShopTopBar,
+  drawUnifiedPdfFooter,
+  setPdfDraw,
+  setPdfFill,
+  setPdfText,
+  type RgbTuple,
+} from '@/lib/pdf-theme';
 import { getMerchandiseDeliveryNotes } from '@/lib/merchandise-checks';
 import {
   computeReportAnalytics,
@@ -65,32 +77,6 @@ export interface ReportPdfInput {
   }>;
   tasks: Task[];
 }
-
-type RgbTuple = readonly [number, number, number];
-
-const COLOR = {
-  NAVY: [1, 32, 103] as RgbTuple,
-  NAVY_DARK: [35, 47, 93] as RgbTuple,
-  MAGENTA: [213, 8, 86] as RgbTuple,
-  PETROL: [0, 72, 118] as RgbTuple,
-  PLUM: [94, 54, 84] as RgbTuple,
-  CHARCOAL: [34, 34, 34] as RgbTuple,
-  DARK_GREY: [53, 55, 64] as RgbTuple,
-  MID_GREY: [102, 102, 102] as RgbTuple,
-  LIGHT_GREY: [155, 155, 155] as RgbTuple,
-  OFF_WHITE: [248, 247, 247] as RgbTuple,
-  SOFT_NAVY: [238, 242, 249] as RgbTuple,
-  BORDER: [221, 221, 221] as RgbTuple,
-  WHITE: [255, 255, 255] as RgbTuple,
-  SUCCESS: [26, 122, 74] as RgbTuple,
-  SUCCESS_BG: [232, 246, 239] as RgbTuple,
-  WARNING: [180, 106, 8] as RgbTuple,
-  WARNING_BG: [254, 243, 199] as RgbTuple,
-  DANGER: [212, 0, 0] as RgbTuple,
-  DANGER_BG: [254, 226, 226] as RgbTuple,
-  INFO: [14, 116, 169] as RgbTuple,
-  INFO_BG: [224, 242, 254] as RgbTuple,
-};
 
 function formatCurrencyEur(amount: number): string {
   return `${amount.toFixed(2).replace('.', ',')} EUR`;
@@ -158,6 +144,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   });
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  applyPdfTheme(doc);
   const pageWidth = doc.internal.pageSize.getWidth();
   const M = 14;
   const CW = pageWidth - M * 2; // 182 mm
@@ -166,30 +153,21 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   let y = 0;
   let sectionNum = 1;
 
-  const setColorFill = (rgb: RgbTuple) => doc.setFillColor(rgb[0], rgb[1], rgb[2]);
-  const setColorDraw = (rgb: RgbTuple) => doc.setDrawColor(rgb[0], rgb[1], rgb[2]);
-  const setColorText = (rgb: RgbTuple) => doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+  const setColorFill = (rgb: RgbTuple) => setPdfFill(doc, rgb);
+  const setColorDraw = (rgb: RgbTuple) => setPdfDraw(doc, rgb);
+  const setColorText = (rgb: RgbTuple) => setPdfText(doc, rgb);
 
   const drawBrandWordmark = (wx: number, wy: number) => {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(18.5);
-    setColorText(COLOR.NAVY);
-    doc.text('Vista', wx, wy);
-    const w1 = doc.getTextWidth('Vista');
-    setColorText(COLOR.MAGENTA);
-    doc.text('Sat', wx + w1, wy);
-    const w2 = doc.getTextWidth('Sat');
-    setColorText(COLOR.NAVY);
-    doc.text('PRO', wx + w1 + w2, wy);
+    drawThemeWordmark(doc, wx, wy, 17.5);
   };
 
   const drawContinuationHeader = () => {
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8.5);
     setColorText(COLOR.NAVY);
     doc.text('VistaSatPRO · Informe Operativo SAT', M, 7.6);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(7.6);
     setColorText(COLOR.MID_GREY);
     doc.text(
@@ -228,9 +206,9 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     setColorFill(COLOR.MAGENTA);
     doc.rect(M, y + 1, 1.4, 2.2, 'F');
 
-    setColorText(COLOR.NAVY);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.4);
+    setColorText(COLOR.NAVY_DARK);
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(9.1);
     doc.text(numbered, M + 4.5, y + 0.6);
     y += 9.5;
   };
@@ -243,7 +221,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     fg: RgbTuple
   ): number => {
     const clean = sanitizePdfText(text).toUpperCase();
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.1);
     const padX = 3;
     const textW = doc.getTextWidth(clean);
@@ -255,7 +233,8 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     return pillW;
   };
 
-  // ─── 1. CABECERA PRINCIPAL CORPORATIVA (SOBRE FONDO BLANCO LIMPIO) ────────
+  // ─── 1. CABECERA PRINCIPAL CORPORATIVA (ESTILO SHOP.VISTALEGRE.COM) ────────
+  drawShopTopBar(doc);
   let brandX = M;
   if (input.logoDataUrl) {
     try {
@@ -276,7 +255,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     variant === 'client' && input.filters.isSingleCustomer && input.filters.customerName
       ? `INFORME DE SERVICIO TÉCNICO — ${input.filters.customerName}`
       : 'INFORME OPERATIVO DE SERVICIO TÉCNICO (SAT)';
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8.3);
   setColorText(COLOR.MID_GREY);
   doc.text(sanitizePdfText(subtitle).slice(0, 62), brandX, 21.2);
@@ -308,7 +287,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   setColorFill(COLOR.NAVY);
   doc.rect(boxX, 7.2, 1.6, 25.5, 'F');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(6.6);
   setColorText(COLOR.MID_GREY);
   doc.text('PERÍODO ANALIZADO', boxX + 3.6, 11.6);
@@ -317,12 +296,12 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     input.filters.dateFrom || input.filters.dateTo
       ? `${input.filters.dateFrom || 'Inicio'} -> ${input.filters.dateTo || 'Hoy'}`
       : 'Histórico completo';
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(8.2);
   setColorText(COLOR.NAVY);
   doc.text(sanitizePdfText(periodStr), boxX + 3.6, 16.4);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(6.8);
   setColorText(COLOR.DARK_GREY);
   doc.text(
@@ -369,7 +348,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   doc.setLineWidth(0.25);
   doc.roundedRect(M, y, CW, 10, 1.2, 1.2, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(7);
   setColorText(COLOR.NAVY);
   doc.text('ALCANCE:', M + 3, y + 6.1);
@@ -377,7 +356,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   let chipX = M + 20;
   filterItems.forEach((txt) => {
     const clean = sanitizePdfText(txt);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(7.2);
     const chipW = Math.min(44, doc.getTextWidth(clean) + 5);
     if (chipX + chipW <= M + CW - 2) {
@@ -507,7 +486,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     setColorFill(card.accent);
     doc.rect(x, cy, kpiW, 1.8, 'F');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(6.5);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(card.label), x + 3, cy + 5.6);
@@ -525,14 +504,14 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         setColorFill(seg.color);
         doc.circle(sx + 1, sy - 0.9, 0.9, 'F');
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.1);
         setColorText(COLOR.MID_GREY);
         const safeLabel = sanitizePdfText(seg.label);
         doc.text(safeLabel, sx + 2.8, sy);
 
         const labelWidth = doc.getTextWidth(safeLabel);
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.5);
         setColorText(COLOR.CHARCOAL);
         doc.text(sanitizePdfText(seg.value), sx + 3.4 + labelWidth, sy);
@@ -540,7 +519,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       return;
     }
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(12);
     setColorText(card.valueColor || COLOR.CHARCOAL);
     doc.text(sanitizePdfText(card.value), x + 3, cy + 12.6);
@@ -557,7 +536,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       }
     }
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(6.8);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(card.sub).slice(0, 36), x + 3, cy + 18.8);
@@ -576,7 +555,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   doc.setLineWidth(0.28);
   doc.roundedRect(M, y, CW, chartH, 1.4, 1.4, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(8.2);
   setColorText(COLOR.NAVY);
   doc.text(sanitizePdfText(analytics.timelineGranularityLabel), M + 4, y + 5.8);
@@ -585,7 +564,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   const legX = M + CW - 48;
   setColorFill(COLOR.NAVY);
   doc.rect(legX, y + 3.2, 3, 3, 'F');
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(7.2);
   setColorText(COLOR.DARK_GREY);
   doc.text('Abiertos', legX + 4.5, y + 5.6);
@@ -610,7 +589,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     doc.setLineWidth(0.18);
     doc.line(plotX, gy, plotX + plotW, gy);
     const val = Math.round((maxVal * g) / 2);
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(6.5);
     setColorText(COLOR.MID_GREY);
     doc.text(String(val), plotX - 1.5, gy + 1, { align: 'right' });
@@ -629,7 +608,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorFill(COLOR.NAVY);
       doc.rect(gx - barW - 0.3, plotY + plotH - openH, barW, openH, 'F');
       if (groupW >= 10) {
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(6);
         setColorText(COLOR.NAVY);
         doc.text(String(b.opened), gx - barW / 2 - 0.3, plotY + plotH - openH - 0.9, {
@@ -642,7 +621,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorFill(COLOR.SUCCESS);
       doc.rect(gx + 0.3, plotY + plotH - closeH, barW, closeH, 'F');
       if (groupW >= 10) {
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(6);
         setColorText(COLOR.SUCCESS);
         doc.text(String(b.closed), gx + barW / 2 + 0.3, plotY + plotH - closeH - 0.9, {
@@ -655,7 +634,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const showLabel =
       bucketCount <= 10 || idx === 0 || idx === bucketCount - 1 || idx % 2 === 0;
     if (showLabel) {
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(6.2);
       setColorText(COLOR.MID_GREY);
       doc.text(sanitizePdfText(b.label), gx, plotY + plotH + 4.8, { align: 'center' });
@@ -672,7 +651,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   doc.setLineWidth(0.28);
   doc.roundedRect(M, y, CW, typeBoxH, 1.4, 1.4, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(PDF_FONT, 'bold');
   doc.setFontSize(8.2);
   setColorText(COLOR.NAVY);
   doc.text('Distribución por Tipo de Parte y Tiempo Medio de Cierre', M + 4, y + 5.8);
@@ -714,17 +693,17 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     setColorFill(TYPE_COLORS[bt.taskType]);
     doc.rect(mx + 2, my + 2.5, 2.5, 2.5, 'F');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.1);
     setColorText(COLOR.CHARCOAL);
     doc.text(sanitizePdfText(bt.shortLabel), mx + 5.8, my + 4.6);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(9.2);
     setColorText(COLOR.NAVY);
     doc.text(`${bt.total} (${bt.pct}%)`, mx + 2, my + 9.2);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(6.5);
     setColorText(COLOR.MID_GREY);
     doc.text(sanitizePdfText(`Media: ${bt.avgFormatted}`), mx + 2, my + 12.2);
@@ -748,7 +727,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     doc.setLineWidth(0.28);
     doc.roundedRect(px, py, panelW, dualH, 1.4, 1.4, 'FD');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8);
     setColorText(COLOR.NAVY);
     doc.text(sanitizePdfText(title), px + 3.5, py + 5.5);
@@ -756,7 +735,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const maxBarW = panelW - 44;
     rows.forEach((row, idx) => {
       const ry = py + 11.5 + idx * 6.5;
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.2);
       setColorText(COLOR.DARK_GREY);
       doc.text(sanitizePdfText(row.label), px + 3.5, ry);
@@ -777,7 +756,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         );
       }
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7);
       setColorText(COLOR.CHARCOAL);
       doc.text(
@@ -878,12 +857,12 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     doc.setLineWidth(0.28);
     doc.roundedRect(M, y, CW, creatorCardH, 1.4, 1.4, 'FD');
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(8.2);
     setColorText(COLOR.NAVY);
     doc.text('Partes Creados por Usuario', M + 4, y + 5.8);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_FONT, 'normal');
     doc.setFontSize(7.2);
     setColorText(COLOR.MID_GREY);
     doc.text(
@@ -917,7 +896,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorFill(barColor);
       doc.circle(M + 5.2, ry - 1, 1, 'F');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.3);
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(creator.name).slice(0, 26), M + 7.8, ry);
@@ -930,7 +909,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         doc.roundedRect(barX, ry - 2.6, fillW, 3.2, 0.8, 0.8, 'F');
       }
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7);
       setColorText(COLOR.DARK_GREY);
       doc.text(
@@ -949,7 +928,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   // ─── 4. CONCLUSIONES AUTOMÁTICAS Y FOCOS CRÍTICOS ─────────────────────────
   addSectionTitle('Conclusiones Clave del Período');
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8.2);
   const insightWrapped: string[][] = analytics.insights.map(
     (line) => doc.splitTextToSize(sanitizePdfText(`• ${line}`), CW - 10) as string[]
@@ -981,7 +960,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const drawCriticalHeader = () => {
       setColorFill(COLOR.DANGER);
       doc.rect(M, y, CW, 7, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.5);
       setColorText(COLOR.WHITE);
       doc.text('CÓDIGO', M + 2.5, y + 4.7);
@@ -1006,17 +985,17 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.setLineWidth(0.2);
       doc.rect(M, y, CW, rowH, 'FD');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.4);
       setColorText(COLOR.NAVY);
       doc.text(sanitizePdfText(item.code), M + 2.5, y + 4.3);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(item.customerName).slice(0, 29), M + 28, y + 4.3);
       doc.text(sanitizePdfText(item.taskTypeLabel), M + 86, y + 4.3);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(item.isOverdue || item.priority === 'urgent' ? COLOR.DANGER : COLOR.WARNING);
       doc.text(
         sanitizePdfText(`${item.priorityLabel} · ${item.slaLabel}`).slice(0, 22),
@@ -1024,7 +1003,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         y + 4.3
       );
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(COLOR.DARK_GREY);
       doc.text(sanitizePdfText(item.technicianName).slice(0, 19), M + 142, y + 4.3);
       doc.text(sanitizePdfText(item.ageLabel), M + CW - 2.5, y + 4.3, { align: 'right' });
@@ -1067,7 +1046,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.setLineWidth(0.22);
       doc.roundedRect(ix, y, instCardW, instCardH, 1, 1, 'FD');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(6.4);
       setColorText(COLOR.PETROL);
       doc.text(sanitizePdfText(c.label), ix + 2.5, y + 4.8);
@@ -1076,7 +1055,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorText(COLOR.NAVY);
       doc.text(sanitizePdfText(c.val), ix + 2.5, y + 10);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(6.5);
       setColorText(COLOR.MID_GREY);
       doc.text(sanitizePdfText(c.sub).slice(0, 24), ix + 2.5, y + 14);
@@ -1088,7 +1067,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       const drawProductsHeader = () => {
         setColorFill(COLOR.NAVY);
         doc.rect(M, y, CW, 6.8, 'F');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.6);
         setColorText(COLOR.WHITE);
         doc.text(scope === 'project' ? 'PRODUCTO A MONTAR' : 'PRODUCTO A INSTALAR', M + 3, y + 4.6);
@@ -1111,7 +1090,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         doc.setLineWidth(0.2);
         doc.rect(M, y, CW, rowH, 'FD');
 
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.8);
         setColorText(COLOR.CHARCOAL);
         doc.text(sanitizePdfText(p.name).slice(0, 62), M + 3, y + 4.2);
@@ -1119,7 +1098,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         setColorText(COLOR.DARK_GREY);
         doc.text(String(p.taskCount), M + 145, y + 4.2, { align: 'right' });
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         setColorText(COLOR.NAVY);
         doc.text(String(p.qty), M + CW - 3, y + 4.2, { align: 'right' });
 
@@ -1140,7 +1119,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const drawPartsHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.6);
       setColorText(COLOR.WHITE);
       doc.text('MATERIAL / REPUESTO', M + 3, y + 4.7);
@@ -1167,7 +1146,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.setLineWidth(0.2);
       doc.rect(M, y, CW, rowH, 'FD');
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.7);
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(part.name).slice(0, 42), M + 3, y + 4.3);
@@ -1183,7 +1162,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         align: 'right',
       });
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
       doc.text(String(part.qty), showCost ? M + 152 : M + CW - 3, y + 4.3, {
         align: 'right',
@@ -1206,7 +1185,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     setColorFill(COLOR.SOFT_NAVY);
     setColorDraw(COLOR.BORDER);
     doc.rect(M, y, CW, 6.8, 'FD');
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.6);
     setColorText(COLOR.NAVY);
     doc.text(
@@ -1236,7 +1215,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const drawTechHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.6);
       setColorText(COLOR.WHITE);
       doc.text('TÉCNICO', M + 3, y + 4.7);
@@ -1262,12 +1241,12 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.setLineWidth(0.2);
       doc.rect(M, y, CW, rowH, 'FD');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.8);
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(row.name).slice(0, 36), M + 3, y + 4.3);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.text(String(row.total), M + 92, y + 4.3, { align: 'right' });
       doc.text(String(row.open), M + 114, y + 4.3, { align: 'right' });
       setColorText(COLOR.SUCCESS);
@@ -1280,11 +1259,11 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorFill(row.rate >= 70 ? COLOR.SUCCESS : COLOR.PETROL);
       doc.rect(M + 140, y + 2.2, rateBarW, 1.8, 'F');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
       doc.text(`${row.rate}%`, M + 162, y + 4.3, { align: 'right' });
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(COLOR.DARK_GREY);
       doc.text(row.avgHours === '—' ? '—' : `${row.avgHours} h`, M + CW - 3, y + 4.3, {
         align: 'right',
@@ -1309,7 +1288,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const drawCustHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.6);
       setColorText(COLOR.WHITE);
       doc.text('CLIENTE', M + 3, y + 4.7);
@@ -1334,7 +1313,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       doc.setLineWidth(0.2);
       doc.rect(M, y, CW, rowH, 'FD');
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.8);
       setColorText(COLOR.CHARCOAL);
       doc.text(sanitizePdfText(row.name).slice(0, 44), M + 3, y + 4.3);
@@ -1343,11 +1322,11 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       setColorFill(COLOR.PETROL);
       doc.rect(M + 94, y + 2.2, barW, 1.8, 'F');
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
       doc.text(String(row.total), M + 124, y + 4.3, { align: 'right' });
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(row.open > 0 ? COLOR.WARNING : COLOR.MID_GREY);
       doc.text(String(row.open), M + 145, y + 4.3, { align: 'right' });
 
@@ -1373,16 +1352,16 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     const drawTasksHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7, 'F');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.2);
       setColorText(COLOR.WHITE);
       doc.text('CÓDIGO', M + 2, y + 4.7);
       doc.text('TIPO', M + 25, y + 4.7);
-      doc.text(hideCustCol ? 'EQUIPO / ACTUACIÓN' : 'CLIENTE', M + 40, y + 4.7);
-      doc.text('ESTADO', M + 96, y + 4.7);
-      doc.text('PRIOR.', M + 119, y + 4.7);
-      doc.text('TÉCNICO', M + 136, y + 4.7);
-      doc.text('APERTURA', M + 166, y + 4.7, { align: 'right' });
+      doc.text(hideCustCol ? 'EQUIPO / ACTUACIÓN' : 'CLIENTE', M + 39, y + 4.7);
+      doc.text('ESTADO', M + 93, y + 4.7);
+      doc.text('PRIOR.', M + 115, y + 4.7);
+      doc.text('TÉCNICO', M + 131, y + 4.7);
+      doc.text('APERTURA', M + 168, y + 4.7, { align: 'right' });
       doc.text('DUR.', M + CW - 2, y + 4.7, { align: 'right' });
       y += 7;
     };
@@ -1412,12 +1391,12 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
           ? COLOR.MID_GREY
           : COLOR.WARNING;
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7);
       setColorText(COLOR.NAVY);
       doc.text(sanitizePdfText(t.code), M + 2, y + 4.1);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(COLOR.DARK_GREY);
       doc.text(
         sanitizePdfText(getTaskTypeShortLabel(tt, resolveDepartment(t.department))),
@@ -1429,26 +1408,26 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       const thirdCol = hideCustCol
         ? t.equipment_ref || t.problem_desc || 'Servicio'
         : t.customer?.name || 'Cliente';
-      doc.text(sanitizePdfText(thirdCol).slice(0, 28), M + 40, y + 4.1);
+      doc.text(sanitizePdfText(thirdCol).slice(0, 25), M + 39, y + 4.1);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(PDF_FONT, 'bold');
       setColorText(stColor);
-      doc.text(sanitizePdfText(getTaskStatusLabel(t.status)).slice(0, 12), M + 96, y + 4.1);
+      doc.text(sanitizePdfText(getTaskStatusLabel(t.status)).slice(0, 12), M + 93, y + 4.1);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_FONT, 'normal');
       setColorText(
         t.priority === 'urgent'
-          ? COLOR.DANGER
+          ? COLOR.MAGENTA
           : t.priority === 'high'
           ? COLOR.WARNING
           : COLOR.DARK_GREY
       );
-      doc.text(sanitizePdfText(TASK_PRIORITY_META[t.priority].label), M + 119, y + 4.1);
+      doc.text(sanitizePdfText(TASK_PRIORITY_META[t.priority].label), M + 115, y + 4.1);
 
       setColorText(COLOR.DARK_GREY);
       doc.text(
-        sanitizePdfText(t.assignee?.full_name || 'Sin asignar').slice(0, 14),
-        M + 136,
+        sanitizePdfText(t.assignee?.full_name || 'Sin asignar').slice(0, 13),
+        M + 131,
         y + 4.1
       );
 
@@ -1458,7 +1437,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
           month: '2-digit',
           year: '2-digit',
         }),
-        M + 166,
+        M + 168,
         y + 4.1,
         { align: 'right' }
       );
@@ -1480,11 +1459,11 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
         setColorDraw(COLOR.BORDER);
         doc.setLineWidth(0.15);
         doc.rect(M, y, CW, subH, 'FD');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(6.6);
         setColorText(COLOR.NAVY);
         doc.text('Albaranes cotejados:', M + 4, y + 3.2);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(PDF_FONT, 'normal');
         setColorText(COLOR.CHARCOAL);
         doc.text(
           sanitizePdfText(instAlbaranes.join(', ')).slice(0, 95),
@@ -1498,7 +1477,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     if (input.tasks.length > 100) {
       y += 4;
       ensureSpace(8);
-      doc.setFont('helvetica', 'italic');
+      doc.setFont(PDF_FONT, 'italic');
       doc.setFontSize(7.5);
       setColorText(COLOR.MID_GREY);
       doc.text(
@@ -1512,25 +1491,12 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   }
 
   // ─── PIE CORPORATIVO EN TODAS LAS PÁGINAS ─────────────────────────────────
-  const pageCount = doc.getNumberOfPages();
   const editionFooter = variant === 'client' ? 'Copia Cliente' : 'Uso Interno SAT';
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    setColorDraw(COLOR.BORDER);
-    doc.setLineWidth(0.25);
-    doc.line(M, 284, pageWidth - M, 284);
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.6);
-    setColorText(COLOR.MID_GREY);
-    doc.text(
-      sanitizePdfText(`VistaSatPRO · Informe Operativo SAT · ${editionFooter}`),
-      M,
-      289
-    );
-    doc.setFont('helvetica', 'bold');
-    doc.text(`Página ${i} de ${pageCount}`, pageWidth - M, 289, { align: 'right' });
-  }
+  drawUnifiedPdfFooter(
+    doc,
+    M,
+    `VistaSatPRO · Informe Operativo SAT · ${editionFooter}`
+  );
 
   return doc.output('blob');
 }

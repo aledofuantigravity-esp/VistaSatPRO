@@ -4,6 +4,7 @@ import {
   buildCalendarPdfFilename,
   generateCalendarPlanPDF,
 } from '@/lib/calendar-pdf-generator';
+import { extractPdfText } from './helpers/pdf-text';
 import type { Task } from '@/types/database';
 
 function makeCalendarTask(overrides: Partial<Task>): Task {
@@ -117,7 +118,8 @@ describe('calendar-pdf-generator', () => {
     });
 
     expect(await blob.slice(0, 5).text()).toBe('%PDF-');
-    const raw = Buffer.from(await blob.arrayBuffer()).toString('latin1');
+    const raw = await extractPdfText(blob);
+    expect(raw).toContain('/BaseFont /Poppins');
     expect(raw).toContain('HOJA DE PLANIFICACI');
     expect(raw).toContain('VS-2026-0201');
     expect(raw).toContain('ALB-CAL-88');
