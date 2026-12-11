@@ -297,28 +297,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {section.items.map((item) => {
                   const Icon = item.icon;
                   const active = isActive(item.href);
+                  const isNewTaskLink = item.href === '/tasks/new';
                   const isNotifLink = item.href === '/notifications';
                   const hasUnread = isNotifLink && Boolean(item.badge && item.badge > 0);
 
-                  const linkClass = hasUnread
+                  const linkClass = isNewTaskLink
                     ? active
-                      ? 'bg-magenta/30 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/60 shadow-[0_0_16px_rgba(207,9,94,0.32)]'
-                      : 'bg-magenta/20 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/45 shadow-[0_0_16px_rgba(207,9,94,0.28)] hover:bg-magenta/30'
+                      ? 'mt-1.5 bg-magenta text-white ring-2 ring-inset ring-white/40 shadow-xs rounded-[3px]'
+                      : 'mt-1.5 bg-magenta text-white hover:bg-magenta-dark shadow-xs rounded-[3px]'
+                    : hasUnread
+                    ? active
+                      ? 'bg-magenta/30 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/60 shadow-[0_0_16px_rgba(213,8,86,0.32)] rounded-xs'
+                      : 'bg-magenta/20 text-white border-l-4 border-magenta ring-1 ring-inset ring-magenta/45 shadow-[0_0_16px_rgba(213,8,86,0.28)] hover:bg-magenta/30 rounded-xs'
                     : active
-                    ? 'bg-white/15 text-white border-l-4 border-magenta'
-                    : 'text-white/75 hover:bg-white/10 hover:text-white';
+                    ? 'bg-white/15 text-white border-l-4 border-magenta rounded-xs'
+                    : 'text-white/75 hover:bg-white/10 hover:text-white rounded-xs';
 
                   return (
                     <Link
                       key={item.href}
                       href={item.href}
                       title={sidebarCollapsed ? item.label : undefined}
-                      className={`group flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all relative rounded-xs ${linkClass}`}
+                      className={`group flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all relative ${linkClass}`}
                     >
                       <Icon
                         size={19}
                         className={`flex-shrink-0 transition-colors ${
-                          hasUnread
+                          isNewTaskLink
+                            ? 'text-white'
+                            : hasUnread
                             ? 'notif-bell-ring text-white'
                             : active
                             ? 'text-magenta'
@@ -441,9 +448,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Franja móvil de ámbito para Administrador (Global / Tech / Project) */}
+        {/* Franja móvil de ámbito centrada para Administrador (Global / Tech / Project) */}
         {isAdmin && (
-          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1.5 flex items-center justify-between gap-2">
+          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1.5 flex items-center justify-center gap-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-mid-grey">
               Ámbito
             </span>
@@ -523,9 +530,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Franja de migas de pan y ámbito (#F4F4F4, como shop.vistalegre.com) */}
-        <div className="hidden lg:flex bg-[#F4F4F4] border-b border-border px-6 py-2 items-center justify-between gap-4 text-xs">
-          <nav aria-label="Ruta actual" className="flex items-center gap-1.5 text-mid-grey">
+        {/* Franja de migas de pan y ámbito (#F4F4F4, con Ámbito centrado) */}
+        <div className="hidden lg:grid grid-cols-3 items-center gap-4 bg-[#F4F4F4] border-b border-border px-6 py-2 text-xs">
+          <nav
+            aria-label="Ruta actual"
+            className="justify-self-start flex items-center gap-1.5 text-mid-grey"
+          >
             <Link href="/dashboard" className="hover:text-magenta transition-colors">
               Inicio
             </Link>
@@ -533,46 +543,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-navy-dark font-medium">{breadcrumbLabel}</span>
           </nav>
 
-          {isAdmin ? (
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-mid-grey">
-                Ámbito
-              </span>
-              <div
-                role="group"
-                aria-label="Filtro global de departamento"
-                className="inline-flex items-center rounded-[3px] border border-border bg-white p-0.5 gap-0.5"
-              >
-                {scopeOptions.map((opt) => {
-                  const active = adminDepartmentScope === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      onClick={() => setAdminDepartmentScope(opt.value)}
-                      className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-[2px] transition-colors ${
-                        active
-                          ? opt.value === 'project'
-                            ? 'bg-petrol text-white'
-                            : opt.value === 'tech'
-                            ? 'bg-plum text-white'
-                            : 'bg-navy text-white'
-                          : 'text-mid-grey hover:text-charcoal'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
+          <div className="justify-self-center">
+            {isAdmin && (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-mid-grey">
+                  Ámbito
+                </span>
+                <div
+                  role="group"
+                  aria-label="Filtro global de departamento"
+                  className="inline-flex items-center rounded-[3px] border border-border bg-white p-0.5 gap-0.5"
+                >
+                  {scopeOptions.map((opt) => {
+                    const active = adminDepartmentScope === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setAdminDepartmentScope(opt.value)}
+                        className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-[2px] transition-colors ${
+                          active
+                            ? opt.value === 'project'
+                              ? 'bg-petrol text-white'
+                              : opt.value === 'tech'
+                              ? 'bg-plum text-white'
+                              : 'bg-navy text-white'
+                            : 'text-mid-grey hover:text-charcoal'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ) : (
-            userDeptMeta && (
+            )}
+          </div>
+
+          <div className="justify-self-end">
+            {!isAdmin && userDeptMeta && (
               <span className="text-[11px] font-semibold text-navy-dark">
                 División {userDeptMeta.label}
               </span>
-            )
-          )}
+            )}
+          </div>
         </div>
 
         {/* Contenido */}
@@ -593,19 +607,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {mobileTabs.map((tab) => {
             const Icon = tab.icon;
             const active = isActive(tab.href);
+            const isNewTaskTab = tab.href === '/tasks/new';
             return (
               <Link
                 key={tab.href}
                 href={tab.href}
                 onClick={() => setMoreMenuOpen(false)}
                 className={`flex flex-col items-center justify-center py-2 min-h-[60px] relative transition-colors ${
-                  active ? 'text-navy font-bold' : 'text-mid-grey font-medium'
+                  isNewTaskTab
+                    ? 'text-magenta font-bold'
+                    : active
+                    ? 'text-navy font-bold'
+                    : 'text-mid-grey font-medium'
                 }`}
               >
                 {active && (
                   <span className="absolute top-0 left-3 right-3 h-0.5 bg-magenta" />
                 )}
-                <Icon size={21} strokeWidth={active ? 2.4 : 1.9} />
+                <Icon size={21} strokeWidth={active || isNewTaskTab ? 2.2 : 1.9} />
                 <span className="text-[11px] mt-1 leading-none">{tab.label}</span>
               </Link>
             );
