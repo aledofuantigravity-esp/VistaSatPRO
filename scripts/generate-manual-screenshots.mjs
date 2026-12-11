@@ -200,8 +200,8 @@ const SHOT_DEFS = [
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">👤 Mi Perfil (Manual)</div>
             </div>
             <div style="border-top:1px solid rgba(255,255,255,0.12); padding-top:8px; display:flex; align-items:center; gap:7px;">
-              <span class="avatar" style="background:#5E3654; border:1px solid rgba(255,255,255,0.35);">LN</span>
-              <div style="font-size:10px; line-height:1.25;"><strong>Laura Navarro</strong><br/><span style="color:rgba(255,255,255,0.65); font-size:9px;">Administrador</span></div>
+              <span class="avatar" style="background:#5E3654; border:1px solid rgba(255,255,255,0.35);">AD</span>
+              <div style="font-size:10px; line-height:1.25;"><strong>Admin Demo</strong><br/><span style="color:rgba(255,255,255,0.65); font-size:9px;">Administrador</span></div>
             </div>
             <div class="pin" style="top:96px; right:-10px;">1</div>
           </div>
@@ -218,7 +218,7 @@ const SHOT_DEFS = [
                 <span style="background:#004876; color:#fff; padding:4px 8px; font-size:10px; font-weight:700; opacity:0.85;">Project</span>
               </div>
               <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; font-weight:600; color:#666;">
-                <span class="avatar" style="background:#5E3654;">LN</span> Laura Navarro
+                <span class="avatar" style="background:#5E3654;">AD</span> Admin Demo
               </div>
               <div class="pin" style="top:34px; left:240px;">2</div>
               <div class="pin p-navy" style="top:34px; right:148px;">3</div>
@@ -226,7 +226,7 @@ const SHOT_DEFS = [
             <div style="padding:14px; flex:1; display:flex; flex-direction:column; gap:10px;">
               <div style="background:linear-gradient(90deg,#012067,#004876); color:#fff; border-radius:10px; padding:14px 16px;">
                 <span class="badge" style="background:#D50856; color:#fff;">CENTRO DE CONTROL SAT · GLOBAL (TECH + PROJECT)</span>
-                <div style="font-size:17px; font-weight:800; margin-top:5px;">Hola, Laura Navarro</div>
+                <div style="font-size:17px; font-weight:800; margin-top:5px;">Hola, Admin Demo</div>
                 <div style="font-size:11px; color:rgba(255,255,255,0.82); margin-top:2px;">14 partes activos · 5 instalaciones/montajes programados · SLA al día</div>
               </div>
               <div class="card" style="padding:12px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -262,7 +262,7 @@ const SHOT_DEFS = [
             <div style="padding:9px; display:flex; flex-direction:column; gap:7px;">
               <div class="card" style="padding:8px; border-left:4px solid #012067;">
                 <div style="font-size:9px; font-weight:800; color:#012067;">VS-2026-0041 · <span style="color:#5E3654;">TECH</span></div>
-                <div style="font-size:11px; font-weight:800;">Clínica San Lucas</div>
+                <div style="font-size:11px; font-weight:800;">Clínica Modelo Demo</div>
                 <div style="font-size:9.5px; color:#666;">Revisión impresora planta 2</div>
               </div>
               <div style="background:#fff; border:1px solid #ddd; border-radius:10px; padding:8px; font-size:9.5px;">
@@ -304,7 +304,7 @@ const SHOT_DEFS = [
           <div style="background:linear-gradient(90deg,#012067,#004876); color:#fff; border-radius:10px; padding:13px 16px; display:flex; justify-content:space-between; align-items:center; position:relative;">
             <div>
               <span class="badge" style="background:#D50856; color:#fff;">CENTRO DE CONTROL SAT · TECH</span>
-              <div style="font-size:18px; font-weight:800; margin-top:4px;">Hola, Laura Navarro</div>
+              <div style="font-size:18px; font-weight:800; margin-top:4px;">Hola, Admin Demo</div>
               <div style="font-size:11px; color:rgba(255,255,255,0.85);">12 partes activos · 4 inst. programadas · SLA al día</div>
             </div>
             <div style="display:flex; gap:7px;">
@@ -365,11 +365,11 @@ const SHOT_DEFS = [
                   </div>
                   <span class="badge b-danger">• URGENTE</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Clínica San Lucas</div>
+                <div style="font-size:14px; font-weight:700; margin-top:4px;">Clínica Modelo Demo</div>
                 <div style="font-size:10.5px; color:#004876; font-weight:600; margin-top:2px;">🔧 Ricoh IM C3500 · S/N 3049-AB</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
                   <div><span class="badge b-warn">• EN PROCESO</span> <span style="color:#666;">Hoy · 10/12</span></div>
-                  <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#5E3654;">FE</span> Felipe ›</div>
+                  <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#5E3654;">T1</span> Técnico Demo 1 ›</div>
                 </div>
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; background:#F7F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#012067; text-align:center;">
@@ -388,11 +388,11 @@ const SHOT_DEFS = [
                   </div>
                   <span class="badge b-mag">• ALTA</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Colegio Miramar</div>
+                <div style="font-size:14px; font-weight:700; margin-top:4px;">Centro Formativo Ejemplo</div>
                 <div style="font-size:10.5px; color:#004876; font-weight:600; margin-top:2px;">📅 Acordada: 14–16 dic · 09:00</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
                   <div><span class="badge b-navy">• PENDIENTE</span> <span style="color:#666;">Hace 2 días</span></div>
-                  <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#004876;">CR</span> Carlos Ruiz ›</div>
+                  <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#004876;">T2</span> Técnico Demo 2 ›</div>
                 </div>
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; background:#F7F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#012067; text-align:center;">
@@ -428,14 +428,14 @@ const SHOT_DEFS = [
           <div style="padding:12px 14px; display:flex; flex-direction:column; gap:8px; background:#fff;">
             <div style="border:1px solid #E5E7EB; border-left:4px solid #004876; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0041 · Colegio Miramar <span class="badge b-petrol">PROJECT · MONTAJE</span></div>
+                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0041 · Centro Formativo Ejemplo <span class="badge b-petrol">PROJECT · MONTAJE</span></div>
                 <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán cotejado: <mark style="background:#FCE7F1; color:#D50856; font-weight:700; padding:0 3px;">ALB-2026-0412</mark> · Panel interactivo 75"</div>
               </div>
               <span class="btn btn-navy" style="padding:4px 9px; font-size:10px;">Abrir ›</span>
             </div>
             <div style="border:1px solid #E5E7EB; border-left:4px solid #D50856; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0038 · Clínica San Lucas <span class="badge b-mag">CXC</span></div>
+                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0038 · Clínica Modelo Demo <span class="badge b-mag">CXC</span></div>
                 <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán CRM: <mark style="background:#FCE7F1; color:#D50856; font-weight:700; padding:0 3px;">ALB-2026-0409</mark> · Fusor unidad imagen</div>
               </div>
               <span class="btn btn-navy" style="padding:4px 9px; font-size:10px;">Abrir ›</span>
@@ -487,16 +487,16 @@ const SHOT_DEFS = [
               <div style="padding:10px 12px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="avatar" style="background:#D50856; width:26px; height:26px; font-size:10px;">CJ</span>
+                    <span class="avatar" style="background:#D50856; width:26px; height:26px; font-size:10px;">EN</span>
                     <div>
-                      <div style="font-size:13px; font-weight:800; color:#222;">CEE Niño Jesús</div>
-                      <div style="font-size:9.5px; color:#666;">📍 San Juan de Dios, 16, Cabra</div>
+                      <div style="font-size:13px; font-weight:800; color:#222;">Empresa Ejemplo Norte</div>
+                      <div style="font-size:9.5px; color:#666;">📍 Calle Ejemplo, 10, Ciudad Demo</div>
                     </div>
                   </div>
-                  <span class="badge b-grey">G-14002211</span>
+                  <span class="badge b-grey">B-00000001</span>
                 </div>
                 <div style="font-size:10px; color:#353740; margin-top:6px;">
-                  📞 Pepe Alba · <strong style="color:#012067;">677 048 932</strong>
+                  📞 Contacto Ejemplo · <strong style="color:#012067;">600 000 101</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; margin-top:7px; padding-top:6px; font-size:9.5px;">
                   <span><strong style="color:#012067;">3 partes</strong> · <strong style="color:#D50856;">1 activo</strong></span>
@@ -519,15 +519,15 @@ const SHOT_DEFS = [
                 Alta Manual o en Paso 1 + Detector de Duplicados
               </div>
               <div style="display:grid; grid-template-columns:1.35fr 0.65fr; gap:7px; margin-bottom:8px;">
-                <div><span class="label-mock">Nombre / Razón social *</span><div class="input-mock" style="background:#fff; border-color:#012067;">C.E.E. Nino Jesus S.L.</div></div>
-                <div><span class="label-mock">CIF / NIF</span><div class="input-mock">G14002211</div></div>
+                <div><span class="label-mock">Nombre / Razón social *</span><div class="input-mock" style="background:#fff; border-color:#012067;">Empresa Ejemplo Norte S.L.</div></div>
+                <div><span class="label-mock">CIF / NIF</span><div class="input-mock">B00000001</div></div>
               </div>
 
               <div style="background:#FFFBEB; border:1px solid #FCD34D; padding:8px 9px; font-size:9.5px; color:#78350F; margin-bottom:8px; position:relative;">
                 <div style="font-weight:800; margin-bottom:4px;">⚠ Posible cliente duplicado detectado (1)</div>
                 <div style="background:rgba(255,255,255,0.85); border:1px solid #FDE68A; padding:5px 7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
                   <div>
-                    <strong style="color:#222;">CEE Niño Jesús</strong> · G-14002211<br/>
+                    <strong style="color:#222;">Empresa Ejemplo Norte</strong> · B-00000001<br/>
                     <span style="font-size:8.5px; color:#92400E;">Mismo CIF / NIF (no bloquea si es sede distinta)</span>
                   </div>
                   <span class="btn btn-navy" style="padding:4px 7px; font-size:8.5px;">Usar este</span>
@@ -562,10 +562,10 @@ const SHOT_DEFS = [
           <!-- Modal Header -->
           <div style="background:#012067; color:#fff; padding:11px 14px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center; position:relative;">
             <div style="display:flex; align-items:center; gap:10px;">
-              <span class="avatar" style="background:#D50856; width:30px; height:30px; font-size:11px;">CJ</span>
+              <span class="avatar" style="background:#D50856; width:30px; height:30px; font-size:11px;">EN</span>
               <div>
-                <div style="font-size:14px; font-weight:800;">CEE Niño Jesús</div>
-                <div style="font-size:10px; opacity:0.9;">CIF: G-14002211 &nbsp;<span style="background:rgba(255,255,255,0.18); padding:1px 6px; border-radius:3px;">📋 Copiar CIF</span></div>
+                <div style="font-size:14px; font-weight:800;">Empresa Ejemplo Norte</div>
+                <div style="font-size:10px; opacity:0.9;">CIF: B-00000001 &nbsp;<span style="background:rgba(255,255,255,0.18); padding:1px 6px; border-radius:3px;">📋 Copiar CIF</span></div>
               </div>
             </div>
             <span style="font-size:16px; opacity:0.8;">✕</span>
@@ -597,7 +597,7 @@ const SHOT_DEFS = [
             <div style="background:#F7F7F7; border:1px solid #DDD; border-radius:6px; padding:9px 11px; display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:10px; position:relative;">
               <div>
                 <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Dirección</div>
-                <div style="font-weight:700; color:#222; margin:2px 0;">San Juan de Dios, 16, 14940, Cabra</div>
+                <div style="font-weight:700; color:#222; margin:2px 0;">Calle Ejemplo, 10, 00001, Ciudad Demo</div>
                 <div style="display:flex; gap:10px; font-weight:700;">
                   <span style="color:#D50856;">Abrir en Google Maps ↗</span>
                   <span style="color:#012067;">📋 Copiar dirección</span>
@@ -605,9 +605,9 @@ const SHOT_DEFS = [
               </div>
               <div>
                 <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Contacto Principal</div>
-                <div style="font-weight:700; color:#222; margin:2px 0;">Pepe Alba</div>
+                <div style="font-weight:700; color:#222; margin:2px 0;">Contacto Ejemplo</div>
                 <div style="display:flex; gap:10px; font-weight:700;">
-                  <span style="color:#012067;">📞 677048932</span>
+                  <span style="color:#012067;">📞 600000101</span>
                   <span style="color:#1A7A4A;">💬 WhatsApp</span>
                   <span style="color:#004876;">✉ Email</span>
                 </div>
@@ -639,11 +639,11 @@ const SHOT_DEFS = [
               </div>
               <div class="card" style="padding:8px 10px; border-left:4px solid #012067; display:flex; justify-content:space-between; align-items:center;">
                 <div style="font-size:10px;">
-                  <strong style="color:#012067;">VS-2026-0027</strong>
+                  <strong style="color:#012067;">VS-2026-0101</strong>
                   <span class="badge b-plum">TECH</span>
                   <span class="badge b-petrol">• INSTALACIÓN</span>
                   <span class="badge b-grey">• PENDIENTE</span>
-                  <div style="color:#353740; margin-top:3px;">Instalación de 7 paneles interactivos SMART y reubicación de aula.</div>
+                  <div style="color:#353740; margin-top:3px;">Instalación de 2 pantallas interactivas de demostración en sala de formación.</div>
                 </div>
                 <span style="color:#012067; font-weight:800;">›</span>
               </div>
@@ -721,7 +721,7 @@ const SHOT_DEFS = [
             <div style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; align-items:end; position:relative;">
               <div>
                 <span class="label-mock" style="color:#222;">Cliente * (elige de la lista o créalo abajo)</span>
-                <div class="input-mock" style="background:#fff; border-color:#012067;">Clínica San Lucas S.L. (Huelva) ⌄</div>
+                <div class="input-mock" style="background:#fff; border-color:#012067;">Clínica Modelo Demo S.L. (Ciudad Demo) ⌄</div>
               </div>
               <div style="display:flex; justify-content:flex-end;">
                 <span class="btn btn-navy">Siguiente →</span>
@@ -780,7 +780,7 @@ const SHOT_DEFS = [
                 Paso 3 · Asignación, Fechas y Resumen
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:8px;">
-                <div><span class="label-mock">Asignar a técnico *</span><div class="input-mock">Felipe García</div></div>
+                <div><span class="label-mock">Asignar a técnico *</span><div class="input-mock">Técnico Demo 1</div></div>
                 <div><span class="label-mock">Fecha límite / Objetivo</span><div class="input-mock">15/12/2026 (solo fecha)</div></div>
               </div>
               <div style="background:#F7F7F7; border-left:4px solid #012067; padding:9px 11px; font-size:10px;">
@@ -790,10 +790,10 @@ const SHOT_DEFS = [
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
                   <div><span class="label-mock" style="margin:0;">Departamento</span><strong>Tech</strong></div>
                   <div><span class="label-mock" style="margin:0;">Tipo</span><strong>Incidencia CXC</strong></div>
-                  <div><span class="label-mock" style="margin:0;">Cliente</span><strong>Clínica San Lucas</strong></div>
+                  <div><span class="label-mock" style="margin:0;">Cliente</span><strong>Clínica Modelo Demo</strong></div>
                   <div><span class="label-mock" style="margin:0;">Máquina externa</span><strong>Sí (S/N opcional)</strong></div>
                   <div style="grid-column:1/-1; border-top:1px solid #ddd; padding-top:5px; display:flex; align-items:center; gap:6px;">
-                    <span class="avatar" style="background:#5E3654;">FE</span> <strong>Asignado a: Felipe García</strong>
+                    <span class="avatar" style="background:#5E3654;">T1</span> <strong>Asignado a: Técnico Demo 1</strong>
                   </div>
                 </div>
               </div>
@@ -842,11 +842,11 @@ const SHOT_DEFS = [
                   <div><strong style="font-size:11px; color:#012067;">VS-2026-0049</strong> <span class="badge b-petrol">PROJECT</span> <span class="badge b-petrol">• MONTAJE</span></div>
                   <span class="badge b-warn">• MEDIA</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Instituto Costa Luz</div>
+                <div style="font-size:14px; font-weight:700; margin-top:4px;">Centro Ejemplo Sur</div>
                 <div style="font-size:10.5px; color:#004876; font-weight:600; margin-top:2px;">📅 Acordada: 18/12 · 08:30</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
                   <div><span class="badge b-navy">• PENDIENTE</span> <span style="color:#666;">Hoy · 10/12</span></div>
-                  <div><span class="avatar" style="background:#004876;">CR</span> Carlos Ruiz ›</div>
+                  <div><span class="avatar" style="background:#004876;">T2</span> Técnico Demo 2 ›</div>
                 </div>
               </div>
               <div class="pin p-navy" style="top:10px; right:10px;">2</div>
@@ -856,10 +856,10 @@ const SHOT_DEFS = [
             <div class="card" style="border-left:5px solid #1A7A4A; position:relative;">
               <div style="padding:11px 13px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0002</strong> <span class="badge b-plum">TECH</span> <span class="badge b-petrol">• INSTALACIÓN</span></div>
+                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0103</strong> <span class="badge b-plum">TECH</span> <span class="badge b-petrol">• INSTALACIÓN</span></div>
                   <span class="badge b-mag">• ALTA</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Farmacia central</div>
+                <div style="font-size:14px; font-weight:700; margin-top:4px;">Comercio Ejemplo Central</div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
                   <div><span class="badge b-ok">• COMPLETADA</span> <span style="color:#666;">Eliminado 3/12</span></div>
                   <div style="color:#666;">👤 Sin asignar ›</div>
@@ -894,7 +894,7 @@ const SHOT_DEFS = [
             <div>
               <span style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0045</span>
               <span class="badge b-plum">TECH</span> <span class="badge b-mag">• CXC</span> <span class="badge b-warn">• EN PROCESO</span>
-              <div style="font-size:14px; font-weight:800; margin-top:2px;">Clínica San Lucas S.L.</div>
+              <div style="font-size:14px; font-weight:800; margin-top:2px;">Clínica Modelo Demo S.L.</div>
             </div>
             <div style="display:flex; gap:5px;">
               <span class="btn btn-out" style="padding:4px 8px; font-size:9.5px;">Pendiente</span>
@@ -957,7 +957,7 @@ const SHOT_DEFS = [
             </div>
             <div class="card" style="padding:8px; font-size:10px;">
               <strong style="color:#012067;">Firma Digital Cliente</strong>
-              <div style="height:40px; border:1px dashed #ccc; background:#F7F7F7; display:flex; align-items:center; justify-content:center; color:#012067; font-style:italic; margin-top:4px;">✍ Firmado: Ana Morales</div>
+              <div style="height:40px; border:1px dashed #ccc; background:#F7F7F7; display:flex; align-items:center; justify-content:center; color:#012067; font-style:italic; margin-top:4px;">✍ Firmado: Persona Contacto Demo</div>
             </div>
           </div>
           <div style="background:#fff; border-top:1px solid #ddd; padding:7px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; text-align:center;">
@@ -990,7 +990,7 @@ const SHOT_DEFS = [
               </div>
               <div style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:7px; margin-bottom:6px;">
                 <div><span class="label-mock">Nº Albarán * (Obligatorio)</span><div class="input-mock" style="background:#fff; border-color:#1A7A4A;">ALB-2026-8834</div></div>
-                <div><span class="label-mock">Bultos / Estado</span><div class="input-mock">7 / 7 cajas OK</div></div>
+                <div><span class="label-mock">Bultos / Estado</span><div class="input-mock">2 / 2 bultos OK</div></div>
               </div>
               <div style="font-size:9.5px; color:#353740;">
                 Añade tantos bloques como albaranes lleguen a obra. Sin el nº de albarán el sistema no permite marcar el cotejo como realizado.
@@ -1004,8 +1004,8 @@ const SHOT_DEFS = [
                 <span class="badge b-grey">Trazabilidad</span>
               </div>
               <div style="background:#F7F7F7; border:1px solid #DDD; padding:7px 9px; font-size:10px; margin-bottom:6px;">
-                <strong>Felipe García</strong> <span style="color:#666;">· 11/12 10:15 · <em>Editado por Laura N.</em></span><br/>
-                Ubicados 7 paneles SMART en planta 2; comprobada toma eléctrica y red LAN.
+                <strong>Técnico Demo 1</strong> <span style="color:#666;">· 11/12 10:15 · <em>Editado por Admin Demo</em></span><br/>
+                Instaladas 2 pantallas interactivas de ejemplo en planta 1; comprobada red eléctrica y LAN.
                 <div style="margin-top:4px; color:#012067; font-weight:700; font-size:9px;">✏ Editar nota &nbsp;·&nbsp; 🗑 Eliminar</div>
               </div>
               <div style="font-size:9.5px; color:#004876; font-weight:700;">
@@ -1028,7 +1028,7 @@ const SHOT_DEFS = [
                 </svg>
               </div>
               <div style="display:grid; grid-template-columns:1.4fr 0.6fr; gap:7px; align-items:end;">
-                <div><span class="label-mock">Nombre y apellidos del firmante</span><div class="input-mock">Pepe Alba (Dirección Centro)</div></div>
+                <div><span class="label-mock">Nombre y apellidos del firmante</span><div class="input-mock">Contacto Ejemplo (Dirección)</div></div>
                 <span class="btn btn-out" style="padding:6px; font-size:9.5px;">↺ Repetir</span>
               </div>
               <div class="pin" style="top:7px; right:82px;">3</div>
@@ -1074,7 +1074,7 @@ const SHOT_DEFS = [
               </div>
               <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; background:rgba(207,9,94,0.04); box-shadow:inset 0 0 0 2px #D50856; position:relative;">
                 16
-                <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-left:-5px; margin-right:-5px; white-space:nowrap;">[2/3] Colegio Miramar</div>
+                <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-left:-5px; margin-right:-5px; white-space:nowrap;">[2/3] Centro Formativo Ejemplo</div>
               </div>
               <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
                 17
@@ -1095,8 +1095,8 @@ const SHOT_DEFS = [
                 <span class="badge b-petrol">1 evento</span>
               </div>
               <div style="font-size:10px;">
-                <strong>VS-2026-0046</strong> · <span class="badge b-petrol">MONTAJE · DÍA 2/3</span> · <strong>Colegio Miramar</strong><br/>
-                <span style="color:#666;">Técnico: Carlos Ruiz · 09:00 · 3 días asignados (15–17 dic)</span>
+                <strong>VS-2026-0046</strong> · <span class="badge b-petrol">MONTAJE · DÍA 2/3</span> · <strong>Centro Formativo Ejemplo</strong><br/>
+                <span style="color:#666;">Técnico: Técnico Demo 2 · 09:00 · 3 días asignados (15–17 dic)</span>
               </div>
               <div class="pin" style="top:-10px; right:8px;">2</div>
             </div>
@@ -1108,12 +1108,12 @@ const SHOT_DEFS = [
             <div class="card" style="border-left:5px solid #012067; position:relative;">
               <div style="padding:10px 12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:10.5px; color:#012067;">VS-2026-0029</strong> <span class="badge b-plum">TECH</span></div>
+                  <div><strong style="font-size:10.5px; color:#012067;">VS-2026-0102</strong> <span class="badge b-plum">TECH</span></div>
                   <span class="badge b-grey">PENDIENTE</span>
                 </div>
-                <div style="font-size:13px; font-weight:800; margin-top:3px;">Obispado Provincial</div>
+                <div style="font-size:13px; font-weight:800; margin-top:3px;">Oficinas Corporativas Demo</div>
                 <div style="font-size:10px; color:#004876; font-weight:600; margin-top:2px;">Panel 75" + Soporte pared</div>
-                <div style="font-size:9.5px; color:#666; margin-top:5px;"><span class="avatar" style="background:#5E3654;">FE</span> Felipe García</div>
+                <div style="font-size:9.5px; color:#666; margin-top:5px;"><span class="avatar" style="background:#5E3654;">T1</span> Técnico Demo 1</div>
               </div>
               <div style="background:rgba(207,9,94,0.08); border-top:1px solid rgba(207,9,94,0.22); padding:7px 10px; display:flex; justify-content:space-between; align-items:center;">
                 <span style="font-size:9.5px; font-weight:700; color:#D50856;">Sin fecha acordada</span>
@@ -1228,24 +1228,24 @@ const SHOT_DEFS = [
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div style="display:flex; align-items:center; gap:7px;">
                   <span style="width:8px; height:8px; border-radius:50%; background:#1A7A4A; display:inline-block;"></span>
-                  <span class="avatar" style="background:#012067;">LN</span>
-                  <div><strong>Laura Navarro</strong> <span class="badge b-mag">ADMIN</span><br/><span style="color:#666; font-size:9px;">En línea ahora · Acceso Global 360°</span></div>
+                  <span class="avatar" style="background:#012067;">AD</span>
+                  <div><strong>Admin Demo</strong> <span class="badge b-mag">ADMIN</span><br/><span style="color:#666; font-size:9px;">En línea ahora · Acceso Global 360°</span></div>
                 </div>
                 <span style="font-size:9px; color:#012067; font-weight:700;">🔑 Clave</span>
               </div>
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div style="display:flex; align-items:center; gap:7px;">
                   <span style="width:8px; height:8px; border-radius:50%; background:#1A7A4A; display:inline-block;"></span>
-                  <span class="avatar" style="background:#5E3654;">MG</span>
-                  <div><strong>Marta Gómez</strong> <span class="badge b-plum">COORD TECH</span><br/><span style="color:#666; font-size:9px;">Hereda historial completo de Tech</span></div>
+                  <span class="avatar" style="background:#5E3654;">CD</span>
+                  <div><strong>Coord. Demo</strong> <span class="badge b-plum">COORD TECH</span><br/><span style="color:#666; font-size:9px;">Hereda historial completo de Tech</span></div>
                 </div>
                 <span style="font-size:9px; color:#D40000; font-weight:700;">🗑 Baja Admin</span>
               </div>
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div style="display:flex; align-items:center; gap:7px;">
                   <span style="width:8px; height:8px; border-radius:50%; background:#9B9B9B; display:inline-block;"></span>
-                  <span class="avatar" style="background:#004876;">CR</span>
-                  <div><strong>Carlos Ruiz</strong> <span class="badge b-petrol">TÉC. PROJECT</span><br/><span style="color:#666; font-size:9px;">Solo ve Montajes y Tareas Project</span></div>
+                  <span class="avatar" style="background:#004876;">T2</span>
+                  <div><strong>Técnico Demo 2</strong> <span class="badge b-petrol">TÉC. PROJECT</span><br/><span style="color:#666; font-size:9px;">Solo ve Montajes y Tareas Project</span></div>
                 </div>
                 <span style="font-size:9px; color:#012067; font-weight:700;">✏ Editar</span>
               </div>
@@ -1311,7 +1311,7 @@ const SHOT_DEFS = [
               <div style="display:flex; flex-direction:column; gap:6px; font-size:10px;">
                 <div style="background:#FDF2F8; border-left:3px solid #D50856; padding:6px 8px;">
                   <strong>VS-2026-0045 · Modificado por Admin</strong><br/>
-                  <span style="color:#666;">Laura Navarro (Admin) cambió técnico asignado y adjuntó Documento de Interés.</span>
+                  <span style="color:#666;">Admin Demo (Admin) cambió técnico asignado y adjuntó Documento de Interés.</span>
                 </div>
                 <div style="background:#EFF6FF; border-left:3px solid #004876; padding:6px 8px;">
                   <strong>☀ Resumen Matutino (08:00)</strong><br/>
