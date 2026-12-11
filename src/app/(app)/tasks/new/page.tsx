@@ -57,19 +57,11 @@ import {
   type Customer,
   type Department,
   type InstallationProductItem,
-  type MaterialItem,
   type PartCatalogItem,
   type Profile,
   type TaskPriority,
   type TaskType,
 } from '@/types/database';
-
-interface DraftPieceRow {
-  id: string;
-  name: string;
-  ref: string;
-  qty: string;
-}
 
 interface DraftInstallationProductRow {
   id: string;
@@ -137,14 +129,10 @@ function NewTaskContent() {
   const [orderFile, setOrderFile] = useState<File | null>(null);
   const [interestFiles, setInterestFiles] = useState<File[]>([]);
 
-  // Incidencia CXC (copias y piezas con botón +)
+  // Incidencia CXC (máquina externa y copias)
   const [isExternalMachine, setIsExternalMachine] = useState(false);
   const [meterBw, setMeterBw] = useState('');
   const [meterColor, setMeterColor] = useState('');
-  const [cxcPieces, setCxcPieces] = useState<DraftPieceRow[]>([
-    { id: 'piece-1', name: '', ref: '', qty: '1' },
-  ]);
-  const [crmDeliveryNote, setCrmDeliveryNote] = useState('');
 
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
@@ -290,23 +278,6 @@ function NewTaskContent() {
     }
   };
 
-  const addCxcPieceRow = () => {
-    setCxcPieces((prev) => [
-      ...prev,
-      { id: `piece-${Date.now()}-${prev.length + 1}`, name: '', ref: '', qty: '1' },
-    ]);
-  };
-
-  const updateCxcPieceRow = (id: string, field: keyof DraftPieceRow, value: string) => {
-    setCxcPieces((prev) =>
-      prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
-    );
-  };
-
-  const removeCxcPieceRow = (id: string) => {
-    setCxcPieces((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.id !== id)));
-  };
-
   const addInstallationProductRow = () => {
     setInstallationProducts((prev) => [
       ...prev,
@@ -393,15 +364,6 @@ function NewTaskContent() {
       return next;
     });
   };
-
-  const normalizedMaterials: MaterialItem[] = cxcPieces
-    .filter((r) => r.name.trim().length > 0)
-    .map((r) => ({
-      id: r.id,
-      name: r.name.trim(),
-      ref: r.ref.trim() || undefined,
-      qty: Math.max(1, parseInt(r.qty, 10) || 1),
-    }));
 
   const normalizedInstallationProducts: InstallationProductItem[] = installationProducts
     .filter((r) => r.name.trim().length > 0)
@@ -501,26 +463,16 @@ function NewTaskContent() {
           meter_color: parsedColor,
           is_external_machine:
             taskType === 'cxc_incident' ? isExternalMachine : undefined,
-          materials_used: taskType === 'cxc_incident' ? normalizedMaterials : undefined,
-          crm_delivery_note:
-            taskType === 'cxc_incident' && normalizedMaterials.length > 0
-              ? crmDeliveryNote.trim() || null
-              : undefined,
           installation_products:
             taskType === 'installation' ? normalizedInstallationProducts : undefined,
         },
         profile
       );
 
-      // Registrar automáticamente en Catálogo de Productos / Servicios los elementos escritos manualmente
+      // Registrar automáticamente en Catálogo de Productos / Servicios los productos añadidos manualmente en Instalación/Montaje
       if (taskType === 'installation' && normalizedInstallationProducts.length > 0) {
         await ensurePartsCatalogItems(
           normalizedInstallationProducts.map((p) => ({ name: p.name })),
-          { department: effectiveDepartment, createdBy: profile.id }
-        );
-      } else if (taskType === 'cxc_incident' && normalizedMaterials.length > 0) {
-        await ensurePartsCatalogItems(
-          normalizedMaterials.map((m) => ({ name: m.name, ref: m.ref })),
           { department: effectiveDepartment, createdBy: profile.id }
         );
       }
@@ -1325,143 +1277,6 @@ function NewTaskContent() {
                     className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                   />
                 </div>
-
-                {/* Piezas dinámicas con botón + */}
-                <div className="space-y-2 pt-2 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold uppercase text-navy">
-                      Piezas a utilizar (opcional)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={addCxcPieceRow}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy text-white text-xs font-bold hover:bg-navy-dark"
-                      aria-label="Añadir fila de pieza"
-                    >
-                      <Plus size={14} /> Añadir pieza
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    {cxcPieces.map((row, idx) => {
-                      const rowKey = `cxc-${row.id}`;
-                      const rowSuggestions = getCatalogSuggestions(row.name);
-                      const showDropdown =
-                        activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
-                      return (
-                        <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                          <div className="col-span-6 relative">
-                            <input
-                              type="text"
-                              value={row.name}
-                              onFocus={() => setActiveCatalogRowKey(rowKey)}
-                              onBlur={() =>
-                                setTimeout(
-                                  () =>
-                                    setActiveCatalogRowKey((curr) =>
-                                      curr === rowKey ? null : curr
-                                    ),
-                                  150
-                                )
-                              }
-                              onChange={(e) => {
-                                updateCxcPieceRow(row.id, 'name', e.target.value);
-                                setActiveCatalogRowKey(rowKey);
-                              }}
-                              placeholder={`Pieza ${idx + 1} (catálogo)`}
-                              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                            />
-                            {showDropdown && (
-                              <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-44 overflow-y-auto divide-y divide-border/50">
-                                {rowSuggestions.map((part) => (
-                                  <button
-                                    key={part.id}
-                                    type="button"
-                                    onMouseDown={(e) => {
-                                      e.preventDefault();
-                                      setCxcPieces((prev) =>
-                                        prev.map((r) =>
-                                          r.id === row.id
-                                            ? { ...r, name: part.name, ref: part.ref || r.ref }
-                                            : r
-                                        )
-                                      );
-                                      setActiveCatalogRowKey(null);
-                                    }}
-                                    className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
-                                  >
-                                    <span className="font-bold text-charcoal truncate">
-                                      {part.name}
-                                    </span>
-                                    <span className="text-[11px] text-mid-grey flex-shrink-0">
-                                      {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                          <input
-                            type="text"
-                            value={row.ref}
-                            onChange={(e) => updateCxcPieceRow(row.id, 'ref', e.target.value)}
-                            placeholder="Ref."
-                            className="col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                          />
-                          <input
-                            type="number"
-                            min={1}
-                            value={row.qty}
-                            onChange={(e) => updateCxcPieceRow(row.id, 'qty', e.target.value)}
-                            className="col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              idx === cxcPieces.length - 1
-                                ? addCxcPieceRow()
-                                : removeCxcPieceRow(row.id)
-                            }
-                            className={`col-span-1 h-9 flex items-center justify-center ${
-                              idx === cxcPieces.length - 1
-                                ? 'bg-navy text-white hover:bg-navy-dark'
-                                : 'border border-border text-mid-grey hover:text-danger'
-                            }`}
-                            aria-label={
-                              idx === cxcPieces.length - 1 ? 'Añadir pieza' : 'Quitar pieza'
-                            }
-                          >
-                            {idx === cxcPieces.length - 1 ? (
-                              <Plus size={15} />
-                            ) : (
-                              <Trash2 size={14} />
-                            )}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {normalizedMaterials.length > 0 && (
-                    <div className="pt-2 border-t border-border/70">
-                      <label
-                        htmlFor="cxc-crm-delivery-note"
-                        className="block text-xs font-bold uppercase text-mid-grey mb-1"
-                      >
-                        Nº de albarán de CRM (opcional)
-                      </label>
-                      <input
-                        id="cxc-crm-delivery-note"
-                        type="text"
-                        value={crmDeliveryNote}
-                        onChange={(e) => setCrmDeliveryNote(e.target.value)}
-                        placeholder="Ej. ALB-CRM-2026-0045"
-                        aria-label="Nº de albarán de CRM"
-                        className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                      />
-                    </div>
-                  )}
-                </div>
               </>
             )}
 
@@ -1765,26 +1580,6 @@ function NewTaskContent() {
                         B/N {meterBw || '—'} · Color {meterColor || '—'}
                       </dd>
                     </div>
-                    <div className="sm:col-span-2">
-                      <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
-                        Piezas previstas
-                      </dt>
-                      <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
-                        {normalizedMaterials.length > 0
-                          ? normalizedMaterials.map((m) => `${m.name} (x${m.qty})`).join(', ')
-                          : 'Ninguna añadida'}
-                      </dd>
-                    </div>
-                    {normalizedMaterials.length > 0 && crmDeliveryNote.trim() && (
-                      <div className="sm:col-span-2">
-                        <dt className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
-                          Nº de albarán de CRM
-                        </dt>
-                        <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 tabular-nums">
-                          {crmDeliveryNote.trim()}
-                        </dd>
-                      </div>
-                    )}
                   </>
                 )}
 

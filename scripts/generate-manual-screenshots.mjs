@@ -765,19 +765,11 @@ const SHOT_DEFS = [
               <div class="pin p-navy" style="top:12px; right:-6px;">2</div>
             </div>
             <div style="position:relative;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span class="label-mock" style="margin:0; color:#012067;">Piezas a utilizar (Catálogo)</span>
-                <span class="btn btn-navy" style="padding:2px 6px; font-size:9px;">+ Añadir pieza</span>
+              <span class="label-mock" style="color:#012067;">Descripción de la incidencia CXC *</span>
+              <div class="input-mock" style="background:#fff; border-color:#012067; min-height:54px; font-weight:500;">
+                Atasco repetido en bandeja bypass y líneas verticales en impresión a color. Revisar fusor y rodillos al llegar a cliente.
               </div>
-              <div style="display:grid; grid-template-columns:2fr 1fr 0.5fr; gap:5px;">
-                <div class="input-mock" style="background:#fff; border-color:#012067;">Fusor Ricoh IM</div>
-                <div class="input-mock">D241-40</div>
-                <div class="input-mock" style="text-align:center;">1</div>
-              </div>
-              <div style="background:#fff; border:1px solid #012067; padding:5px 8px; font-size:9.5px; box-shadow:0 4px 10px rgba(0,0,0,0.08);">
-                <strong>Fusor Ricoh IM C3000</strong> <span style="float:right; color:#666;">Ref. D241-40</span>
-              </div>
-              <div class="pin" style="bottom:-10px; right:10px;">3</div>
+              <div class="pin" style="bottom:-8px; right:8px;">3</div>
             </div>
           </div>
 

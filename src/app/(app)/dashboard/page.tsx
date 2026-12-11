@@ -158,12 +158,12 @@ export default function DashboardPage() {
   const notificationsHeaderButton = (
     <Link href="/notifications">
       <Button
-        variant="secondary"
+        variant="onDark"
         size="sm"
         className={
           unreadCount > 0
-            ? 'border-magenta bg-magenta/25 text-white hover:bg-magenta/35 shadow-[0_0_16px_rgba(207,9,94,0.35)]'
-            : 'border-white/50 text-white hover:bg-white/10'
+            ? '!border-magenta !bg-magenta/25 hover:!bg-magenta/35 shadow-[0_0_16px_rgba(213,8,86,0.35)]'
+            : ''
         }
       >
         <Bell size={15} className={unreadCount > 0 ? 'notif-bell-ring' : ''} />
@@ -220,11 +220,7 @@ export default function DashboardPage() {
             <>
               <span className="hidden sm:inline-flex">{notificationsHeaderButton}</span>
               <Link href="/reports" className="hidden sm:inline-flex">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="border-white/50 text-white hover:bg-white/10"
-                >
+                <Button variant="onDark" size="sm">
                   <BarChart3 size={15} /> Informes
                 </Button>
               </Link>
@@ -237,11 +233,7 @@ export default function DashboardPage() {
           ) : (
             <>
               <Link href="/tasks">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="border-white/50 text-white hover:bg-white/10"
-                >
+                <Button variant="onDark" size="sm">
                   Mis tareas <ArrowRight size={14} />
                 </Button>
               </Link>

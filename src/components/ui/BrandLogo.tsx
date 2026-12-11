@@ -7,13 +7,13 @@ interface BrandLogoProps {
 
 /**
  * Marca tipográfica corporativa VistaSatPRO en Poppins con acento magenta (#D50856).
- * No renderiza logotipos externos.
+ * En versión oscura (sidebar PC) mantiene Vista y PRO en blanco puro sobre azul marino.
  */
 export function BrandLogo({ variant = 'light', className = '' }: BrandLogoProps) {
   if (variant === 'collapsed') {
     return (
       <span
-        className={`inline-flex items-center justify-center w-9 h-9 bg-navy text-white rounded-[3px] font-semibold text-xs tracking-tight select-none relative ${className}`}
+        className={`inline-flex items-center justify-center w-9 h-9 bg-white/10 border border-white/15 text-white rounded-[3px] font-semibold text-xs tracking-tight select-none relative ${className}`}
         aria-label="VistaSatPRO"
       >
         V<span className="text-magenta">S</span>
@@ -25,13 +25,9 @@ export function BrandLogo({ variant = 'light', className = '' }: BrandLogoProps)
     );
   }
 
-  const textSize =
-    variant === 'login'
-      ? 'text-2xl'
-      : 'text-lg';
-
+  const textSize = variant === 'login' ? 'text-2xl' : 'text-lg';
   const baseColor = variant === 'dark' ? 'text-white' : 'text-navy';
-  const proColor = variant === 'dark' ? 'text-white/90' : 'text-navy-dark';
+  const proColor = variant === 'dark' ? 'text-white' : 'text-navy-dark';
 
   return (
     <span

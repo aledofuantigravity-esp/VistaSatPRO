@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes } from 'react';
 import { Loader2 } from 'lucide-react';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'accent' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'accent' | 'secondary' | 'onDark' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
 }
@@ -27,7 +27,9 @@ export function Button({
     accent:
       'bg-magenta text-white border border-magenta hover:bg-white hover:text-magenta active:opacity-90',
     secondary:
-      'bg-white border border-navy-dark text-navy-dark hover:bg-navy-dark hover:text-white active:opacity-90',
+      'bg-transparent border border-navy-dark text-navy-dark hover:bg-navy-dark hover:text-white active:opacity-90',
+    onDark:
+      'bg-transparent border border-white/50 text-white hover:bg-white/15 active:opacity-90',
     danger:
       'bg-danger text-white border border-danger hover:bg-white hover:text-danger active:opacity-90',
     ghost: 'bg-transparent text-dark-grey hover:bg-charcoal/5',

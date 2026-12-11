@@ -226,11 +226,10 @@ function NotificationsContent() {
           {isManager && (
             <Button
               type="button"
-              variant="secondary"
+              variant="onDark"
               size="sm"
               isLoading={digestLoading}
               onClick={handleRequestMorningDigest}
-              className="border-white/50 text-white hover:bg-white/10"
             >
               <Sunrise size={15} /> Resumen hoy
             </Button>
@@ -241,11 +240,7 @@ function NotificationsContent() {
             </Button>
           )}
           <Link href="/profile">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="border-white/50 text-white hover:bg-white/10"
-            >
+            <Button variant="onDark" size="sm">
               <Settings size={15} /> Ajustes Push
             </Button>
           </Link>

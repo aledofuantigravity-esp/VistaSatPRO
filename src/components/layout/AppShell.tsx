@@ -245,18 +245,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           sidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
-        {/* Cabecera blanca alineada con barra superior estilo shop.vistalegre.com */}
+        {/* Cabecera azul corporativa en PC con VistaSatPRO en blanco y magenta */}
         <div
-          className={`h-16 bg-white text-charcoal border-b border-r border-border flex items-center flex-shrink-0 ${
+          className={`h-16 bg-navy text-white border-b border-white/10 flex items-center flex-shrink-0 ${
             sidebarCollapsed ? 'px-2 justify-between gap-1' : 'px-4 justify-between'
           }`}
         >
           <Link href="/dashboard" aria-label="Ir al inicio">
-            <BrandLogo variant={sidebarCollapsed ? 'collapsed' : 'light'} />
+            <BrandLogo variant={sidebarCollapsed ? 'collapsed' : 'dark'} />
           </Link>
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="p-1.5 rounded-[3px] text-navy-dark hover:bg-off-white transition-colors"
+            className="p-1.5 rounded-[3px] text-white/85 hover:text-white hover:bg-white/10 transition-colors"
             aria-label={sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'}
           >
             {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
