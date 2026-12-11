@@ -3,22 +3,40 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   Building2,
+  Check,
   ChevronRight,
+  Copy,
+  Download,
   ExternalLink,
+  FileDown,
+  LayoutGrid,
   Mail,
   MapPin,
+  MessageCircle,
   Pencil,
   Phone,
   Plus,
   Power,
   Search,
   StickyNote,
+  Table2,
   X,
 } from 'lucide-react';
-import { PriorityBadge, StatusBadge } from '@/components/ui/Badge';
+import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  buildCustomersCsv,
+  buildWhatsAppUrl,
+  computeCustomerStats,
+  findPotentialDuplicateCustomers,
+  sortCustomers,
+  type CustomerSortOption,
+} from '@/lib/customer-helpers';
 import {
   createCustomer,
   listCustomers,
@@ -26,7 +44,6 @@ import {
   listTasksByCustomer,
   updateCustomer,
 } from '@/lib/data-service';
-import { matchesAllTokens } from '@/lib/search-helpers';
 import {
   DEPARTMENT_META,
   filterTasksByDepartmentScope,
@@ -34,8 +51,20 @@ import {
   matchesDepartmentScope,
   resolveDepartment,
 } from '@/lib/departments';
+import { matchesAllTokens } from '@/lib/search-helpers';
+import {
+  getTaskTypeShortLabel,
+  getVisibleTaskTypesForScope,
+} from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
-import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
+import {
+  normalizeTaskStatus,
+  resolveTaskType,
+  type Customer,
+  type Profile,
+  type Task,
+  type TaskType,
+} from '@/types/database';
 
 export default function CustomersPage() {
   return <CustomersContent />;
@@ -59,16 +88,24 @@ function CustomersContent() {
   const deferredSearch = useDeferredValue(search);
   const [cityFilter, setCityFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
+  const [onlyWithActiveTasks, setOnlyWithActiveTasks] = useState(false);
+  const [sortBy, setSortBy] = useState<CustomerSortOption>('name_asc');
+  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [loading, setLoading] = useState(!customersLoadedAt);
 
+  // Detalle / Ficha 360° del cliente
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedCustomerTasks, setSelectedCustomerTasks] = useState<Task[]>([]);
   const [loadingCustomerTasks, setLoadingCustomerTasks] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyStateFilter, setHistoryStateFilter] = useState<'all' | 'open' | 'closed'>('all');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<TaskType | 'all'>('all');
+  const [copiedField, setCopiedField] = useState<'tax' | 'address' | null>(null);
+  const [exportingHistoryPdf, setExportingHistoryPdf] = useState(false);
 
+  // Modal crear / editar
   const [editing, setEditing] = useState<Customer | null>(null);
   const [showModal, setShowModal] = useState(false);
-
-  // Campos formulario
   const [name, setName] = useState('');
   const [taxId, setTaxId] = useState('');
   const [address, setAddress] = useState('');
@@ -84,6 +121,31 @@ function CustomersContent() {
   const profileId = profile?.id;
   const profileRole = profile?.role;
   const profileDepartment = profile?.department ?? null;
+
+  const openCustomerDetail = useCallback((customer: Customer) => {
+    setHistorySearch('');
+    setHistoryStateFilter('all');
+    setHistoryTypeFilter('all');
+    setCopiedField(null);
+    setSelectedCustomer(customer);
+  }, []);
+
+  const closeCustomerDetail = useCallback(() => {
+    setSelectedCustomer(null);
+    setCopiedField(null);
+  }, []);
+
+  const copyToClipboard = async (value: string, field: 'tax' | 'address') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(field);
+      setTimeout(() => {
+        setCopiedField((prev) => (prev === field ? null : prev));
+      }, 2000);
+    } catch {
+      // Silencioso si el navegador restringe portapapeles
+    }
+  };
 
   const load = useCallback(
     async (silent = false) => {
@@ -162,6 +224,50 @@ function CustomersContent() {
     [selectedCustomerTasks, effectiveScope]
   );
 
+  const selectedCustomerStats = useMemo(
+    () => computeCustomerStats(scopedSelectedCustomerTasks),
+    [scopedSelectedCustomerTasks]
+  );
+
+  const visibleTaskTypes = useMemo(
+    () => getVisibleTaskTypesForScope(effectiveScope),
+    [effectiveScope]
+  );
+
+  const filteredCustomerTasks = useMemo(() => {
+    return scopedSelectedCustomerTasks.filter((t) => {
+      const st = normalizeTaskStatus(t.status);
+      if (historyStateFilter === 'open' && (st === 'completed' || st === 'cancelled')) {
+        return false;
+      }
+      if (historyStateFilter === 'closed' && st !== 'completed') {
+        return false;
+      }
+      if (historyTypeFilter !== 'all' && resolveTaskType(t) !== historyTypeFilter) {
+        return false;
+      }
+      if (historySearch.trim()) {
+        const haystack = [
+          t.code,
+          t.equipment_ref,
+          t.equipment_sn,
+          t.problem_desc,
+          t.resolution,
+          t.assignee?.full_name,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        if (!matchesAllTokens(haystack, historySearch)) return false;
+      }
+      return true;
+    });
+  }, [
+    scopedSelectedCustomerTasks,
+    historyStateFilter,
+    historyTypeFilter,
+    historySearch,
+  ]);
+
   // Abrir detalle automáticamente si viene `?selected=<id>` desde Búsqueda Global
   useEffect(() => {
     if (customers.length === 0) return;
@@ -180,14 +286,25 @@ function CustomersContent() {
     customers.forEach((c) => {
       if (c.city?.trim()) set.add(c.city.trim());
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
   }, [customers]);
 
+  const customersWithActiveCount = useMemo(
+    () =>
+      customers.filter(
+        (c) => c.is_active && (effectiveCounts[c.id]?.active || 0) > 0
+      ).length,
+    [customers, effectiveCounts]
+  );
+
   const filtered = useMemo(() => {
-    return customers.filter((c) => {
+    const base = customers.filter((c) => {
       if (statusFilter === 'active' && !c.is_active) return false;
       if (statusFilter === 'inactive' && c.is_active) return false;
       if (cityFilter !== 'all' && (c.city?.trim() || '') !== cityFilter) return false;
+      if (onlyWithActiveTasks && (effectiveCounts[c.id]?.active || 0) === 0) {
+        return false;
+      }
       if (deferredSearch.trim()) {
         const text = [
           c.name,
@@ -206,7 +323,28 @@ function CustomersContent() {
       }
       return true;
     });
-  }, [customers, deferredSearch, cityFilter, statusFilter]);
+    return sortCustomers(base, effectiveCounts, sortBy);
+  }, [
+    customers,
+    deferredSearch,
+    cityFilter,
+    statusFilter,
+    onlyWithActiveTasks,
+    effectiveCounts,
+    sortBy,
+  ]);
+
+  const duplicateMatches = useMemo(() => {
+    if (!showModal) return [];
+    return findPotentialDuplicateCustomers(
+      {
+        name,
+        taxId,
+        excludeCustomerId: editing?.id ?? null,
+      },
+      customers
+    );
+  }, [showModal, name, taxId, editing?.id, customers]);
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -286,6 +424,48 @@ function CustomersContent() {
     }
   };
 
+  const handleExportCsv = () => {
+    const csv = buildCustomersCsv(filtered, effectiveCounts);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `VistaSatPRO_clientes_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadHistoryPdf = async () => {
+    if (!selectedCustomer) return;
+    setExportingHistoryPdf(true);
+    try {
+      const filtersApplied: string[] = [];
+      if (historyStateFilter === 'open') filtersApplied.push('Solo abiertos');
+      if (historyStateFilter === 'closed') filtersApplied.push('Solo cerrados');
+      if (historyTypeFilter !== 'all') {
+        filtersApplied.push(
+          `Tipo: ${getTaskTypeShortLabel(
+            historyTypeFilter,
+            effectiveScope === 'all' ? 'tech' : effectiveScope
+          )}`
+        );
+      }
+      if (historySearch.trim()) filtersApplied.push(`Búsqueda: "${historySearch.trim()}"`);
+
+      const { downloadCustomerHistoryPdf } = await import('@/lib/customer-history-pdf');
+      downloadCustomerHistoryPdf({
+        customer: selectedCustomer,
+        tasks: filteredCustomerTasks,
+        viewer: profile,
+        departmentScope: effectiveScope,
+        filterSummary:
+          filtersApplied.length > 0 ? filtersApplied.join(' · ') : undefined,
+      });
+    } finally {
+      setExportingHistoryPdf(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -293,193 +473,556 @@ function CustomersContent() {
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
             <Building2 size={22} className="text-navy" /> Directorio de Clientes
           </h1>
-          <p className="text-xs text-mid-grey mt-0.5">
-            {filtered.length} de {customers.length} clientes · Pulsa en cualquier ficha para ver su historial
+          <p className="text-xs text-mid-grey mt-0.5 tabular-nums">
+            {filtered.length} de {customers.length} clientes · Pulsa en cualquier ficha para ver su historial 360º
           </p>
         </div>
-        <Button variant="accent" size="sm" onClick={openNew}>
-          <Plus size={16} /> Nuevo Cliente
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={filtered.length === 0}
+            onClick={handleExportCsv}
+          >
+            <Download size={15} /> Exportar CSV
+          </Button>
+          <Button variant="accent" size="sm" onClick={openNew}>
+            <Plus size={16} /> Nuevo Cliente
+          </Button>
+        </div>
       </div>
 
-      {/* Buscador y filtros */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-        <div className="relative sm:col-span-2">
-          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar cliente por nombre, CIF, dirección o contacto..."
-            className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal"
-          />
+      {/* Buscador, filtros y selector Tarjetas/Tabla */}
+      <div className="bg-white rounded-md shadow-card border border-border/60 p-3 space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          <div className="relative sm:col-span-2">
+            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar cliente por nombre, CIF, dirección o contacto..."
+              className="w-full pl-10 pr-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+            />
+          </div>
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+            aria-label="Filtrar por ciudad"
+          >
+            <option value="all">Todas las ciudades</option>
+            {availableCities.map((cityName) => (
+              <option key={cityName} value={cityName}>
+                {cityName}
+              </option>
+            ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
+            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+            aria-label="Filtrar por estado"
+          >
+            <option value="active">Solo activos</option>
+            <option value="inactive">Desactivados</option>
+            <option value="all">Todos</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as CustomerSortOption)}
+            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+            aria-label="Ordenar clientes"
+          >
+            <option value="name_asc">Orden: Nombre (A–Z)</option>
+            <option value="active_desc">Orden: Más partes activos</option>
+            <option value="total_desc">Orden: Más historial</option>
+          </select>
         </div>
-        <select
-          value={cityFilter}
-          onChange={(e) => setCityFilter(e.target.value)}
-          className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
-          aria-label="Filtrar por ciudad"
-        >
-          <option value="all">Todas las ciudades</option>
-          {availableCities.map((cityName) => (
-            <option key={cityName} value={cityName}>
-              {cityName}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
-          className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
-          aria-label="Filtrar por estado"
-        >
-          <option value="active">Solo activos</option>
-          <option value="inactive">Desactivados</option>
-          <option value="all">Todos</option>
-        </select>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyWithActiveTasks((prev) => !prev)}
+              aria-pressed={onlyWithActiveTasks}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-sm border transition-colors cursor-pointer tabular-nums ${
+                onlyWithActiveTasks
+                  ? 'bg-magenta text-white border-magenta'
+                  : 'bg-off-white text-dark-grey border-border hover:border-navy'
+              }`}
+            >
+              Solo con partes activos ({customersWithActiveCount})
+            </button>
+
+            {(cityFilter !== 'all' ||
+              statusFilter !== 'active' ||
+              onlyWithActiveTasks ||
+              search.trim()) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCityFilter('all');
+                  setStatusFilter('active');
+                  setOnlyWithActiveTasks(false);
+                  setSearch('');
+                }}
+                className="text-xs font-bold text-navy hover:underline cursor-pointer"
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+
+          <div
+            className="hidden sm:inline-flex border border-border rounded-xs overflow-hidden bg-off-white"
+            role="group"
+            aria-label="Modo de visualización de clientes"
+          >
+            <button
+              type="button"
+              onClick={() => setViewMode('cards')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold cursor-pointer ${
+                viewMode === 'cards'
+                  ? 'bg-navy text-white'
+                  : 'text-mid-grey hover:text-charcoal'
+              }`}
+            >
+              <LayoutGrid size={13} /> Tarjetas
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('table')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold cursor-pointer ${
+                viewMode === 'table'
+                  ? 'bg-navy text-white'
+                  : 'text-mid-grey hover:text-charcoal'
+              }`}
+            >
+              <Table2 size={13} /> Tabla
+            </button>
+          </div>
+        </div>
       </div>
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[1, 2].map((i) => (
-            <div key={i} className="h-36 bg-white rounded-md animate-pulse shadow-card" />
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="bg-white rounded-md shadow-card border border-border/60 border-l-4 border-l-navy/30 p-4 space-y-3 animate-pulse"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-7 h-7 rounded-full bg-bg-input" />
+                  <div className="h-4 w-44 bg-bg-input rounded-xs" />
+                </div>
+                <div className="h-4 w-20 bg-bg-input rounded-xs" />
+              </div>
+              <div className="h-3 w-3/4 bg-off-white rounded-xs" />
+              <div className="h-3 w-1/2 bg-off-white rounded-xs" />
+            </div>
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-md p-8 text-center shadow-card">
-          <p className="font-bold text-charcoal">No hay clientes que coincidan</p>
-          <p className="text-sm text-mid-grey mt-1">
-            Prueba a limpiar el filtro de ciudad o buscar otro término.
-          </p>
-        </div>
+        <EmptyState
+          icon={<Building2 size={22} className="text-navy" />}
+          title="No hay clientes que coincidan"
+          description="Prueba a limpiar los filtros de ciudad, partes activos o búsqueda, o da de alta uno nuevo."
+          action={
+            <Button size="sm" variant="accent" onClick={openNew}>
+              <Plus size={14} /> Nuevo Cliente
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((c) => {
-            const cCount = effectiveCounts[c.id] || { total: 0, active: 0 };
+        <>
+          {/* Vista Tabla (solo escritorio cuando viewMode === 'table') */}
+          {viewMode === 'table' && (
+            <div className="hidden sm:block bg-white rounded-md shadow-card border border-border overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-navy text-white uppercase tracking-wider text-[11px]">
+                    <th className="px-4 py-3">Cliente / CIF</th>
+                    <th className="px-4 py-3">Ubicación</th>
+                    <th className="px-4 py-3">Contacto</th>
+                    <th className="px-4 py-3 text-center">Partes</th>
+                    <th className="px-4 py-3 text-right">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/70">
+                  {filtered.map((c) => {
+                    const cCount = effectiveCounts[c.id] || { total: 0, active: 0 };
+                    const waUrl = buildWhatsAppUrl(c.contact_phone);
+                    const fullAddr = [c.address, c.city].filter(Boolean).join(', ');
+                    return (
+                      <tr
+                        key={c.id}
+                        onClick={() => openCustomerDetail(c)}
+                        className={`hover:bg-off-white/70 transition-colors cursor-pointer ${
+                          !c.is_active ? 'opacity-65' : ''
+                        }`}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar name={c.name} size="sm" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-charcoal">{c.name}</span>
+                                {!c.is_active && (
+                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/15 text-danger rounded-xs">
+                                    Inactivo
+                                  </span>
+                                )}
+                              </div>
+                              {c.tax_id && (
+                                <span className="text-[11px] text-mid-grey tabular-nums">
+                                  {c.tax_id}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-dark-grey">
+                          {fullAddr || <span className="text-mid-grey">—</span>}
+                        </td>
+                        <td
+                          className="px-4 py-3"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="space-y-0.5">
+                            {c.contact_name && (
+                              <p className="font-semibold text-charcoal">{c.contact_name}</p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                              {c.contact_phone && (
+                                <a
+                                  href={`tel:${c.contact_phone.replace(/\s+/g, '')}`}
+                                  className="text-navy font-bold hover:underline tabular-nums"
+                                >
+                                  {c.contact_phone}
+                                </a>
+                              )}
+                              {waUrl && (
+                                <a
+                                  href={waUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-success font-bold hover:underline"
+                                >
+                                  WhatsApp
+                                </a>
+                              )}
+                              {c.contact_email && (
+                                <a
+                                  href={`mailto:${c.contact_email}`}
+                                  className="text-petrol hover:underline truncate max-w-[160px]"
+                                >
+                                  {c.contact_email}
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-center tabular-nums">
+                          <span className="font-bold text-charcoal">{cCount.total}</span>
+                          {cCount.active > 0 && (
+                            <span className="ml-1 px-1.5 py-0.5 rounded-xs bg-magenta/10 text-magenta font-extrabold text-[10px]">
+                              {cCount.active} act.
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          className="px-4 py-3 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-2.5">
+                            {(isCoord || c.created_by === profile.id) && (
+                              <button
+                                type="button"
+                                onClick={() => openEdit(c)}
+                                className="font-bold text-navy hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Pencil size={12} /> Editar
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openCustomerDetail(c)}
+                              className="font-bold text-magenta hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                            >
+                              Ver ficha <ChevronRight size={13} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-            return (
-              <div
-                key={c.id}
-                className={`bg-white rounded-md shadow-card p-4 border-l-4 flex flex-col justify-between gap-3 transition-opacity ${
-                  c.is_active ? 'border-navy' : 'border-light-grey opacity-65'
-                }`}
-              >
+          {/* Vista Tarjetas (siempre en móvil; en escritorio cuando viewMode === 'cards') */}
+          <div
+            className={`${
+              viewMode === 'table' ? 'sm:hidden' : ''
+            } grid grid-cols-1 md:grid-cols-2 gap-4`}
+          >
+            {filtered.map((c) => {
+              const cCount = effectiveCounts[c.id] || { total: 0, active: 0 };
+              const fullAddress = [c.address, c.city].filter(Boolean).join(', ');
+              const mapsUrl = fullAddress
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`
+                : null;
+              const waUrl = buildWhatsAppUrl(c.contact_phone);
+
+              return (
                 <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedCustomer(c)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedCustomer(c);
-                    }
-                  }}
-                  className="cursor-pointer text-left"
+                  key={c.id}
+                  className={`bg-white rounded-md shadow-card border border-border/60 hover:border-navy/35 transition-all border-l-4 overflow-hidden flex flex-col justify-between ${
+                    c.is_active ? 'border-l-navy' : 'border-l-light-grey opacity-65'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-base font-bold text-charcoal">{c.name}</h3>
-                        {!c.is_active && (
-                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/15 text-danger rounded-xs">
-                            Inactivo
+                  <div className="p-4 space-y-2.5">
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => openCustomerDetail(c)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openCustomerDetail(c);
+                        }
+                      }}
+                      className="cursor-pointer text-left"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <UserAvatar name={c.name} size="sm" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="text-base font-bold text-charcoal truncate">
+                                {c.name}
+                              </h3>
+                              {!c.is_active && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/15 text-danger rounded-xs">
+                                  Inactivo
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        {c.tax_id && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 bg-off-white border border-border flex-shrink-0 tabular-nums">
+                            {c.tax_id}
                           </span>
                         )}
                       </div>
+                      {fullAddress && (
+                        <p className="text-xs text-mid-grey flex items-center gap-1 mt-2">
+                          <MapPin size={13} className="text-magenta flex-shrink-0" />
+                          <span className="truncate">{fullAddress}</span>
+                        </p>
+                      )}
+                      {c.contact_phone && (
+                        <p className="text-xs text-dark-grey flex items-center gap-1 mt-1 tabular-nums">
+                          <Phone size={13} className="text-petrol flex-shrink-0" />
+                          {c.contact_name ? `${c.contact_name} · ` : ''}
+                          {c.contact_phone}
+                        </p>
+                      )}
+                      {c.notes && (
+                        <p className="text-xs text-mid-grey flex items-start gap-1 mt-1.5 line-clamp-1 italic">
+                          <StickyNote size={12} className="mt-0.5 flex-shrink-0 text-amber-600" />
+                          {c.notes}
+                        </p>
+                      )}
                     </div>
-                    {c.tax_id && (
-                      <span className="text-[11px] font-bold px-2 py-0.5 bg-off-white border border-border flex-shrink-0">
-                        {c.tax_id}
-                      </span>
-                    )}
-                  </div>
-                  {(c.address || c.city) && (
-                    <p className="text-xs text-mid-grey flex items-center gap-1 mt-1.5">
-                      <MapPin size={13} className="text-magenta flex-shrink-0" />
-                      {[c.address, c.city].filter(Boolean).join(', ')}
-                    </p>
-                  )}
-                  {c.contact_phone && (
-                    <p className="text-xs text-dark-grey flex items-center gap-1 mt-1">
-                      <Phone size={13} className="text-petrol flex-shrink-0" />
-                      {c.contact_name ? `${c.contact_name} · ` : ''}
-                      {c.contact_phone}
-                    </p>
-                  )}
-                  {c.notes && (
-                    <p className="text-xs text-mid-grey flex items-start gap-1 mt-1.5 line-clamp-1 italic">
-                      <StickyNote size={12} className="mt-0.5 flex-shrink-0 text-amber-600" />
-                      {c.notes}
-                    </p>
-                  )}
-                </div>
 
-                <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                  <span className="font-semibold text-mid-grey">
-                    Partes: <strong>{cCount.total}</strong>
-                    {cCount.active > 0 && (
-                      <span className="text-magenta font-bold"> ({cCount.active} activos)</span>
-                    )}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    {(isCoord || c.created_by === profile.id) && (
-                      <button
-                        type="button"
-                        onClick={() => openEdit(c)}
-                        className="font-bold text-navy hover:underline inline-flex items-center gap-1"
-                      >
-                        <Pencil size={12} /> Editar
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCustomer(c)}
-                      className="font-bold text-magenta hover:underline inline-flex items-center gap-0.5"
-                    >
-                      Ver ficha <ChevronRight size={14} />
-                    </button>
+                    <div className="pt-2 border-t border-border/70 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-mid-grey tabular-nums">
+                        Partes: <strong className="text-charcoal">{cCount.total}</strong>
+                        {cCount.active > 0 && (
+                          <span className="text-magenta font-bold">
+                            {' '}
+                            ({cCount.active} activos)
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        {(isCoord || c.created_by === profile.id) && (
+                          <button
+                            type="button"
+                            onClick={() => openEdit(c)}
+                            className="font-bold text-navy hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil size={12} /> Editar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openCustomerDetail(c)}
+                          className="font-bold text-magenta hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          Ver ficha <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    </div>
                   </div>
+
+                  {(mapsUrl || c.contact_phone || waUrl) && (
+                    <div className="grid grid-cols-3 border-t border-border/70 bg-off-white/70 divide-x divide-border/70 text-xs font-bold">
+                      {mapsUrl ? (
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-center gap-1 py-2 px-2 text-navy hover:bg-navy/5"
+                        >
+                          <MapPin size={13} className="text-magenta" /> Maps
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+                      {c.contact_phone ? (
+                        <a
+                          href={`tel:${c.contact_phone.replace(/\s+/g, '')}`}
+                          className="flex items-center justify-center gap-1 py-2 px-2 text-navy hover:bg-navy/5"
+                        >
+                          <Phone size={13} className="text-petrol" /> Llamar
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+                      {waUrl ? (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center justify-center gap-1 py-2 px-2 text-success hover:bg-success/5"
+                        >
+                          <MessageCircle size={13} /> WhatsApp
+                        </a>
+                      ) : (
+                        <span />
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
-      {/* Modal / Drawer de Detalle completo del Cliente */}
+      {/* Modal / Drawer de Detalle 360° del Cliente */}
       {selectedCustomer && (
         <div
           className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSelectedCustomer(null)}
+          onClick={closeCustomerDetail}
         >
           <div
-            className="bg-white w-full sm:max-w-2xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
+            className="bg-white w-full sm:max-w-3xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-navy text-white px-5 py-4 flex items-center justify-between">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold truncate">{selectedCustomer.name}</h2>
-                  {!selectedCustomer.is_active && (
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger text-white rounded-xs">
-                      Inactivo
-                    </span>
+            <div className="bg-navy text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <UserAvatar
+                  name={selectedCustomer.name}
+                  size="md"
+                  className="ring-2 ring-white/25"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-base font-bold truncate">{selectedCustomer.name}</h2>
+                    {!selectedCustomer.is_active && (
+                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger text-white rounded-xs">
+                        Inactivo
+                      </span>
+                    )}
+                  </div>
+                  {selectedCustomer.tax_id && (
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <p className="text-xs text-white/80 tabular-nums">
+                        CIF / NIF: {selectedCustomer.tax_id}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyToClipboard(selectedCustomer.tax_id || '', 'tax')
+                        }
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-white/15 hover:bg-white/25 text-white rounded-xs cursor-pointer"
+                      >
+                        {copiedField === 'tax' ? (
+                          <>
+                            <Check size={10} /> Copiado
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={10} /> Copiar CIF
+                          </>
+                        )}
+                      </button>
+                    </div>
                   )}
                 </div>
-                {selectedCustomer.tax_id && (
-                  <p className="text-xs text-white/75">CIF / NIF: {selectedCustomer.tax_id}</p>
-                )}
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedCustomer(null)}
-                className="p-1 text-white/80 hover:text-white"
+                onClick={closeCustomerDetail}
+                className="p-1 text-white/80 hover:text-white cursor-pointer"
+                aria-label="Cerrar ficha de cliente"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="p-5 overflow-y-auto space-y-5">
+            <div className="p-5 overflow-y-auto space-y-4">
+              {/* Mini-KPIs de ficha 360° */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-2.5 rounded-sm bg-off-white border border-border/70">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-mid-grey">
+                    Total partes
+                  </p>
+                  <p className="text-lg font-extrabold text-navy tabular-nums mt-0.5">
+                    {loadingCustomerTasks ? '…' : selectedCustomerStats.total}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-sm bg-magenta/[0.06] border border-magenta/20">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-magenta">
+                    Abiertos ahora
+                  </p>
+                  <p className="text-lg font-extrabold text-magenta tabular-nums mt-0.5">
+                    {loadingCustomerTasks ? '…' : selectedCustomerStats.active}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-sm bg-success/[0.07] border border-success/20">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-success">
+                    Completados
+                  </p>
+                  <p className="text-lg font-extrabold text-success tabular-nums mt-0.5">
+                    {loadingCustomerTasks ? '…' : selectedCustomerStats.completed}
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-sm bg-petrol/[0.06] border border-petrol/20">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-petrol">
+                    Última visita
+                  </p>
+                  <p className="text-sm font-extrabold text-charcoal tabular-nums mt-1">
+                    {loadingCustomerTasks
+                      ? '…'
+                      : selectedCustomerStats.lastActivityAt
+                      ? new Date(selectedCustomerStats.lastActivityAt).toLocaleDateString(
+                          'es-ES'
+                        )
+                      : 'Sin partes'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Dirección y Contacto Principal con acciones en 1 toque */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-off-white p-4 rounded-sm border border-border">
                 <div className="space-y-1.5">
                   <p className="font-bold uppercase text-mid-grey">Dirección</p>
@@ -493,16 +1036,46 @@ function CustomersContent() {
                       .join(', ') || 'Sin dirección'}
                   </p>
                   {(selectedCustomer.address || selectedCustomer.city) && (
-                    <a
-                      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                        [selectedCustomer.address, selectedCustomer.city].filter(Boolean).join(', ')
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-magenta font-bold hover:underline"
-                    >
-                      Abrir en Google Maps <ExternalLink size={12} />
-                    </a>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                          [selectedCustomer.address, selectedCustomer.city]
+                            .filter(Boolean)
+                            .join(', ')
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-magenta font-bold hover:underline"
+                      >
+                        Abrir en Google Maps <ExternalLink size={12} />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void copyToClipboard(
+                            [
+                              selectedCustomer.address,
+                              selectedCustomer.postal_code,
+                              selectedCustomer.city,
+                            ]
+                              .filter(Boolean)
+                              .join(', '),
+                            'address'
+                          )
+                        }
+                        className="inline-flex items-center gap-1 text-navy font-bold hover:underline cursor-pointer"
+                      >
+                        {copiedField === 'address' ? (
+                          <>
+                            <Check size={12} className="text-success" /> Copiado
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={12} /> Copiar dirección
+                          </>
+                        )}
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -515,15 +1088,25 @@ function CustomersContent() {
                     {selectedCustomer.contact_phone && (
                       <a
                         href={`tel:${selectedCustomer.contact_phone.replace(/\s+/g, '')}`}
-                        className="inline-flex items-center gap-1 text-navy font-bold hover:underline"
+                        className="inline-flex items-center gap-1 text-navy font-bold hover:underline tabular-nums"
                       >
                         <Phone size={12} /> {selectedCustomer.contact_phone}
+                      </a>
+                    )}
+                    {buildWhatsAppUrl(selectedCustomer.contact_phone) && (
+                      <a
+                        href={buildWhatsAppUrl(selectedCustomer.contact_phone)!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-success font-bold hover:underline"
+                      >
+                        <MessageCircle size={12} /> WhatsApp
                       </a>
                     )}
                     {selectedCustomer.contact_email && (
                       <a
                         href={`mailto:${selectedCustomer.contact_email}`}
-                        className="inline-flex items-center gap-1 text-navy font-bold hover:underline"
+                        className="inline-flex items-center gap-1 text-petrol font-bold hover:underline"
                       >
                         <Mail size={12} /> {selectedCustomer.contact_email}
                       </a>
@@ -547,6 +1130,15 @@ function CustomersContent() {
                     <Plus size={14} /> Nueva Tarea para este Cliente
                   </Button>
                 </Link>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  isLoading={exportingHistoryPdf}
+                  disabled={loadingCustomerTasks}
+                  onClick={() => void handleDownloadHistoryPdf()}
+                >
+                  <FileDown size={14} /> Historial PDF
+                </Button>
                 {(isCoord || selectedCustomer.created_by === profile.id) && (
                   <Button
                     size="sm"
@@ -569,20 +1161,88 @@ function CustomersContent() {
                 )}
               </div>
 
-              {/* Historial de partes del cliente */}
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy">
-                  Historial de Partes ({selectedCustomerTasks.length})
-                </h3>
+              {/* Historial de partes del cliente con filtros y buscador */}
+              <div className="space-y-2.5 pt-1 border-t border-border/70">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy tabular-nums">
+                    Historial de Partes (
+                    {filteredCustomerTasks.length === scopedSelectedCustomerTasks.length
+                      ? scopedSelectedCustomerTasks.length
+                      : `${filteredCustomerTasks.length} de ${scopedSelectedCustomerTasks.length}`}
+                    )
+                  </h3>
+                  <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white text-[11px] font-bold">
+                    {(
+                      [
+                        { id: 'all', label: 'Todos' },
+                        { id: 'open', label: 'Abiertos' },
+                        { id: 'closed', label: 'Cerrados' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setHistoryStateFilter(opt.id)}
+                        className={`px-2.5 py-1 cursor-pointer ${
+                          historyStateFilter === opt.id
+                            ? 'bg-navy text-white'
+                            : 'text-mid-grey hover:text-charcoal'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {scopedSelectedCustomerTasks.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="relative sm:col-span-2">
+                      <Search
+                        size={14}
+                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mid-grey"
+                      />
+                      <input
+                        type="search"
+                        value={historySearch}
+                        onChange={(e) => setHistorySearch(e.target.value)}
+                        placeholder="Filtrar historial por código, equipo, S/N o técnico..."
+                        className="w-full pl-8 pr-2.5 py-1.5 bg-bg-input border border-border text-xs text-charcoal"
+                      />
+                    </div>
+                    <select
+                      value={historyTypeFilter}
+                      onChange={(e) =>
+                        setHistoryTypeFilter(e.target.value as TaskType | 'all')
+                      }
+                      className="px-2.5 py-1.5 bg-bg-input border border-border text-xs text-charcoal"
+                      aria-label="Filtrar historial por tipo"
+                    >
+                      <option value="all">Todos los tipos</option>
+                      {visibleTaskTypes.map((tType) => (
+                        <option key={tType} value={tType}>
+                          {getTaskTypeShortLabel(
+                            tType,
+                            effectiveScope === 'all' ? 'tech' : effectiveScope
+                          )}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {loadingCustomerTasks ? (
                   <div className="h-20 bg-off-white rounded-sm animate-pulse" />
-                ) : scopedSelectedCustomerTasks.length === 0 ? (
+                ) : filteredCustomerTasks.length === 0 ? (
                   <p className="text-xs text-mid-grey py-3">
-                    Este cliente aún no tiene partes de trabajo registrados en el ámbito activo.
+                    {scopedSelectedCustomerTasks.length === 0
+                      ? 'Este cliente aún no tiene partes de trabajo registrados en el ámbito activo.'
+                      : 'Ningún parte coincide con los filtros aplicados al historial.'}
                   </p>
                 ) : (
                   <div className="divide-y divide-border border border-border rounded-sm">
-                    {scopedSelectedCustomerTasks.map((t) => {
+                    {filteredCustomerTasks.map((t) => {
+                      const tType = resolveTaskType(t);
                       const deptMeta = DEPARTMENT_META[resolveDepartment(t.department)];
                       return (
                         <Link
@@ -591,8 +1251,8 @@ function CustomersContent() {
                           className="flex items-center justify-between gap-3 p-3 hover:bg-off-white transition-colors"
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-extrabold text-navy">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-xs font-extrabold text-navy tabular-nums">
                                 {t.code}
                               </span>
                               {showDepartmentBadge && (
@@ -602,18 +1262,28 @@ function CustomersContent() {
                                   {deptMeta.label}
                                 </span>
                               )}
+                              <TaskTypeBadge taskType={tType} department={t.department} />
                               <StatusBadge status={t.status} />
                               <PriorityBadge priority={t.priority} />
                             </div>
-                          <p className="text-xs text-charcoal font-medium truncate mt-1">
-                            {t.equipment_ref ? `${t.equipment_ref} — ` : ''}
-                            {t.problem_desc}
-                          </p>
-                          <p className="text-[11px] text-mid-grey mt-0.5">
-                            {new Date(t.created_at).toLocaleDateString('es-ES')} ·{' '}
-                            {t.assignee?.full_name || 'Sin asignar'}
-                          </p>
-                        </div>
+                            <p className="text-xs text-charcoal font-medium truncate mt-1">
+                              {t.equipment_ref ? `${t.equipment_ref}` : ''}
+                              {t.equipment_sn ? ` (S/N ${t.equipment_sn})` : ''}
+                              {(t.equipment_ref || t.equipment_sn) && t.problem_desc ? ' — ' : ''}
+                              {t.problem_desc}
+                            </p>
+                            <p className="text-[11px] text-mid-grey mt-1 flex items-center gap-1.5 tabular-nums">
+                              <span>
+                                {new Date(t.created_at).toLocaleDateString('es-ES')} ·
+                              </span>
+                              <UserAvatar
+                                name={t.assignee?.full_name}
+                                unassigned={!t.assignee}
+                                size="xs"
+                              />
+                              <span>{t.assignee?.full_name || 'Sin asignar'}</span>
+                            </p>
+                          </div>
                           <ChevronRight size={16} className="text-mid-grey flex-shrink-0" />
                         </Link>
                       );
@@ -634,7 +1304,12 @@ function CustomersContent() {
               <h2 className="text-base font-bold">
                 {editing ? 'Editar Cliente' : 'Nuevo Cliente'}
               </h2>
-              <button onClick={() => setShowModal(false)} className="p-1 text-white/80">
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="p-1 text-white/80 cursor-pointer"
+                aria-label="Cerrar modal"
+              >
                 <X size={20} />
               </button>
             </div>
@@ -651,6 +1326,45 @@ function CustomersContent() {
                   className="w-full px-3 py-2 bg-bg-input border border-border text-charcoal"
                 />
               </div>
+
+              {duplicateMatches.length > 0 && (
+                <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-xs text-charcoal space-y-1.5">
+                  <p className="font-bold text-amber-800 flex items-center gap-1.5">
+                    <AlertTriangle size={14} className="flex-shrink-0" />
+                    Posible cliente ya existente en el directorio:
+                  </p>
+                  <div className="space-y-1">
+                    {duplicateMatches.map((m) => (
+                      <div
+                        key={m.customer.id}
+                        className="flex items-center justify-between gap-2 bg-white/80 border border-amber-200 px-2.5 py-1.5 rounded-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-charcoal truncate block">
+                            {m.customer.name}
+                          </span>
+                          <span className="text-[11px] text-mid-grey">
+                            {m.label}
+                            {m.customer.tax_id ? ` · ${m.customer.tax_id}` : ''}
+                            {m.customer.city ? ` · ${m.customer.city}` : ''}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowModal(false);
+                            openCustomerDetail(m.customer);
+                          }}
+                          className="text-[11px] font-bold text-navy hover:underline flex-shrink-0 cursor-pointer"
+                        >
+                          Abrir ficha →
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -748,7 +1462,7 @@ function CustomersContent() {
                   Cancelar
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>
-                  Guardar
+                  {editing ? 'Guardar Cambios' : 'Crear Cliente'}
                 </Button>
               </div>
             </form>

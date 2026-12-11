@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -49,6 +50,7 @@ import {
   formatDateOnlyEs,
   normalizeOptionalTime,
 } from '@/lib/task-dates';
+import { findPotentialDuplicateCustomers } from '@/lib/customer-helpers';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
@@ -184,6 +186,17 @@ function NewTaskContent() {
         (t) => resolveDepartment(t.department) === effectiveDepartment
       ),
     [allActiveTechs, effectiveDepartment]
+  );
+
+  const duplicateCustomerMatches = useMemo(
+    () =>
+      !customerId
+        ? findPotentialDuplicateCustomers(
+            { name: manualCustomerName, taxId: manualTaxId },
+            customers
+          )
+        : [],
+    [customerId, manualCustomerName, manualTaxId, customers]
   );
 
   const handleSelectDepartment = (nextDept: Department) => {
@@ -807,6 +820,49 @@ function NewTaskContent() {
                     />
                   </div>
                 </div>
+                {duplicateCustomerMatches.length > 0 && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
+                    <div className="flex items-start gap-2 font-bold">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        Posible cliente duplicado detectado en el directorio ({duplicateCustomerMatches.length})
+                      </span>
+                    </div>
+                    <ul className="space-y-1.5">
+                      {duplicateCustomerMatches.map(({ customer: dup, label }) => (
+                        <li
+                          key={dup.id}
+                          className="flex flex-wrap items-center justify-between gap-2 bg-white/80 px-2.5 py-1.5 border border-amber-200"
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-charcoal">{dup.name}</span>
+                            {dup.tax_id && (
+                              <span className="text-mid-grey ml-2">CIF: {dup.tax_id}</span>
+                            )}
+                            {dup.city && (
+                              <span className="text-mid-grey ml-2">· {dup.city}</span>
+                            )}
+                            <span className="block text-[11px] text-amber-800">{label}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSelectCustomer(dup.id);
+                              setManualCustomerName('');
+                              setManualTaxId('');
+                            }}
+                            className="px-2.5 py-1 bg-navy text-white text-[11px] font-bold uppercase hover:opacity-90 shrink-0"
+                          >
+                            Usar este cliente
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="text-[11px] text-amber-800">
+                      Si realmente es otro centro o empresa distinta, puedes continuar igualmente sin seleccionar ninguno.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 
