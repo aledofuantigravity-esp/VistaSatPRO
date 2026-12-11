@@ -458,72 +458,197 @@ const SHOT_DEFS = [
       <div class="win" style="position:relative;">
         <div class="win-bar">
           <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
-          <span>Clientes (/customers) y Alta Rápida en Parte</span>
+          <span>Directorio Ágil de Clientes (/customers) y Aviso de Duplicados</span>
           <span>VistaSatPRO</span>
         </div>
-        <div style="padding:14px; display:grid; grid-template-columns:1.15fr 0.85fr; gap:14px;">
-          <!-- Left: Modal Nuevo Cliente -->
-          <div class="card" style="position:relative;">
-            <div style="background:#002169; color:#fff; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:13px;">Nuevo Cliente (/customers → + Nuevo Cliente)</strong>
-              <span>✕</span>
+        <div style="padding:13px; display:grid; grid-template-columns:1.1fr 0.9fr; gap:13px;">
+          <!-- Left: Directorio Agil + Tarjeta con WhatsApp -->
+          <div style="display:flex; flex-direction:column; gap:9px;">
+            <div class="card" style="padding:9px 11px; position:relative;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+                <strong style="font-size:11.5px; color:#002169;">Directorio Ágil (/customers)</strong>
+                <div style="display:flex; gap:5px;">
+                  <span class="btn btn-out" style="padding:4px 7px; font-size:9px;">⬇ Exportar CSV</span>
+                  <span class="btn btn-mag" style="padding:4px 7px; font-size:9px;">+ Nuevo Cliente</span>
+                </div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:9.5px;">
+                <span class="badge b-mag" style="padding:3px 8px;">Solo con partes activos (12)</span>
+                <span style="background:#F4F4F6; border:1px solid #DDD; padding:3px 7px; font-weight:700;">Orden: Más partes activos ⌄</span>
+                <span style="border:1px solid #002169; display:inline-flex; overflow:hidden; font-weight:800; font-size:9px;">
+                  <span style="background:#002169; color:#fff; padding:3px 7px;">Tarjetas</span>
+                  <span style="background:#fff; color:#002169; padding:3px 7px;">Tabla</span>
+                </span>
+              </div>
+              <div class="pin" style="bottom:6px; right:8px;">1</div>
+              <div class="pin p-navy" style="top:-8px; right:188px;">2</div>
             </div>
-            <div style="padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
-              <div>
-                <span class="label-mock" style="color:#002169;">Nombre / Razón Social * (Obligatorio)</span>
-                <div class="input-mock" style="border-color:#002169; background:#fff;">Clínica San Lucas S.L.</div>
+
+            <div class="card" style="border-left:5px solid #002169; position:relative;">
+              <div style="padding:10px 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span class="avatar" style="background:#CF095E; width:26px; height:26px; font-size:10px;">CJ</span>
+                    <div>
+                      <div style="font-size:13px; font-weight:800; color:#222;">CEE Niño Jesús</div>
+                      <div style="font-size:9.5px; color:#666;">📍 San Juan de Dios, 16, Cabra</div>
+                    </div>
+                  </div>
+                  <span class="badge b-grey">G-14002211</span>
+                </div>
+                <div style="font-size:10px; color:#353740; margin-top:6px;">
+                  📞 Pepe Alba · <strong style="color:#002169;">677 048 932</strong>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; margin-top:7px; padding-top:6px; font-size:9.5px;">
+                  <span><strong style="color:#002169;">3 partes</strong> · <strong style="color:#CF095E;">1 activo</strong></span>
+                  <span style="color:#CF095E; font-weight:800;">Ver ficha 360° →</span>
+                </div>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                <div><span class="label-mock">CIF / NIF</span><div class="input-mock">B-21004512</div></div>
-                <div><span class="label-mock">Persona de contacto</span><div class="input-mock">Ana Morales</div></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr 1fr; border-top:1px solid #E5E7EB; background:#FAFAFC; font-size:9.5px; font-weight:800; text-align:center;">
+                <div style="padding:6px; color:#CF095E; border-right:1px solid #E5E7EB;">📍 Maps</div>
+                <div style="padding:6px; color:#002169; border-right:1px solid #E5E7EB;">📞 Llamar</div>
+                <div style="padding:6px; color:#1A7A4A;">💬 WhatsApp</div>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                <div><span class="label-mock">Teléfono (habilita Llamar)</span><div class="input-mock">959 123 456</div></div>
-                <div><span class="label-mock">Email</span><div class="input-mock">sat@clinicasanlucas.es</div></div>
-              </div>
-              <div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
-                <div><span class="label-mock">Dirección (habilita Maps)</span><div class="input-mock">Av. Andalucía, 42</div></div>
-                <div><span class="label-mock">Ciudad / C.P.</span><div class="input-mock">Huelva · 21004</div></div>
-              </div>
-              <div>
-                <span class="label-mock">Notas internas de acceso</span>
-                <div class="input-mock">Recepción planta baja · Horario 08:30–14:00</div>
-              </div>
-              <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
-                <span class="btn btn-out">Cancelar</span>
-                <span class="btn btn-mag">Guardar Cliente</span>
-              </div>
+              <div class="pin" style="bottom:4px; right:8px;">3</div>
             </div>
-            <div class="pin" style="top:54px; right:14px;">1</div>
-            <div class="pin p-navy" style="bottom:14px; right:148px;">2</div>
           </div>
 
-          <!-- Right: Alta rápida en Nueva Tarea -->
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <div class="card" style="padding:12px 14px; border-left:4px solid #CF095E; position:relative;">
-              <div style="font-size:12px; font-weight:800; color:#002169; margin-bottom:6px;">
-                Vía 2 · Alta automática al abrir Nueva Tarea
+          <!-- Right: Alta + Aviso no bloqueante de posible duplicado -->
+          <div style="display:flex; flex-direction:column; gap:9px;">
+            <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
+              <div style="font-size:11.5px; font-weight:800; color:#002169; margin-bottom:6px;">
+                Alta Manual o en Paso 1 + Detector de Duplicados
               </div>
-              <span class="label-mock">Cliente *</span>
-              <div class="input-mock" style="background:#fff; border-color:#CF095E; margin-bottom:8px;">
-                — Sin seleccionar (crear nuevo cliente manualmente) — ⌄
+              <div style="display:grid; grid-template-columns:1.35fr 0.65fr; gap:7px; margin-bottom:8px;">
+                <div><span class="label-mock">Nombre / Razón social *</span><div class="input-mock" style="background:#fff; border-color:#002169;">C.E.E. Nino Jesus S.L.</div></div>
+                <div><span class="label-mock">CIF / NIF</span><div class="input-mock">G14002211</div></div>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:8px;">
-                <div><span class="label-mock">Nombre cliente nuevo *</span><div class="input-mock">Academia Sur S.L.</div></div>
-                <div><span class="label-mock">CIF / NIF</span><div class="input-mock">B-41990011</div></div>
+
+              <div style="background:#FFFBEB; border:1px solid #FCD34D; padding:8px 9px; font-size:9.5px; color:#78350F; margin-bottom:8px; position:relative;">
+                <div style="font-weight:800; margin-bottom:4px;">⚠ Posible cliente duplicado detectado (1)</div>
+                <div style="background:rgba(255,255,255,0.85); border:1px solid #FDE68A; padding:5px 7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <div>
+                    <strong style="color:#222;">CEE Niño Jesús</strong> · G-14002211<br/>
+                    <span style="font-size:8.5px; color:#92400E;">Mismo CIF / NIF (no bloquea si es sede distinta)</span>
+                  </div>
+                  <span class="btn btn-navy" style="padding:4px 7px; font-size:8.5px;">Usar este</span>
+                </div>
+                <div class="pin p-navy" style="top:-8px; right:-6px;">4</div>
               </div>
-              <div style="background:#ECFDF5; border-left:3px solid #1A7A4A; padding:7px 9px; font-size:10px; color:#0F3B24;">
-                <strong>✓ Guardado automático:</strong> Al pulsar <em>Crear Tarea</em>, <strong>Academia Sur S.L.</strong> se crea solo en el directorio de Clientes para próximos partes.
+
+              <div style="background:#ECFDF5; border-left:3px solid #1A7A4A; padding:6px 8px; font-size:9.5px; color:#0F3B24;">
+                <strong>✓ Alta desde Nueva Tarea:</strong> Si continúas sin elegirlo, el cliente se guarda solo en el directorio para futuros partes.
               </div>
-              <div class="pin" style="top:10px; right:10px;">3</div>
             </div>
 
-            <div class="card" style="padding:11px 14px;">
-              <div style="font-size:11px; font-weight:800; color:#002169; margin-bottom:4px;">Permisos de Clientes</div>
-              <div style="font-size:10px; color:#353740; line-height:1.45;">
-                • <strong>Técnicos:</strong> Pueden consultar todos los clientes y dar de alta clientes nuevos desde aquí o desde Nueva Tarea.<br/>
-                • <strong>Coordinadores / Admin:</strong> Además pueden editar fichas existentes o desactivar clientes.
+            <div class="card" style="padding:9px 12px; font-size:9.5px; color:#353740; line-height:1.45;">
+              <strong style="color:#002169;">Permisos rápidos:</strong> Todos crean clientes nuevos y exportan CSV/PDF. Los técnicos pueden editar sus propias altas; Coordinadores y Admin editan cualquiera y activan/desactivan fichas.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
+    file: '04b_cliente_ficha_360.png',
+    html: `
+    <div class="canvas">
+      <div class="win" style="position:relative;">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Ficha 360° de Cliente (/customers?selected=...)</span>
+          <span>VistaSatPRO</span>
+        </div>
+        <div style="padding:12px 14px; background:#fff;">
+          <!-- Modal Header -->
+          <div style="background:#002169; color:#fff; padding:11px 14px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center; position:relative;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span class="avatar" style="background:#CF095E; width:30px; height:30px; font-size:11px;">CJ</span>
+              <div>
+                <div style="font-size:14px; font-weight:800;">CEE Niño Jesús</div>
+                <div style="font-size:10px; opacity:0.9;">CIF: G-14002211 &nbsp;<span style="background:rgba(255,255,255,0.18); padding:1px 6px; border-radius:3px;">📋 Copiar CIF</span></div>
               </div>
+            </div>
+            <span style="font-size:16px; opacity:0.8;">✕</span>
+          </div>
+
+          <div style="border:1px solid #E2E4EA; border-top:none; border-radius:0 0 8px 8px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
+            <!-- 4 Mini KPIs -->
+            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; position:relative;">
+              <div style="background:#F8F7F7; border:1px solid #DDD; border-radius:5px; padding:7px 9px;">
+                <div style="font-size:8.5px; font-weight:800; color:#666;">TOTAL PARTES</div>
+                <div style="font-size:16px; font-weight:800; color:#002169;">4</div>
+              </div>
+              <div style="background:#FDF2F8; border:1px solid #F9A8D4; border-radius:5px; padding:7px 9px;">
+                <div style="font-size:8.5px; font-weight:800; color:#CF095E;">ABIERTOS AHORA</div>
+                <div style="font-size:16px; font-weight:800; color:#CF095E;">1</div>
+              </div>
+              <div style="background:#ECFDF5; border:1px solid #A7F3D0; border-radius:5px; padding:7px 9px;">
+                <div style="font-size:8.5px; font-weight:800; color:#1A7A4A;">COMPLETADOS</div>
+                <div style="font-size:16px; font-weight:800; color:#1A7A4A;">3</div>
+              </div>
+              <div style="background:#EFF6FF; border:1px solid #BFDBFE; border-radius:5px; padding:7px 9px;">
+                <div style="font-size:8.5px; font-weight:800; color:#004876;">ÚLTIMA VISITA</div>
+                <div style="font-size:14px; font-weight:800; color:#222;">10/12/2026</div>
+              </div>
+              <div class="pin" style="top:-8px; right:8px;">1</div>
+            </div>
+
+            <!-- Address + 1-tap Contact -->
+            <div style="background:#F8F7F7; border:1px solid #DDD; border-radius:6px; padding:9px 11px; display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:10px; position:relative;">
+              <div>
+                <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Dirección</div>
+                <div style="font-weight:700; color:#222; margin:2px 0;">San Juan de Dios, 16, 14940, Cabra</div>
+                <div style="display:flex; gap:10px; font-weight:700;">
+                  <span style="color:#CF095E;">Abrir en Google Maps ↗</span>
+                  <span style="color:#002169;">📋 Copiar dirección</span>
+                </div>
+              </div>
+              <div>
+                <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Contacto Principal</div>
+                <div style="font-weight:700; color:#222; margin:2px 0;">Pepe Alba</div>
+                <div style="display:flex; gap:10px; font-weight:700;">
+                  <span style="color:#002169;">📞 677048932</span>
+                  <span style="color:#1A7A4A;">💬 WhatsApp</span>
+                  <span style="color:#004876;">✉ Email</span>
+                </div>
+              </div>
+              <div class="pin p-navy" style="top:6px; right:8px;">2</div>
+            </div>
+
+            <!-- Compact 4-in-1 Action Row -->
+            <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; position:relative;">
+              <span class="btn btn-mag" style="padding:7px 8px; font-size:10px;">+ NUEVA TAREA</span>
+              <span class="btn btn-navy" style="padding:7px 8px; font-size:10px;">⬇ HISTORIAL PDF</span>
+              <span class="btn btn-out" style="padding:7px 8px; font-size:10px;">✏ EDITAR FICHA</span>
+              <span class="btn" style="background:#D40000; color:#fff; padding:7px 8px; font-size:10px;">⏻ DESACTIVAR</span>
+              <div class="pin" style="top:-10px; left:49%;">3</div>
+            </div>
+
+            <!-- Filterable Task History -->
+            <div style="border-top:1px solid #E5E7EB; padding-top:9px; position:relative;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+                <strong style="font-size:10.5px; color:#002169;">HISTORIAL DE PARTES (4)</strong>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <div class="input-mock" style="background:#fff; padding:4px 8px; width:215px; font-size:9.5px; color:#777;">🔍 Código, equipo, S/N o técnico...</div>
+                  <div style="display:inline-flex; border:1px solid #DDD; font-size:9.5px; font-weight:800;">
+                    <span style="background:#002169; color:#fff; padding:4px 8px;">Todos</span>
+                    <span style="background:#fff; color:#353740; padding:4px 8px;">Abiertos</span>
+                    <span style="background:#fff; color:#353740; padding:4px 8px;">Cerrados</span>
+                  </div>
+                </div>
+              </div>
+              <div class="card" style="padding:8px 10px; border-left:4px solid #002169; display:flex; justify-content:space-between; align-items:center;">
+                <div style="font-size:10px;">
+                  <strong style="color:#002169;">VS-2026-0027</strong>
+                  <span class="badge b-plum">TECH</span>
+                  <span class="badge b-petrol">• INSTALACIÓN</span>
+                  <span class="badge b-grey">• PENDIENTE</span>
+                  <div style="color:#353740; margin-top:3px;">Instalación de 7 paneles interactivos SMART y reubicación de aula.</div>
+                </div>
+                <span style="color:#002169; font-weight:800;">›</span>
+              </div>
+              <div class="pin p-navy" style="bottom:6px; right:26px;">4</div>
             </div>
           </div>
         </div>
@@ -855,6 +980,86 @@ const SHOT_DEFS = [
     </div>`
   },
   {
+    file: '08b_ficha_cotejo_firma_pdf.png',
+    html: `
+    <div class="canvas">
+      <div class="win">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Cotejo de Mercancía, Notas Editables, Firma Digital y PDF Dual</span>
+          <span>VS-2026-0046</span>
+        </div>
+        <div style="padding:13px; display:grid; grid-template-columns:1fr 1fr; gap:13px;">
+          <!-- Left: Cotejo de Mercancia + Notas Editables -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card" style="padding:11px 13px; border-left:4px solid #004876; position:relative;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:11.5px; color:#002169;">📦 Cotejo de Mercancía por Albarán</strong>
+                <span class="badge b-ok">✓ REALIZADO</span>
+              </div>
+              <div style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:7px; margin-bottom:6px;">
+                <div><span class="label-mock">Nº Albarán * (Obligatorio)</span><div class="input-mock" style="background:#fff; border-color:#1A7A4A;">ALB-2026-8834</div></div>
+                <div><span class="label-mock">Bultos / Estado</span><div class="input-mock">7 / 7 cajas OK</div></div>
+              </div>
+              <div style="font-size:9.5px; color:#353740;">
+                Añade tantos bloques como albaranes lleguen a obra. Sin el nº de albarán el sistema no permite marcar el cotejo como realizado.
+              </div>
+              <div class="pin p-navy" style="top:8px; right:96px;">1</div>
+            </div>
+
+            <div class="card" style="padding:11px 13px; position:relative;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:11.5px; color:#002169;">📝 Notas Técnicas Editables + Adjuntos</strong>
+                <span class="badge b-grey">Trazabilidad</span>
+              </div>
+              <div style="background:#F8F7F7; border:1px solid #DDD; padding:7px 9px; font-size:10px; margin-bottom:6px;">
+                <strong>Felipe García</strong> <span style="color:#666;">· 11/12 10:15 · <em>Editado por Laura N.</em></span><br/>
+                Ubicados 7 paneles SMART en planta 2; comprobada toma eléctrica y red LAN.
+                <div style="margin-top:4px; color:#002169; font-weight:700; font-size:9px;">✏ Editar nota &nbsp;·&nbsp; 🗑 Eliminar</div>
+              </div>
+              <div style="font-size:9.5px; color:#004876; font-weight:700;">
+                📎 Pedido adjunto y Documentos de Interés (notifica al Coordinador)
+              </div>
+              <div class="pin" style="bottom:6px; right:10px;">2</div>
+            </div>
+          </div>
+
+          <!-- Right: Firma Digital + PDF Dual -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card" style="padding:11px 13px; position:relative;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:11.5px; color:#002169;">✍ Firma Digital del Cliente en Pantalla</strong>
+                <span class="badge b-ok">FIRMADO</span>
+              </div>
+              <div style="height:82px; border:1.5px dashed #B6C2DA; background:#FAFAFC; display:flex; align-items:center; justify-content:center; margin-bottom:7px;">
+                <svg width="210" height="58" viewBox="0 0 210 58" fill="none">
+                  <path d="M18 42 C32 14, 48 14, 52 38 C56 48, 72 22, 86 30 C102 39, 118 18, 134 32 C146 42, 168 24, 192 28" stroke="#002169" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+                </svg>
+              </div>
+              <div style="display:grid; grid-template-columns:1.4fr 0.6fr; gap:7px; align-items:end;">
+                <div><span class="label-mock">Nombre y apellidos del firmante</span><div class="input-mock">Pepe Alba (Dirección Centro)</div></div>
+                <span class="btn btn-out" style="padding:6px; font-size:9.5px;">↺ Repetir</span>
+              </div>
+              <div class="pin" style="top:7px; right:82px;">3</div>
+            </div>
+
+            <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
+              <strong style="font-size:11.5px; color:#002169;">📄 Generación de Parte PDF Dual</strong>
+              <div style="font-size:9.5px; color:#353740; margin:5px 0 8px 0;">
+                Elige la versión adecuada según quién vaya a recibir el parte en PDF:
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <span class="btn btn-navy" style="padding:7px; font-size:9.5px;">📄 PDF Cliente (Limpio)</span>
+                <span class="btn btn-out" style="padding:7px; font-size:9.5px;">🔒 PDF Interno (Completo)</span>
+              </div>
+              <div class="pin p-navy" style="top:8px; right:8px;">4</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
     file: '09_calendario_instalaciones.png',
     html: `
     <div class="canvas">
@@ -941,6 +1146,161 @@ const SHOT_DEFS = [
     </div>`
   },
   {
+    file: '09b_catalogo_informes_sat.png',
+    html: `
+    <div class="canvas">
+      <div class="win">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Catálogo de Productos / Servicios (/parts) e Informes SAT (/reports)</span>
+          <span>VistaSatPRO</span>
+        </div>
+        <div style="padding:13px; display:grid; grid-template-columns:1fr 1fr; gap:13px;">
+          <!-- Left: Catalogo /parts -->
+          <div class="card" style="padding:11px 13px; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+              <strong style="font-size:11.5px; color:#002169;">📦 Catálogo de Productos / Servicios</strong>
+              <span class="btn btn-mag" style="padding:4px 8px; font-size:9px;">+ Añadir al catálogo</span>
+            </div>
+            <div class="input-mock" style="background:#fff; margin-bottom:8px; font-size:10px; color:#777;">🔍 Buscar por nombre, referencia o categoría...</div>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
+              <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+                <div><strong>Kit limpieza láser V2</strong> <span class="badge b-plum">TECH</span><br/><span style="color:#666; font-size:9px;">Ref: KIT-LV2 · Auto-registrado desde CXC</span></div>
+                <strong style="color:#002169;">48,00 €</strong>
+              </div>
+              <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+                <div><strong>Panel Interactivo SMART 75"</strong> <span class="badge b-petrol">PROJECT</span><br/><span style="color:#666; font-size:9px;">Ref: SMT-75PRO · Audiovisual</span></div>
+                <strong style="color:#002169;">2.190,00 €</strong>
+              </div>
+            </div>
+            <div style="background:#ECFDF5; border-left:3px solid #1A7A4A; padding:6px 8px; font-size:9.5px; color:#0F3B24;">
+              <strong>✓ Sin duplicados:</strong> Tech y Project tienen catálogos separados y cualquier producto escrito a mano en un parte se da de alta solo aquí.
+            </div>
+            <div class="pin" style="top:42px; right:10px;">1</div>
+            <div class="pin p-navy" style="bottom:8px; right:10px;">2</div>
+          </div>
+
+          <!-- Right: Informes SAT /reports -->
+          <div class="card" style="padding:11px 13px; border-left:4px solid #002169; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
+              <strong style="font-size:11.5px; color:#002169;">📊 Informes Operativos SAT (/reports)</strong>
+              <span class="badge b-navy">Coord. / Admin</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; font-size:9.5px;">
+              <div class="input-mock">01/12/2026 – 11/12/2026</div>
+              <div class="input-mock">Ámbito: Global / Tech / Project ⌄</div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:9px; position:relative;">
+              <div style="background:#F8F7F7; border:1px solid #DDD; padding:6px 7px; text-align:center;">
+                <div style="font-size:8.5px; font-weight:800; color:#666;">PARTES</div>
+                <div style="font-size:15px; font-weight:800; color:#002169;">48</div>
+              </div>
+              <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:6px 7px; text-align:center;">
+                <div style="font-size:8.5px; font-weight:800; color:#1A7A4A;">EN PLAZO</div>
+                <div style="font-size:15px; font-weight:800; color:#1A7A4A;">94%</div>
+              </div>
+              <div style="background:#EFF6FF; border:1px solid #BFDBFE; padding:6px 7px; text-align:center;">
+                <div style="font-size:8.5px; font-weight:800; color:#004876;">MEDIA CIERRE</div>
+                <div style="font-size:15px; font-weight:800; color:#004876;">3,4 h</div>
+              </div>
+              <div class="pin" style="top:-8px; right:6px;">3</div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; position:relative;">
+              <span class="btn btn-out" style="padding:7px 4px; font-size:9px;">⬇ CSV Excel</span>
+              <span class="btn btn-navy" style="padding:7px 4px; font-size:9px;">📄 PDF Interno</span>
+              <span class="btn btn-mag" style="padding:7px 4px; font-size:9px;">📄 PDF Cliente</span>
+              <div class="pin p-navy" style="bottom:-8px; right:6px;">4</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
+    file: '10a_equipo_roles_permisos.png',
+    html: `
+    <div class="canvas">
+      <div class="win">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Equipo y Roles (/users) + Preferencias de Notificación por Usuario</span>
+          <span>VistaSatPRO</span>
+        </div>
+        <div style="padding:13px; display:grid; grid-template-columns:1.1fr 0.9fr; gap:13px;">
+          <!-- Left: Users + Presence + Delete -->
+          <div class="card" style="padding:11px 13px; position:relative;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:11.5px; color:#002169;">👥 Equipo y Presencia en Vivo (/users)</strong>
+              <span class="btn btn-mag" style="padding:4px 8px; font-size:9px;">+ Nuevo Usuario</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
+              <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+                <div style="display:flex; align-items:center; gap:7px;">
+                  <span style="width:8px; height:8px; border-radius:50%; background:#1A7A4A; display:inline-block;"></span>
+                  <span class="avatar" style="background:#002169;">LN</span>
+                  <div><strong>Laura Navarro</strong> <span class="badge b-mag">ADMIN</span><br/><span style="color:#666; font-size:9px;">En línea ahora · Acceso Global 360°</span></div>
+                </div>
+                <span style="font-size:9px; color:#002169; font-weight:700;">🔑 Clave</span>
+              </div>
+              <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+                <div style="display:flex; align-items:center; gap:7px;">
+                  <span style="width:8px; height:8px; border-radius:50%; background:#1A7A4A; display:inline-block;"></span>
+                  <span class="avatar" style="background:#5E3654;">MG</span>
+                  <div><strong>Marta Gómez</strong> <span class="badge b-plum">COORD TECH</span><br/><span style="color:#666; font-size:9px;">Hereda historial completo de Tech</span></div>
+                </div>
+                <span style="font-size:9px; color:#D40000; font-weight:700;">🗑 Baja Admin</span>
+              </div>
+              <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+                <div style="display:flex; align-items:center; gap:7px;">
+                  <span style="width:8px; height:8px; border-radius:50%; background:#9B9B9B; display:inline-block;"></span>
+                  <span class="avatar" style="background:#004876;">CR</span>
+                  <div><strong>Carlos Ruiz</strong> <span class="badge b-petrol">TÉC. PROJECT</span><br/><span style="color:#666; font-size:9px;">Solo ve Montajes y Tareas Project</span></div>
+                </div>
+                <span style="font-size:9px; color:#002169; font-weight:700;">✏ Editar</span>
+              </div>
+            </div>
+            <div style="background:#EFF6FF; border-left:3px solid #002169; padding:6px 8px; font-size:9.5px; color:#1E3A8A;">
+              <strong>✓ Herencia y Baja Segura:</strong> Un nuevo Coordinador hereda todos los partes previos de su área; solo el Admin puede eliminar cuentas definitivamente conservando el historial de partes.
+            </div>
+            <div class="pin" style="top:42px; left:6px;">1</div>
+            <div class="pin p-navy" style="bottom:48px; right:8px;">2</div>
+          </div>
+
+          <!-- Right: Notification Preferences -->
+          <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
+            <strong style="font-size:11.5px; color:#002169;">⚙ Preferencias de Notificación por Rol</strong>
+            <div style="font-size:9.5px; color:#666; margin:4px 0 8px 0;">
+              Configurables por el propio usuario o por Coordinador / Admin en la pestaña <em>Notificaciones y Push</em>:
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; font-size:9.8px;">
+              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+                <span>Nuevos partes y asignaciones en mi área</span>
+                <strong style="color:#1A7A4A;">ON · App + Push</strong>
+              </div>
+              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+                <span>Cambios de Admin o Técnicos en partes</span>
+                <strong style="color:#1A7A4A;">ON · Coord.</strong>
+              </div>
+              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+                <span>Nuevos Documentos de Interés adjuntos</span>
+                <strong style="color:#1A7A4A;">ON · Inmediato</strong>
+              </div>
+              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+                <span>Resumen Matutino Laborable (08:00)</span>
+                <strong style="color:#002169;">ON · 08:00 CET</strong>
+              </div>
+            </div>
+            <div style="margin-top:8px; font-size:9px; color:#666;">
+              * Regla anti-ruido: nunca se envían autonotificaciones por acciones propias.
+            </div>
+            <div class="pin" style="top:8px; right:8px;">3</div>
+            <div class="pin p-navy" style="bottom:8px; right:8px;">4</div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
     file: '10_notificaciones_perfil_pwa.png',
     html: `
     <div class="canvas">
@@ -987,7 +1347,7 @@ const SHOT_DEFS = [
                 <span class="btn btn-navy" style="padding:6px 10px; font-size:10px;">↗ Abrir Manual (PDF)</span>
                 <span class="btn btn-out" style="padding:6px 10px; font-size:10px;">⬇ Descargar PDF</span>
               </div>
-              <div class="pin" style="top:8px; right:8px;">2</div>
+              <div class="pin" style="bottom:6px; right:10px;">2</div>
             </div>
 
             <div class="card" style="padding:10px 13px; display:flex; justify-content:space-between; align-items:center; position:relative;">
@@ -996,7 +1356,7 @@ const SHOT_DEFS = [
                 <span style="color:#666;">Instálala en Android/iOS para recibir Push y trabajar sin cobertura.</span>
               </div>
               <span class="btn btn-mag" style="padding:5px 9px; font-size:9.5px;">Instalar App</span>
-              <div class="pin p-navy" style="bottom:6px; right:94px;">3</div>
+              <div class="pin p-navy" style="bottom:6px; right:108px;">3</div>
             </div>
           </div>
         </div>

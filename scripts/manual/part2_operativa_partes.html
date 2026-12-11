@@ -11,74 +11,93 @@
         <span class="role-tag">Técnico</span>
       </div>
     </div>
-    <h2>Cómo Crear y Gestionar Clientes</h2>
+    <h2>Clientes 360°, Directorio Ágil y Detector de Duplicados</h2>
     <p class="chapter-lead">
-      Cualquier miembro activo del equipo (incluidos técnicos) puede dar de alta nuevos clientes,
-      ya sea desde el directorio general o sobre la marcha al abrir un parte.
+      Consulta el estado completo de cada cliente en un vistazo, filtra el directorio por partes
+      activos, exporta listados CSV o historiales PDF y evita altas duplicadas automáticamente.
     </p>
   </div>
 
   <div class="grid-2">
     <div class="card">
-      <h4>Vía 1 · Alta desde el directorio (<code>/customers</code>)</h4>
+      <h4>Vía 1 · Directorio ágil y alta (<code>/customers</code>)</h4>
       <div class="steps-list" style="margin-bottom:0;">
         <div class="step-row">
           <span class="step-num">1</span>
           <div class="step-body">
-            Entra en <strong>Clientes</strong> en el bloque <em>Gestión</em> del menú lateral (o en <em>Más</em> desde móvil).
+            Filtra por <strong>Solo con partes activos</strong>, ordena (<em>Nombre A–Z, Más activos, Más historial</em>), alterna entre <strong>Tarjetas</strong> o <strong>Tabla</strong> en PC y descarga el listado con <span class="ui-btn ui-btn-out">Exportar CSV</span>.
           </div>
         </div>
         <div class="step-row">
           <span class="step-num sn-mag">2</span>
           <div class="step-body">
-            Pulsa el botón <span class="ui-btn ui-btn-mag">+ Nuevo Cliente</span> en la esquina superior derecha.
+            Para crear uno nuevo pulsa <span class="ui-btn ui-btn-mag">+ Nuevo Cliente</span>, escribe el <strong>Nombre / Razón Social</strong> (único obligatorio) y el resto de datos disponibles.
           </div>
         </div>
         <div class="step-row">
           <span class="step-num sn-petrol">3</span>
           <div class="step-body">
-            Rellena el <strong>Nombre o Razón Social</strong> (único campo obligatorio) y los datos de contacto/dirección disponibles y pulsa <strong>Guardar</strong>.
+            Desde cualquier tarjeta puedes pulsar directamente <strong>Maps</strong>, <strong>Llamar</strong>, <strong>WhatsApp</strong> o abrir su <strong>Ficha 360°</strong>.
           </div>
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <h4>Vía 2 · Alta rápida al abrir un parte (<code>/tasks/new</code>)</h4>
+    <div class="card" id="cap-04-dup">
+      <h4>Vía 2 · Alta rápida en parte y aviso de duplicados</h4>
       <div class="steps-list" style="margin-bottom:0;">
         <div class="step-row">
           <span class="step-num">1</span>
           <div class="step-body">
-            En el <strong>Paso 1</strong> de <em>Nueva Tarea</em>, deja el desplegable en <em>«— Sin seleccionar (crear nuevo cliente manualmente) —»</em>.
+            En el <strong>Paso 1</strong> de <em>Nueva Tarea</em>, deja el desplegable en <em>«— Sin seleccionar (crear nuevo cliente manualmente) —»</em> y escribe nombre, CIF y datos de obra.
           </div>
         </div>
         <div class="step-row">
           <span class="step-num sn-mag">2</span>
           <div class="step-body">
-            Escribe el nombre del cliente, su CIF/NIF opcional y los datos del sitio (contacto, teléfono, dirección y ciudad).
+            <strong>Aviso automático de duplicados:</strong> Tanto aquí como en <code>/customers</code>, si coincide el CIF o un nombre similar (ignorando tildes y <em>S.L./S.A.</em>) aparece un recuadro ámbar no bloqueante con el botón <span class="ui-btn">Usar este cliente</span>.
           </div>
         </div>
         <div class="step-row">
           <span class="step-num sn-ok">3</span>
           <div class="step-body">
-            Al terminar de crear el parte, <strong>el cliente se guarda automáticamente</strong> en el catálogo de Clientes para que la próxima vez ya puedas elegirlo de la lista.
+            Si realmente es otra sede distinta puedes continuar: al crear el parte, <strong>el cliente se guarda automáticamente</strong> en el catálogo para próximas veces.
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <h3><span>4.1 Pantalla de Clientes y Alta Rápida desde Parte</span></h3>
+  <h3><span>4.1 Directorio Ágil, Contactos Directos y Aviso de Duplicados</span></h3>
   <figure class="screenshot-fig">
-    <img class="screenshot-img" src="images/04_clientes_alta.png" alt="Pantalla de alta de nuevo cliente y creación automática dentro de Nueva Tarea"/>
+    <img class="screenshot-img" src="images/04_clientes_alta.png" alt="Directorio ágil de clientes con filtro de activos, Tarjetas/Tabla, CSV, WhatsApp y detector de duplicados"/>
     <figcaption class="screenshot-legend">
-      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Único campo obligatorio (Nombre / Razón Social)</span>
-      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Teléfono y dirección activan <em>Llamar</em> y <em>Abrir Maps</em></span>
-      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Alta manual en Paso 1 de Nueva Tarea con guardado automático</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Filtro <em>Solo con partes activos</em>, ordenación y <em>Tarjetas | Tabla</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Botón <em>Exportar CSV</em> compatible con Excel (UTF-8)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Pie rápido de tarjeta: <em>Maps · Llamar · WhatsApp</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Aviso ámbar no bloqueante de posible duplicado</span>
     </figcaption>
   </figure>
 
-  <h3><span>4.2 Los 9 Campos de la Ficha de Cliente y Permisos</span></h3>
+  <h3 id="cap-04-360"><span>4.2 Ficha de Cliente 360°: Mini-KPIs, Barra Compacta e Historial PDF</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/04b_cliente_ficha_360.png" alt="Modal Ficha 360 de cliente con 4 mini-KPIs, acciones en 1 toque, barra de 4 botones en línea e Historial PDF"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> 4 Mini-KPIs: <em>Total · Abiertos · Completados · Última visita</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Acciones 1 toque: <em>Maps · Copiar dir./CIF · Tel. · WhatsApp · Email</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> 4 acciones ordenadas en una sola línea (<code>2×2</code> en móvil)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Historial filtrable (<em>Todos/Abiertos/Cerrados</em>, tipo y buscador)</span>
+    </figcaption>
+  </figure>
+  <div class="card">
+    <ul style="font-size:7.75pt; margin-bottom:0;">
+      <li><strong>Barra compacta de 4 acciones en línea:</strong> Justo bajo el contacto tienes en una única fila <span class="ui-btn ui-btn-mag">+ Nueva tarea</span>, <span class="ui-btn">Historial PDF</span> (genera el informe corporativo A4 con el historial visible), <span class="ui-btn ui-btn-out">Editar ficha</span> y <strong>Desactivar / Reactivar</strong>.</li>
+      <li><strong>WhatsApp en 1 toque:</strong> Para móviles/fijos españoles de 9 dígitos añade automáticamente <code>+34</code> al abrir <code>wa.me</code>. Además puedes copiar CIF o dirección en un clic.</li>
+      <li><strong>Historial filtrado:</strong> Combina pestaña (<em>Todos / Abiertos / Cerrados</em>), tipo de parte y buscador interno (código, equipo, S/N o técnico); el botón <strong>Historial PDF</strong> exporta exactamente esa selección.</li>
+    </ul>
+  </div>
+
+  <h3><span>4.3 Los 9 Campos de la Ficha de Cliente y Permisos</span></h3>
   <table>
     <thead>
       <tr>
@@ -96,17 +115,17 @@
       <tr>
         <td><strong>CIF / NIF</strong></td>
         <td>Opcional</td>
-        <td>Identificación fiscal del cliente para búsquedas e informes.</td>
+        <td>Identificación fiscal copiables en 1 clic desde la ficha y usada para detectar duplicados.</td>
       </tr>
       <tr>
         <td><strong>Persona de contacto · Teléfono · Email</strong></td>
         <td>Opcional</td>
-        <td>Se autocompletan al crear una tarea nueva; el teléfono habilita el botón directo <strong>Llamar</strong> en las tarjetas.</td>
+        <td>Se autocompletan al crear un parte y activan <strong>Llamar</strong>, <strong>WhatsApp</strong> y <strong>Email</strong> en 1 toque.</td>
       </tr>
       <tr>
-        <td><strong>Dirección · Ciudad · Provincia · C.P.</strong></td>
+        <td><strong>Dirección · Ciudad · C.P.</strong></td>
         <td>Opcional</td>
-        <td>Alimentan el enlace <strong>Abrir Maps</strong> y permiten localizar la intervención sin volver a teclear la calle.</td>
+        <td>Alimentan el enlace <strong>Abrir en Google Maps</strong> y el botón <strong>Copiar dirección</strong>.</td>
       </tr>
       <tr>
         <td><strong>Notas internas</strong></td>
@@ -118,7 +137,7 @@
 
   <div class="callout callout-warn">
     <span class="callout-title">Permisos sobre clientes existentes</span>
-    Los <strong>técnicos</strong> pueden consultar clientes, ver su historial de partes y dar de alta clientes nuevos, pero solo los <strong>Coordinadores</strong> y <strong>Administradores</strong> pueden editar fichas existentes o activar/desactivar clientes desde <code>/customers</code>.
+    Todos los usuarios pueden consultar clientes, exportar CSV/Historial PDF de sus partes y crear clientes nuevos. Los <strong>técnicos</strong> también pueden editar las fichas creadas por ellos mismos; los <strong>Coordinadores</strong> y <strong>Administradores</strong> pueden editar cualquier ficha y desactivar o reactivar clientes desde <code>/customers</code>.
   </div>
 </section>
 
@@ -160,7 +179,7 @@
         <ul style="margin:2px 0 0 0; font-size:7.9pt;">
           <li><strong>Departamento:</strong> Si eres Coordinador o Técnico queda fijado al tuyo. Si eres <strong>Admin</strong> eliges entre <span class="badge b-plum">Tech</span> y <span class="badge b-petrol">Project</span>.</li>
           <li><strong>Tipo de parte:</strong> En <strong>Tech</strong> eliges los 4 tipos; en <strong>Project</strong> solo están activos <em>Montaje</em> y <em>Tarea</em> (RMA y CXC aparecen con candado).</li>
-          <li><strong>Cliente y ubicación:</strong> Elige un cliente de la lista (rellena contacto y dirección solo) o déjalo sin seleccionar para darlo de alta al instante. Pulsa <span class="ui-btn">Siguiente</span>.</li>
+          <li><strong>Cliente y ubicación:</strong> Elige un cliente de la lista (rellena contacto y dirección solo) o déjalo sin seleccionar para darlo de alta al instante (si ya existe por CIF o nombre parecido te mostrará un aviso ámbar con <strong>Usar este cliente</strong>). Pulsa <span class="ui-btn">Siguiente</span>.</li>
         </ul>
       </div>
     </div>
@@ -366,6 +385,15 @@
   </div>
 
   <h3><span>7.4 Notas Editables, Cotejo de Mercancía, Documentos, Firma y PDF</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/08b_ficha_cotejo_firma_pdf.png" alt="Cotejo de mercancía por albarán, notas técnicas editables, firma digital táctil y PDF dual"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">1</span> Cotejo de mercancía con nº de albarán obligatorio</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">2</span> Notas técnicas editables y Documentos de Interés</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Lienzo táctil para firma del cliente y nombre del firmante</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Selector de PDF Cliente (limpio) o PDF Interno (completo)</span>
+    </figcaption>
+  </figure>
   <div class="grid-2">
     <div class="card">
       <h4>Notas técnicas, Chat, Fotos y Cotejo</h4>

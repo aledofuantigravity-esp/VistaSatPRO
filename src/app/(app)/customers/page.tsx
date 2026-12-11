@@ -1124,10 +1124,18 @@ function CustomersContent() {
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2">
-                <Link href={`/tasks/new?customerId=${encodeURIComponent(selectedCustomer.id)}`}>
-                  <Button size="sm" variant="accent">
-                    <Plus size={14} /> Nueva Tarea para este Cliente
+              <div className="grid grid-cols-2 sm:flex sm:items-stretch gap-2">
+                <Link
+                  href={`/tasks/new?customerId=${encodeURIComponent(selectedCustomer.id)}`}
+                  className="sm:flex-1 block"
+                >
+                  <Button
+                    size="sm"
+                    variant="accent"
+                    title="Nueva tarea para este cliente"
+                    className="w-full whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !gap-1.5 !tracking-wide"
+                  >
+                    <Plus size={13} /> Nueva tarea
                   </Button>
                 </Link>
                 <Button
@@ -1136,16 +1144,20 @@ function CustomersContent() {
                   isLoading={exportingHistoryPdf}
                   disabled={loadingCustomerTasks}
                   onClick={() => void handleDownloadHistoryPdf()}
+                  title="Descargar historial de partes en PDF"
+                  className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !gap-1.5 !tracking-wide"
                 >
-                  <FileDown size={14} /> Historial PDF
+                  <FileDown size={13} /> Historial PDF
                 </Button>
                 {(isCoord || selectedCustomer.created_by === profile.id) && (
                   <Button
                     size="sm"
                     variant="secondary"
                     onClick={() => openEdit(selectedCustomer)}
+                    title="Editar datos de la ficha del cliente"
+                    className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !gap-1.5 !tracking-wide"
                   >
-                    <Pencil size={14} /> Editar Ficha
+                    <Pencil size={13} /> Editar ficha
                   </Button>
                 )}
                 {isCoord && (
@@ -1154,9 +1166,11 @@ function CustomersContent() {
                     variant={selectedCustomer.is_active ? 'danger' : 'primary'}
                     isLoading={togglingActive}
                     onClick={() => handleToggleActive(selectedCustomer)}
+                    title={selectedCustomer.is_active ? 'Desactivar cliente' : 'Reactivar cliente'}
+                    className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !gap-1.5 !tracking-wide"
                   >
-                    <Power size={14} />
-                    {selectedCustomer.is_active ? 'Desactivar Cliente' : 'Reactivar Cliente'}
+                    <Power size={13} />
+                    {selectedCustomer.is_active ? 'Desactivar' : 'Reactivar'}
                   </Button>
                 )}
               </div>

@@ -100,7 +100,18 @@
     </div>
   </div>
 
-  <h3><span>9.2 Informes Operativos SAT y Exportaciones (/reports)</span></h3>
+  <h3><span>9.2 Catálogo e Informes Operativos SAT (/parts · /reports)</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/09b_catalogo_informes_sat.png" alt="Catálogo de Productos/Servicios por departamento e Informes SAT con exportaciones CSV y PDF dual"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Botón <em>+ Añadir al catálogo</em> y buscador por referencia</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Catálogo aislado por área con auto-alta desde partes</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Métricas en vivo: Partes, % Cumplimiento SLA y Tiempo medio</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Exportaciones <em>CSV · PDF Interno · PDF Cliente</em></span>
+    </figcaption>
+  </figure>
+
+  <h3><span>9.3 Formatos de Exportación en Informes (/reports)</span></h3>
   <div class="callout callout-info">
     <span class="callout-title">Solo Administradores y Coordinadores</span>
     Filtra por rango de fechas, tipo de parte, estado, cliente o técnico (y en Admin, por ámbito Global / Tech / Project). Los cálculos de tiempo medio de respuesta y SLA se actualizan al instante en pantalla.
@@ -158,7 +169,18 @@
     </ul>
   </div>
 
-  <h3><span>10.2 Reglas de Notificaciones, Push y Resumen Matutino (/notifications)</span></h3>
+  <h3><span>10.2 Permisos en Vivo y Preferencias de Notificación (/users)</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/10a_equipo_roles_permisos.png" alt="Gestión de equipo con presencia en vivo, herencia de coordinadores y preferencias de notificación por usuario"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Punto verde de presencia en línea en vivo junto al usuario</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Herencia automática de partes y baja definitiva solo Admin</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Switches por evento (cambios Admin, Documentos de Interés…)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Regla anti-ruido: sin autonotificaciones propias</span>
+    </figcaption>
+  </figure>
+
+  <h3><span>10.3 Reglas de Notificaciones, Push y Resumen Matutino (/notifications)</span></h3>
   <div class="grid-2">
     <div class="card">
       <h4>Quién recibe notificaciones y cuándo</h4>
@@ -309,6 +331,14 @@
       <tr>
         <td><strong>El cliente no aparece en el desplegable al abrir una Nueva Tarea</strong></td>
         <td>Deja el selector en <em>«Sin seleccionar (crear nuevo cliente manualmente)»</em> y escribe sus datos en el Paso 1. Se dará de alta automáticamente al crear el parte.</td>
+      </tr>
+      <tr>
+        <td><strong>Me sale un aviso ámbar de «Posible cliente duplicado» al crear un cliente</strong></td>
+        <td>Si es el mismo cliente existente, pulsa <strong>Usar este cliente</strong> para evitar duplicados. Si realmente es otra sede o empresa distinta, ignora el aviso y guarda normalmente.</td>
+      </tr>
+      <tr>
+        <td><strong>Necesito entregar o archivar el historial de partes de un cliente o un Excel del directorio</strong></td>
+        <td>En <strong>Clientes (<code>/customers</code>)</strong>, abre la <strong>Ficha 360°</strong> del cliente, filtra si lo deseas y pulsa <strong>Historial PDF</strong>. Para exportar todo el directorio filtrado pulsa <strong>Exportar CSV</strong> arriba.</td>
       </tr>
       <tr>
         <td><strong>Escribo un producto o pieza nueva, ¿tengo que ir luego a Productos/Servicios?</strong></td>

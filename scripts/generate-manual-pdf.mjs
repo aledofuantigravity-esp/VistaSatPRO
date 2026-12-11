@@ -99,9 +99,12 @@ try {
       { name: 'manual_preview_toc.png', selector: '#cap-00' },
       { name: 'manual_preview_roles.png', selector: '#cap-01' },
       { name: 'manual_preview_customers.png', selector: '#cap-04' },
+      { name: 'manual_preview_client360.png', selector: '#cap-04-360' },
       { name: 'manual_preview_new_task.png', selector: '#cap-05' },
       { name: 'manual_preview_cxc_catalog.png', selector: '#cap-07-cxc' },
       { name: 'manual_preview_calendar.png', selector: '#cap-08' },
+      { name: 'manual_preview_cat_reports.png', selector: '#cap-09' },
+      { name: 'manual_preview_users.png', selector: '#cap-10' },
       { name: 'manual_preview_faq.png', selector: '#cap-12' },
     ];
 
