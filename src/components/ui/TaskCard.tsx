@@ -104,9 +104,9 @@ export const TaskCard = memo(function TaskCard({
       onMouseLeave={cancelPrefetch}
       onFocus={schedulePrefetch}
       className={`bg-white shadow-card border overflow-hidden transition-all active:scale-[0.99] ${
-        compactMobile ? 'rounded-xl sm:rounded-md' : 'rounded-md'
+        compactMobile ? 'rounded-md sm:rounded-[6px]' : 'rounded-[6px]'
       } ${
-        selected ? 'border-magenta ring-2 ring-magenta/40' : 'border-border/60 hover:border-navy/35'
+        selected ? 'border-magenta ring-2 ring-magenta/40' : 'border-border hover:border-navy/40'
       }`}
       style={{ borderLeftWidth: '5px', borderLeftColor: statusColor }}
     >
@@ -154,7 +154,7 @@ export const TaskCard = memo(function TaskCard({
                   </span>
                 )}
               </div>
-              <h3 className="text-base font-bold text-charcoal leading-snug mt-1 break-words">
+              <h3 className="text-base font-semibold text-navy-dark leading-snug mt-1 break-words">
                 {task.customer?.name || 'Cliente'}
               </h3>
             </Link>
@@ -227,7 +227,7 @@ export const TaskCard = memo(function TaskCard({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <StatusBadge status={task.status} />
               <span className="text-[11px] font-semibold text-mid-grey truncate tabular-nums">

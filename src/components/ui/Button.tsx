@@ -19,14 +19,17 @@ export function Button({
   ...props
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 font-bold uppercase tracking-wider rounded-none transition-colors focus:outline-none focus:ring-2 focus:ring-navy disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
+    'inline-flex items-center justify-center gap-2 font-semibold tracking-wide rounded-[3px] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-navy disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer';
 
   const variants = {
-    primary: 'bg-navy text-white hover:bg-navy-dark active:opacity-90',
-    accent: 'bg-magenta text-white hover:bg-magenta-dark active:opacity-90',
+    primary:
+      'bg-navy-dark text-white border border-navy-dark hover:bg-navy hover:border-navy active:opacity-90',
+    accent:
+      'bg-magenta text-white border border-magenta hover:bg-white hover:text-magenta active:opacity-90',
     secondary:
-      'bg-transparent border-2 border-navy text-navy hover:bg-navy/5',
-    danger: 'bg-danger text-white hover:opacity-90',
+      'bg-white border border-navy-dark text-navy-dark hover:bg-navy-dark hover:text-white active:opacity-90',
+    danger:
+      'bg-danger text-white border border-danger hover:bg-white hover:text-danger active:opacity-90',
     ghost: 'bg-transparent text-dark-grey hover:bg-charcoal/5',
   };
 

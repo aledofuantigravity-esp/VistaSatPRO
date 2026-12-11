@@ -1,15 +1,15 @@
 import type { Metadata, Viewport } from 'next';
 import { headers } from 'next/headers';
-import { Montserrat } from 'next/font/google';
+import { Poppins } from 'next/font/google';
 import './globals.css';
 import { ServiceWorkerRegistration } from '@/components/pwa/ServiceWorkerRegistration';
 import { AuthProvider } from '@/hooks/useAuth';
 import { NotificationsProvider } from '@/hooks/useNotifications';
 
-const montserrat = Montserrat({
+const poppins = Poppins({
   subsets: ['latin'],
-  weight: ['400', '600', '700', '800'],
-  variable: '--font-montserrat',
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-poppins',
   display: 'swap',
 });
 
@@ -48,18 +48,18 @@ export const metadata: Metadata = {
       { url: '/icons/icon-180-apple.png', sizes: '180x180', type: 'image/png' },
     ],
     other: [
-      { rel: 'mask-icon', url: '/icons/icon-source.svg', color: '#002169' },
+      { rel: 'mask-icon', url: '/icons/icon-source.svg', color: '#012067' },
     ],
   },
   other: {
     'mobile-web-app-capable': 'yes',
-    'msapplication-TileColor': '#002169',
+    'msapplication-TileColor': '#012067',
     'msapplication-tap-highlight': 'no',
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#002169',
+  themeColor: '#012067',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -79,11 +79,11 @@ export default async function RootLayout({
   return (
     <html
       lang="es"
-      className={montserrat.variable}
+      className={poppins.variable}
       data-csp-nonce={nonce ? 'active' : undefined}
       suppressHydrationWarning
     >
-      <body className="font-montserrat antialiased bg-off-white text-charcoal transition-colors">
+      <body className="font-poppins antialiased bg-off-white text-charcoal transition-colors">
         <AuthProvider>
           <NotificationsProvider>{children}</NotificationsProvider>
         </AuthProvider>

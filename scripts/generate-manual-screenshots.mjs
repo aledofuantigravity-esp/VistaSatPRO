@@ -11,20 +11,20 @@ const { chromium } = require(playwrightPath);
 fs.mkdirSync(outDir, { recursive: true });
 
 const BASE_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 :root {
-  --navy: #002169;
-  --navy-dark: #1F2A44;
-  --magenta: #CF095E;
+  --navy: #012067;
+  --navy-dark: #232F5D;
+  --magenta: #D50856;
   --petrol: #004876;
   --plum: #5E3654;
   --burgundy: #9B4956;
   --charcoal: #222222;
   --dark-grey: #353740;
   --mid-grey: #666666;
-  --off-white: #F8F7F7;
-  --border: #DDDDDD;
-  --bg-input: #F4F4F6;
+  --off-white: #F7F7F7;
+  --border: #E1E1E1;
+  --bg-input: #F7F7F7;
   --success: #1A7A4A;
   --danger: #D40000;
   --warning: #D97706;
@@ -34,7 +34,7 @@ html, body {
   margin: 0;
   padding: 0;
   background: #ECEEF3;
-  font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+  font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
   color: var(--charcoal);
   -webkit-font-smoothing: antialiased;
 }
@@ -53,7 +53,7 @@ html, body {
 }
 .win-bar {
   height: 26px;
-  background: #1F2A44;
+  background: #232F5D;
   color: rgba(255,255,255,0.85);
   display: flex;
   align-items: center;
@@ -69,12 +69,11 @@ html, body {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   padding: 6px 12px;
-  border-radius: 0px;
+  border-radius: 3px;
   border: none;
 }
 .btn-navy { background: var(--navy); color: #fff; }
@@ -99,10 +98,10 @@ html, body {
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
-.b-navy { background: #E6ECF8; color: #002169; border: 1px solid #C2D0EC; }
+.b-navy { background: #E6ECF8; color: #012067; border: 1px solid #C2D0EC; }
 .b-petrol { background: #E3F0F8; color: #004876; border: 1px solid #B6D3E6; }
 .b-plum { background: #F3EBF1; color: #5E3654; border: 1px solid #D7BED0; }
-.b-mag { background: #FCE7F1; color: #CF095E; border: 1px solid #F3B6D2; }
+.b-mag { background: #FCE7F1; color: #D50856; border: 1px solid #F3B6D2; }
 .b-ok { background: #E6F6ED; color: #1A7A4A; border: 1px solid #B0E0C6; }
 .b-warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
 .b-danger { background: #FEE2E2; color: #D40000; border: 1px solid #FCA5A5; }
@@ -117,7 +116,7 @@ html, body {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #CF095E;
+  background: #D50856;
   color: #FFFFFF;
   font-size: 12px;
   font-weight: 800;
@@ -128,7 +127,7 @@ html, body {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
   z-index: 50;
 }
-.pin.p-navy { background: #002169; }
+.pin.p-navy { background: #012067; }
 .input-mock {
   background: var(--bg-input);
   border: 1px solid var(--border);
@@ -175,16 +174,16 @@ const SHOT_DEFS = [
         </div>
         <div style="display:flex; flex:1; min-height:400px;">
           <!-- Sidebar -->
-          <div style="width:205px; background:#002169; color:#fff; padding:12px 10px; display:flex; flex-direction:column; justify-content:space-between; position:relative;">
+          <div style="width:205px; background:#012067; color:#fff; padding:12px 10px; display:flex; flex-direction:column; justify-content:space-between; position:relative;">
             <div>
               <div style="font-size:15px; font-weight:800; padding-bottom:8px; border-bottom:1px solid rgba(255,255,255,0.12); margin-bottom:8px;">
-                Vista<span style="color:#CF095E;">Sat</span>PRO
+                Vista<span style="color:#D50856;">Sat</span>PRO
               </div>
               <div style="background:rgba(255,255,255,0.10); border:1px solid rgba(255,255,255,0.16); padding:6px 8px; font-size:10px; display:flex; justify-content:space-between; margin-bottom:10px;">
                 <span>🔍 Buscar en todo...</span><span style="background:rgba(0,0,0,0.3); padding:1px 4px; font-size:9px;">Ctrl+K</span>
               </div>
               <div style="font-size:8.5px; font-weight:800; letter-spacing:0.12em; color:rgba(255,255,255,0.5); text-transform:uppercase; padding:4px 6px;">OPERATIVA</div>
-              <div style="background:rgba(255,255,255,0.16); border-left:3px solid #CF095E; padding:6px 8px; font-size:11px; font-weight:700; margin-bottom:2px;">🏠 Panel General</div>
+              <div style="background:rgba(255,255,255,0.16); border-left:3px solid #D50856; padding:6px 8px; font-size:11px; font-weight:700; margin-bottom:2px;">🏠 Panel General</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">📋 Todas las Tareas</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">🗓 Instalaciones/Montajes</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">📅 Calendario</div>
@@ -196,7 +195,7 @@ const SHOT_DEFS = [
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">📊 Informes</div>
               <div style="font-size:8.5px; font-weight:800; letter-spacing:0.12em; color:rgba(255,255,255,0.5); text-transform:uppercase; padding:8px 6px 3px 6px; border-top:1px solid rgba(255,255,255,0.12); margin-top:5px;">CUENTA</div>
               <div style="padding:5px 8px; font-size:10.5px; color:#fff; display:flex; justify-content:space-between; align-items:center;">
-                <span>🔔 Notificaciones</span><span style="background:#CF095E; border-radius:99px; padding:1px 6px; font-size:9px; font-weight:800;">3</span>
+                <span>🔔 Notificaciones</span><span style="background:#D50856; border-radius:99px; padding:1px 6px; font-size:9px; font-weight:800;">3</span>
               </div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">👤 Mi Perfil (Manual)</div>
             </div>
@@ -208,13 +207,13 @@ const SHOT_DEFS = [
           </div>
           <!-- Main topbar + body -->
           <div style="flex:1; display:flex; flex-direction:column;">
-            <div style="height:48px; background:#fff; border-bottom:1px solid #DDDDDD; padding:0 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; position:relative;">
-              <div style="flex:1; background:#F8F7F7; border:1px solid #DDDDDD; border-radius:8px; padding:6px 10px; font-size:10.5px; color:#666; display:flex; justify-content:space-between;">
+            <div style="height:48px; background:#fff; border-bottom:1px solid #E1E1E1; padding:0 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; position:relative;">
+              <div style="flex:1; background:#F7F7F7; border:1px solid #E1E1E1; border-radius:8px; padding:6px 10px; font-size:10.5px; color:#666; display:flex; justify-content:space-between;">
                 <span>🔍 Buscar partes, albarán CRM, S/N, productos o clientes...</span>
                 <kbd style="background:#fff; border:1px solid #ccc; padding:0 4px; font-size:9px;">Ctrl+K</kbd>
               </div>
-              <div style="display:inline-flex; background:#F8F7F7; border:1px solid #DDDDDD; border-radius:4px; padding:2px; gap:2px; position:relative;">
-                <span style="background:#002169; color:#fff; padding:4px 8px; font-size:10px; font-weight:700;">Global</span>
+              <div style="display:inline-flex; background:#F7F7F7; border:1px solid #E1E1E1; border-radius:4px; padding:2px; gap:2px; position:relative;">
+                <span style="background:#012067; color:#fff; padding:4px 8px; font-size:10px; font-weight:700;">Global</span>
                 <span style="background:#5E3654; color:#fff; padding:4px 8px; font-size:10px; font-weight:700; opacity:0.85;">Tech</span>
                 <span style="background:#004876; color:#fff; padding:4px 8px; font-size:10px; font-weight:700; opacity:0.85;">Project</span>
               </div>
@@ -225,8 +224,8 @@ const SHOT_DEFS = [
               <div class="pin p-navy" style="top:34px; right:148px;">3</div>
             </div>
             <div style="padding:14px; flex:1; display:flex; flex-direction:column; gap:10px;">
-              <div style="background:linear-gradient(90deg,#002169,#004876); color:#fff; border-radius:10px; padding:14px 16px;">
-                <span class="badge" style="background:#CF095E; color:#fff;">CENTRO DE CONTROL SAT · GLOBAL (TECH + PROJECT)</span>
+              <div style="background:linear-gradient(90deg,#012067,#004876); color:#fff; border-radius:10px; padding:14px 16px;">
+                <span class="badge" style="background:#D50856; color:#fff;">CENTRO DE CONTROL SAT · GLOBAL (TECH + PROJECT)</span>
                 <div style="font-size:17px; font-weight:800; margin-top:5px;">Hola, Laura Navarro</div>
                 <div style="font-size:11px; color:rgba(255,255,255,0.82); margin-top:2px;">14 partes activos · 5 instalaciones/montajes programados · SLA al día</div>
               </div>
@@ -249,40 +248,40 @@ const SHOT_DEFS = [
       <div class="phone-shell" style="position:relative;">
         <div class="phone-screen" style="justify-content:space-between;">
           <div>
-            <div style="background:#002169; color:#fff; padding:10px 11px; display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:13px;">Vista<span style="color:#CF095E;">Sat</span>PRO</strong>
+            <div style="background:#012067; color:#fff; padding:10px 11px; display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:13px;">Vista<span style="color:#D50856;">Sat</span>PRO</strong>
               <div style="display:flex; gap:6px; align-items:center; font-size:10px;">
                 <span style="background:rgba(255,255,255,0.16); padding:3px 7px; border-radius:99px;">🔍 Buscar</span>
-                <span>🔔<sup style="background:#CF095E; padding:0 4px; border-radius:99px; font-size:8px;">3</sup></span>
+                <span>🔔<sup style="background:#D50856; padding:0 4px; border-radius:99px; font-size:8px;">3</sup></span>
               </div>
             </div>
             <div style="background:#fff; border-bottom:1px solid #ddd; padding:5px 8px; display:flex; justify-content:space-between; align-items:center; font-size:9px;">
               <strong style="color:#666;">ÁMBITO</strong>
-              <span><strong style="background:#002169;color:#fff;padding:2px 5px;">Global</strong> <span style="padding:2px 4px;color:#5E3654;font-weight:700;">Tech</span> <span style="padding:2px 4px;color:#004876;font-weight:700;">Project</span></span>
+              <span><strong style="background:#012067;color:#fff;padding:2px 5px;">Global</strong> <span style="padding:2px 4px;color:#5E3654;font-weight:700;">Tech</span> <span style="padding:2px 4px;color:#004876;font-weight:700;">Project</span></span>
             </div>
             <div style="padding:9px; display:flex; flex-direction:column; gap:7px;">
-              <div class="card" style="padding:8px; border-left:4px solid #002169;">
-                <div style="font-size:9px; font-weight:800; color:#002169;">VS-2026-0041 · <span style="color:#5E3654;">TECH</span></div>
+              <div class="card" style="padding:8px; border-left:4px solid #012067;">
+                <div style="font-size:9px; font-weight:800; color:#012067;">VS-2026-0041 · <span style="color:#5E3654;">TECH</span></div>
                 <div style="font-size:11px; font-weight:800;">Clínica San Lucas</div>
                 <div style="font-size:9.5px; color:#666;">Revisión impresora planta 2</div>
               </div>
               <div style="background:#fff; border:1px solid #ddd; border-radius:10px; padding:8px; font-size:9.5px;">
-                <strong style="color:#002169;">Menú «Más» en móvil:</strong>
+                <strong style="color:#012067;">Menú «Más» en móvil:</strong>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:5px;">
-                  <div style="background:#F8F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📅 Calendario</div>
-                  <div style="background:#F8F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">🏢 Clientes</div>
-                  <div style="background:#F8F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📦 Productos</div>
-                  <div style="background:#F8F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">👤 Mi Perfil</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📅 Calendario</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">🏢 Clientes</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📦 Productos</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">👤 Mi Perfil</div>
                 </div>
               </div>
             </div>
           </div>
           <div style="background:#fff; border-top:1px solid #ddd; padding:6px 4px; display:grid; grid-template-columns:repeat(5,1fr); text-align:center; font-size:9px; font-weight:700; position:relative;">
-            <div style="color:#002169; border-top:2px solid #CF095E; padding-top:2px;">🏠<br/>Inicio</div>
+            <div style="color:#012067; border-top:2px solid #D50856; padding-top:2px;">🏠<br/>Inicio</div>
             <div style="color:#666; padding-top:2px;">📋<br/>Tareas</div>
             <div style="color:#666; padding-top:2px;">➕<br/>Nueva</div>
             <div style="color:#666; padding-top:2px;">🗓<br/>Inst.</div>
-            <div style="color:#CF095E; padding-top:2px;">☰<br/>Más</div>
+            <div style="color:#D50856; padding-top:2px;">☰<br/>Más</div>
             <div class="pin" style="top:-18px; right:8px;">4</div>
           </div>
         </div>
@@ -302,14 +301,14 @@ const SHOT_DEFS = [
         </div>
         <div style="padding:14px; display:flex; flex-direction:column; gap:12px;">
           <!-- Hero -->
-          <div style="background:linear-gradient(90deg,#002169,#004876); color:#fff; border-radius:10px; padding:13px 16px; display:flex; justify-content:space-between; align-items:center; position:relative;">
+          <div style="background:linear-gradient(90deg,#012067,#004876); color:#fff; border-radius:10px; padding:13px 16px; display:flex; justify-content:space-between; align-items:center; position:relative;">
             <div>
-              <span class="badge" style="background:#CF095E; color:#fff;">CENTRO DE CONTROL SAT · TECH</span>
+              <span class="badge" style="background:#D50856; color:#fff;">CENTRO DE CONTROL SAT · TECH</span>
               <div style="font-size:18px; font-weight:800; margin-top:4px;">Hola, Laura Navarro</div>
               <div style="font-size:11px; color:rgba(255,255,255,0.85);">12 partes activos · 4 inst. programadas · SLA al día</div>
             </div>
             <div style="display:flex; gap:7px;">
-              <span class="btn" style="background:rgba(207,9,94,0.3); border:1px solid #CF095E; color:#fff;">🔔 Notificaciones (2)</span>
+              <span class="btn" style="background:rgba(207,9,94,0.3); border:1px solid #D50856; color:#fff;">🔔 Notificaciones (2)</span>
               <span class="btn" style="background:transparent; border:1px solid rgba(255,255,255,0.5); color:#fff;">📊 Informes</span>
               <span class="btn btn-mag">➕ Nueva Tarea</span>
             </div>
@@ -324,14 +323,14 @@ const SHOT_DEFS = [
               <div style="font-size:11px; font-weight:700;">Pendientes</div>
               <div style="font-size:9.5px; color:#666;">Por iniciar</div>
             </div>
-            <div class="card" style="padding:10px; border:2px solid #002169;">
-              <div style="display:flex; justify-content:space-between;"><span style="background:#002169;color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">🔧</span><span class="badge" style="background:#002169;color:#fff;">Activo ⌃</span></div>
+            <div class="card" style="padding:10px; border:2px solid #012067;">
+              <div style="display:flex; justify-content:space-between;"><span style="background:#012067;color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">🔧</span><span class="badge" style="background:#012067;color:#fff;">Activo ⌃</span></div>
               <div style="font-size:21px; font-weight:800; margin-top:8px;">7</div>
               <div style="font-size:11px; font-weight:700;">En Proceso</div>
               <div style="font-size:9.5px; color:#666;">Actualmente en curso</div>
             </div>
             <div class="card" style="padding:10px;">
-              <div style="display:flex; justify-content:space-between;"><span style="background:#CF095E;color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">⚠</span><span class="badge b-grey">Ver ⌄</span></div>
+              <div style="display:flex; justify-content:space-between;"><span style="background:#D50856;color:#fff;padding:4px 6px;border-radius:4px;font-size:11px;">⚠</span><span class="badge b-grey">Ver ⌄</span></div>
               <div style="font-size:21px; font-weight:800; margin-top:8px;">3</div>
               <div style="font-size:11px; font-weight:700;">Urgentes / Alta</div>
               <div style="font-size:9.5px; color:#666;">Prioridad crítica y alta</div>
@@ -360,7 +359,7 @@ const SHOT_DEFS = [
               <div style="padding:11px 13px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <div style="display:flex; gap:5px; align-items:center;">
-                    <strong style="font-size:11px; color:#002169;">VS-2026-0045</strong>
+                    <strong style="font-size:11px; color:#012067;">VS-2026-0045</strong>
                     <span class="badge b-plum">TECH</span>
                     <span class="badge b-mag">• CXC</span>
                   </div>
@@ -373,17 +372,17 @@ const SHOT_DEFS = [
                   <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#5E3654;">FE</span> Felipe ›</div>
                 </div>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; background:#F8F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#002169; text-align:center;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; background:#F7F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#012067; text-align:center;">
                 <div style="padding:7px; border-right:1px solid #eee;">📍 Abrir Maps</div>
                 <div style="padding:7px;">📞 Llamar</div>
               </div>
             </div>
 
-            <div class="card" style="border-left:5px solid #002169;">
+            <div class="card" style="border-left:5px solid #012067;">
               <div style="padding:11px 13px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                   <div style="display:flex; gap:5px; align-items:center;">
-                    <strong style="font-size:11px; color:#002169;">VS-2026-0046</strong>
+                    <strong style="font-size:11px; color:#012067;">VS-2026-0046</strong>
                     <span class="badge b-petrol">PROJECT</span>
                     <span class="badge b-petrol">• MONTAJE</span>
                   </div>
@@ -396,7 +395,7 @@ const SHOT_DEFS = [
                   <div style="display:flex; align-items:center; gap:5px; color:#666;"><span class="avatar" style="background:#004876;">CR</span> Carlos Ruiz ›</div>
                 </div>
               </div>
-              <div style="display:grid; grid-template-columns:1fr 1fr; background:#F8F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#002169; text-align:center;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; background:#F7F7F7; border-top:1px solid #eee; font-size:10.5px; font-weight:700; color:#012067; text-align:center;">
                 <div style="padding:7px; border-right:1px solid #eee;">📍 Abrir Maps</div>
                 <div style="padding:7px;">📞 Llamar</div>
               </div>
@@ -413,13 +412,13 @@ const SHOT_DEFS = [
     <div class="canvas">
       <div class="win" style="background:rgba(34,34,34,0.82); padding:20px 70px;">
         <div class="card" style="box-shadow:0 16px 40px rgba(0,0,0,0.35); position:relative;">
-          <div style="padding:12px 15px; border-bottom:1px solid #DDDDDD; display:flex; align-items:center; gap:10px; background:#fff;">
-            <span style="color:#CF095E; font-size:15px;">🔍</span>
+          <div style="padding:12px 15px; border-bottom:1px solid #E1E1E1; display:flex; align-items:center; gap:10px; background:#fff;">
+            <span style="color:#D50856; font-size:15px;">🔍</span>
             <span style="font-size:13px; font-weight:600; color:#222; flex:1;">ALB-2026-04</span>
             <span class="badge b-grey">ESC PARA CERRAR</span>
           </div>
-          <div style="background:#F8F7F7; padding:7px 14px; border-bottom:1px solid #DDDDDD; display:flex; gap:6px; flex-wrap:wrap;">
-            <span class="badge" style="background:#002169;color:#fff;">Todo (6)</span>
+          <div style="background:#F7F7F7; padding:7px 14px; border-bottom:1px solid #E1E1E1; display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="badge" style="background:#012067;color:#fff;">Todo (6)</span>
             <span class="badge b-grey">Partes (2)</span>
             <span class="badge b-grey">Albaranes / Notas (2)</span>
             <span class="badge b-grey">Productos (1)</span>
@@ -429,19 +428,19 @@ const SHOT_DEFS = [
           <div style="padding:12px 14px; display:flex; flex-direction:column; gap:8px; background:#fff;">
             <div style="border:1px solid #E5E7EB; border-left:4px solid #004876; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <div style="font-size:11px; font-weight:800; color:#002169;">VS-2026-0041 · Colegio Miramar <span class="badge b-petrol">PROJECT · MONTAJE</span></div>
-                <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán cotejado: <mark style="background:#FCE7F1; color:#CF095E; font-weight:700; padding:0 3px;">ALB-2026-0412</mark> · Panel interactivo 75"</div>
+                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0041 · Colegio Miramar <span class="badge b-petrol">PROJECT · MONTAJE</span></div>
+                <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán cotejado: <mark style="background:#FCE7F1; color:#D50856; font-weight:700; padding:0 3px;">ALB-2026-0412</mark> · Panel interactivo 75"</div>
               </div>
               <span class="btn btn-navy" style="padding:4px 9px; font-size:10px;">Abrir ›</span>
             </div>
-            <div style="border:1px solid #E5E7EB; border-left:4px solid #CF095E; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
+            <div style="border:1px solid #E5E7EB; border-left:4px solid #D50856; padding:9px 11px; display:flex; justify-content:space-between; align-items:center;">
               <div>
-                <div style="font-size:11px; font-weight:800; color:#002169;">VS-2026-0038 · Clínica San Lucas <span class="badge b-mag">CXC</span></div>
-                <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán CRM: <mark style="background:#FCE7F1; color:#CF095E; font-weight:700; padding:0 3px;">ALB-2026-0409</mark> · Fusor unidad imagen</div>
+                <div style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0038 · Clínica San Lucas <span class="badge b-mag">CXC</span></div>
+                <div style="font-size:10.5px; color:#353740; margin-top:2px;">Albarán CRM: <mark style="background:#FCE7F1; color:#D50856; font-weight:700; padding:0 3px;">ALB-2026-0409</mark> · Fusor unidad imagen</div>
               </div>
               <span class="btn btn-navy" style="padding:4px 9px; font-size:10px;">Abrir ›</span>
             </div>
-            <div style="border:1px solid #E5E7EB; padding:8px 11px; background:#F8F7F7; font-size:10.5px; color:#666;">
+            <div style="border:1px solid #E5E7EB; padding:8px 11px; background:#F7F7F7; font-size:10.5px; color:#666;">
               💡 También busca por código <strong>VS-2026-XXXX</strong>, nº de serie (<strong>S/N</strong>), notas técnicas, productos del catálogo o clientes.
             </div>
           </div>
@@ -466,7 +465,7 @@ const SHOT_DEFS = [
           <div style="display:flex; flex-direction:column; gap:9px;">
             <div class="card" style="padding:9px 11px; position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-                <strong style="font-size:11.5px; color:#002169;">Directorio Ágil (/customers)</strong>
+                <strong style="font-size:11.5px; color:#012067;">Directorio Ágil (/customers)</strong>
                 <div style="display:flex; gap:5px;">
                   <span class="btn btn-out" style="padding:4px 7px; font-size:9px;">⬇ Exportar CSV</span>
                   <span class="btn btn-mag" style="padding:4px 7px; font-size:9px;">+ Nuevo Cliente</span>
@@ -474,21 +473,21 @@ const SHOT_DEFS = [
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:9.5px;">
                 <span class="badge b-mag" style="padding:3px 8px;">Solo con partes activos (12)</span>
-                <span style="background:#F4F4F6; border:1px solid #DDD; padding:3px 7px; font-weight:700;">Orden: Más partes activos ⌄</span>
-                <span style="border:1px solid #002169; display:inline-flex; overflow:hidden; font-weight:800; font-size:9px;">
-                  <span style="background:#002169; color:#fff; padding:3px 7px;">Tarjetas</span>
-                  <span style="background:#fff; color:#002169; padding:3px 7px;">Tabla</span>
+                <span style="background:#F7F7F7; border:1px solid #DDD; padding:3px 7px; font-weight:700;">Orden: Más partes activos ⌄</span>
+                <span style="border:1px solid #012067; display:inline-flex; overflow:hidden; font-weight:800; font-size:9px;">
+                  <span style="background:#012067; color:#fff; padding:3px 7px;">Tarjetas</span>
+                  <span style="background:#fff; color:#012067; padding:3px 7px;">Tabla</span>
                 </span>
               </div>
               <div class="pin" style="bottom:6px; right:8px;">1</div>
               <div class="pin p-navy" style="top:-8px; right:188px;">2</div>
             </div>
 
-            <div class="card" style="border-left:5px solid #002169; position:relative;">
+            <div class="card" style="border-left:5px solid #012067; position:relative;">
               <div style="padding:10px 12px;">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                   <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="avatar" style="background:#CF095E; width:26px; height:26px; font-size:10px;">CJ</span>
+                    <span class="avatar" style="background:#D50856; width:26px; height:26px; font-size:10px;">CJ</span>
                     <div>
                       <div style="font-size:13px; font-weight:800; color:#222;">CEE Niño Jesús</div>
                       <div style="font-size:9.5px; color:#666;">📍 San Juan de Dios, 16, Cabra</div>
@@ -497,16 +496,16 @@ const SHOT_DEFS = [
                   <span class="badge b-grey">G-14002211</span>
                 </div>
                 <div style="font-size:10px; color:#353740; margin-top:6px;">
-                  📞 Pepe Alba · <strong style="color:#002169;">677 048 932</strong>
+                  📞 Pepe Alba · <strong style="color:#012067;">677 048 932</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid #eee; margin-top:7px; padding-top:6px; font-size:9.5px;">
-                  <span><strong style="color:#002169;">3 partes</strong> · <strong style="color:#CF095E;">1 activo</strong></span>
-                  <span style="color:#CF095E; font-weight:800;">Ver ficha 360° →</span>
+                  <span><strong style="color:#012067;">3 partes</strong> · <strong style="color:#D50856;">1 activo</strong></span>
+                  <span style="color:#D50856; font-weight:800;">Ver ficha 360° →</span>
                 </div>
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr 1fr; border-top:1px solid #E5E7EB; background:#FAFAFC; font-size:9.5px; font-weight:800; text-align:center;">
-                <div style="padding:6px; color:#CF095E; border-right:1px solid #E5E7EB;">📍 Maps</div>
-                <div style="padding:6px; color:#002169; border-right:1px solid #E5E7EB;">📞 Llamar</div>
+                <div style="padding:6px; color:#D50856; border-right:1px solid #E5E7EB;">📍 Maps</div>
+                <div style="padding:6px; color:#012067; border-right:1px solid #E5E7EB;">📞 Llamar</div>
                 <div style="padding:6px; color:#1A7A4A;">💬 WhatsApp</div>
               </div>
               <div class="pin" style="bottom:4px; right:8px;">3</div>
@@ -515,12 +514,12 @@ const SHOT_DEFS = [
 
           <!-- Right: Alta + Aviso no bloqueante de posible duplicado -->
           <div style="display:flex; flex-direction:column; gap:9px;">
-            <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
-              <div style="font-size:11.5px; font-weight:800; color:#002169; margin-bottom:6px;">
+            <div class="card" style="padding:11px 13px; border-left:4px solid #D50856; position:relative;">
+              <div style="font-size:11.5px; font-weight:800; color:#012067; margin-bottom:6px;">
                 Alta Manual o en Paso 1 + Detector de Duplicados
               </div>
               <div style="display:grid; grid-template-columns:1.35fr 0.65fr; gap:7px; margin-bottom:8px;">
-                <div><span class="label-mock">Nombre / Razón social *</span><div class="input-mock" style="background:#fff; border-color:#002169;">C.E.E. Nino Jesus S.L.</div></div>
+                <div><span class="label-mock">Nombre / Razón social *</span><div class="input-mock" style="background:#fff; border-color:#012067;">C.E.E. Nino Jesus S.L.</div></div>
                 <div><span class="label-mock">CIF / NIF</span><div class="input-mock">G14002211</div></div>
               </div>
 
@@ -542,7 +541,7 @@ const SHOT_DEFS = [
             </div>
 
             <div class="card" style="padding:9px 12px; font-size:9.5px; color:#353740; line-height:1.45;">
-              <strong style="color:#002169;">Permisos rápidos:</strong> Todos crean clientes nuevos y exportan CSV/PDF. Los técnicos pueden editar sus propias altas; Coordinadores y Admin editan cualquiera y activan/desactivan fichas.
+              <strong style="color:#012067;">Permisos rápidos:</strong> Todos crean clientes nuevos y exportan CSV/PDF. Los técnicos pueden editar sus propias altas; Coordinadores y Admin editan cualquiera y activan/desactivan fichas.
             </div>
           </div>
         </div>
@@ -561,9 +560,9 @@ const SHOT_DEFS = [
         </div>
         <div style="padding:12px 14px; background:#fff;">
           <!-- Modal Header -->
-          <div style="background:#002169; color:#fff; padding:11px 14px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center; position:relative;">
+          <div style="background:#012067; color:#fff; padding:11px 14px; border-radius:8px 8px 0 0; display:flex; justify-content:space-between; align-items:center; position:relative;">
             <div style="display:flex; align-items:center; gap:10px;">
-              <span class="avatar" style="background:#CF095E; width:30px; height:30px; font-size:11px;">CJ</span>
+              <span class="avatar" style="background:#D50856; width:30px; height:30px; font-size:11px;">CJ</span>
               <div>
                 <div style="font-size:14px; font-weight:800;">CEE Niño Jesús</div>
                 <div style="font-size:10px; opacity:0.9;">CIF: G-14002211 &nbsp;<span style="background:rgba(255,255,255,0.18); padding:1px 6px; border-radius:3px;">📋 Copiar CIF</span></div>
@@ -575,13 +574,13 @@ const SHOT_DEFS = [
           <div style="border:1px solid #E2E4EA; border-top:none; border-radius:0 0 8px 8px; padding:12px 14px; display:flex; flex-direction:column; gap:10px;">
             <!-- 4 Mini KPIs -->
             <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; position:relative;">
-              <div style="background:#F8F7F7; border:1px solid #DDD; border-radius:5px; padding:7px 9px;">
+              <div style="background:#F7F7F7; border:1px solid #DDD; border-radius:5px; padding:7px 9px;">
                 <div style="font-size:8.5px; font-weight:800; color:#666;">TOTAL PARTES</div>
-                <div style="font-size:16px; font-weight:800; color:#002169;">4</div>
+                <div style="font-size:16px; font-weight:800; color:#012067;">4</div>
               </div>
               <div style="background:#FDF2F8; border:1px solid #F9A8D4; border-radius:5px; padding:7px 9px;">
-                <div style="font-size:8.5px; font-weight:800; color:#CF095E;">ABIERTOS AHORA</div>
-                <div style="font-size:16px; font-weight:800; color:#CF095E;">1</div>
+                <div style="font-size:8.5px; font-weight:800; color:#D50856;">ABIERTOS AHORA</div>
+                <div style="font-size:16px; font-weight:800; color:#D50856;">1</div>
               </div>
               <div style="background:#ECFDF5; border:1px solid #A7F3D0; border-radius:5px; padding:7px 9px;">
                 <div style="font-size:8.5px; font-weight:800; color:#1A7A4A;">COMPLETADOS</div>
@@ -595,20 +594,20 @@ const SHOT_DEFS = [
             </div>
 
             <!-- Address + 1-tap Contact -->
-            <div style="background:#F8F7F7; border:1px solid #DDD; border-radius:6px; padding:9px 11px; display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:10px; position:relative;">
+            <div style="background:#F7F7F7; border:1px solid #DDD; border-radius:6px; padding:9px 11px; display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:10px; position:relative;">
               <div>
                 <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Dirección</div>
                 <div style="font-weight:700; color:#222; margin:2px 0;">San Juan de Dios, 16, 14940, Cabra</div>
                 <div style="display:flex; gap:10px; font-weight:700;">
-                  <span style="color:#CF095E;">Abrir en Google Maps ↗</span>
-                  <span style="color:#002169;">📋 Copiar dirección</span>
+                  <span style="color:#D50856;">Abrir en Google Maps ↗</span>
+                  <span style="color:#012067;">📋 Copiar dirección</span>
                 </div>
               </div>
               <div>
                 <div style="font-size:8.5px; font-weight:800; color:#666; text-transform:uppercase;">Contacto Principal</div>
                 <div style="font-weight:700; color:#222; margin:2px 0;">Pepe Alba</div>
                 <div style="display:flex; gap:10px; font-weight:700;">
-                  <span style="color:#002169;">📞 677048932</span>
+                  <span style="color:#012067;">📞 677048932</span>
                   <span style="color:#1A7A4A;">💬 WhatsApp</span>
                   <span style="color:#004876;">✉ Email</span>
                 </div>
@@ -628,25 +627,25 @@ const SHOT_DEFS = [
             <!-- Filterable Task History -->
             <div style="border-top:1px solid #E5E7EB; padding-top:9px; position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-                <strong style="font-size:10.5px; color:#002169;">HISTORIAL DE PARTES (4)</strong>
+                <strong style="font-size:10.5px; color:#012067;">HISTORIAL DE PARTES (4)</strong>
                 <div style="display:flex; gap:6px; align-items:center;">
                   <div class="input-mock" style="background:#fff; padding:4px 8px; width:215px; font-size:9.5px; color:#777;">🔍 Código, equipo, S/N o técnico...</div>
                   <div style="display:inline-flex; border:1px solid #DDD; font-size:9.5px; font-weight:800;">
-                    <span style="background:#002169; color:#fff; padding:4px 8px;">Todos</span>
+                    <span style="background:#012067; color:#fff; padding:4px 8px;">Todos</span>
                     <span style="background:#fff; color:#353740; padding:4px 8px;">Abiertos</span>
                     <span style="background:#fff; color:#353740; padding:4px 8px;">Cerrados</span>
                   </div>
                 </div>
               </div>
-              <div class="card" style="padding:8px 10px; border-left:4px solid #002169; display:flex; justify-content:space-between; align-items:center;">
+              <div class="card" style="padding:8px 10px; border-left:4px solid #012067; display:flex; justify-content:space-between; align-items:center;">
                 <div style="font-size:10px;">
-                  <strong style="color:#002169;">VS-2026-0027</strong>
+                  <strong style="color:#012067;">VS-2026-0027</strong>
                   <span class="badge b-plum">TECH</span>
                   <span class="badge b-petrol">• INSTALACIÓN</span>
                   <span class="badge b-grey">• PENDIENTE</span>
                   <div style="color:#353740; margin-top:3px;">Instalación de 7 paneles interactivos SMART y reubicación de aula.</div>
                 </div>
-                <span style="color:#002169; font-weight:800;">›</span>
+                <span style="color:#012067; font-weight:800;">›</span>
               </div>
               <div class="pin p-navy" style="bottom:6px; right:26px;">4</div>
             </div>
@@ -669,15 +668,15 @@ const SHOT_DEFS = [
           <!-- Stepper -->
           <div class="card" style="padding:10px 18px; display:grid; grid-template-columns:repeat(3,1fr); text-align:center; position:relative;">
             <div>
-              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#CF095E;color:#fff;font-weight:800;font-size:11px;align-items:center;justify-content:center;">1</span>
-              <div style="font-size:11px; font-weight:800; color:#002169; margin-top:3px;">Tipo y Cliente</div>
+              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#D50856;color:#fff;font-weight:800;font-size:11px;align-items:center;justify-content:center;">1</span>
+              <div style="font-size:11px; font-weight:800; color:#012067; margin-top:3px;">Tipo y Cliente</div>
             </div>
             <div>
-              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#F8F7F7;border:1px solid #ddd;color:#666;font-weight:800;font-size:11px;align-items:center;justify-content:center;">2</span>
+              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#F7F7F7;border:1px solid #ddd;color:#666;font-weight:800;font-size:11px;align-items:center;justify-content:center;">2</span>
               <div style="font-size:11px; font-weight:600; color:#666; margin-top:3px;">Datos del Parte</div>
             </div>
             <div>
-              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#F8F7F7;border:1px solid #ddd;color:#666;font-weight:800;font-size:11px;align-items:center;justify-content:center;">3</span>
+              <span style="display:inline-flex;width:24px;height:24px;border-radius:50%;background:#F7F7F7;border:1px solid #ddd;color:#666;font-weight:800;font-size:11px;align-items:center;justify-content:center;">3</span>
               <div style="font-size:11px; font-weight:600; color:#666; margin-top:3px;">Asignación</div>
             </div>
             <div class="pin" style="top:8px; right:10px;">1</div>
@@ -689,7 +688,7 @@ const SHOT_DEFS = [
               <span class="label-mock" style="color:#222;">Departamento *</span>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                 <div style="padding:8px; text-align:center; border:2px solid #5E3654; background:#5E3654; color:#fff; font-weight:800; font-size:11px;">TECH</div>
-                <div style="padding:8px; text-align:center; border:2px solid #DDDDDD; background:#F8F7F7; color:#222; font-weight:800; font-size:11px;">PROJECT (Montajes y Tareas)</div>
+                <div style="padding:8px; text-align:center; border:2px solid #E1E1E1; background:#F7F7F7; color:#222; font-weight:800; font-size:11px;">PROJECT (Montajes y Tareas)</div>
               </div>
               <div class="pin p-navy" style="top:0px; right:0px;">2</div>
             </div>
@@ -698,19 +697,19 @@ const SHOT_DEFS = [
             <div style="position:relative;">
               <span class="label-mock" style="color:#222;">Tipo de tarea *</span>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                <div style="border:2px solid #DDDDDD; padding:8px; display:flex; gap:8px; align-items:center;">
+                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
                   <span style="background:#004876;color:#fff;padding:6px 8px;font-size:12px;">🗓</span>
                   <div><strong style="font-size:11px;">Instalación / Montaje</strong><div style="font-size:9.5px;color:#666;">Con productos, pedido y días</div></div>
                 </div>
-                <div style="border:2px solid #DDDDDD; padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#002169;color:#fff;padding:6px 8px;font-size:12px;">🔧</span>
+                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
+                  <span style="background:#012067;color:#fff;padding:6px 8px;font-size:12px;">🔧</span>
                   <div><strong style="font-size:11px;">Incidencia RMA</strong><div style="font-size:9.5px;color:#666;">Bloqueado 🔒 en Project</div></div>
                 </div>
-                <div style="border:2px solid #CF095E; background:rgba(0,33,105,0.04); padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#CF095E;color:#fff;padding:6px 8px;font-size:12px;">🖨</span>
+                <div style="border:2px solid #D50856; background:rgba(0,33,105,0.04); padding:8px; display:flex; gap:8px; align-items:center;">
+                  <span style="background:#D50856;color:#fff;padding:6px 8px;font-size:12px;">🖨</span>
                   <div><strong style="font-size:11px;">Incidencia CXC</strong><div style="font-size:9.5px;color:#666;">S/N o Máquina externa, copias y piezas</div></div>
                 </div>
-                <div style="border:2px solid #DDDDDD; padding:8px; display:flex; gap:8px; align-items:center;">
+                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
                   <span style="background:#5E3654;color:#fff;padding:6px 8px;font-size:12px;">📋</span>
                   <div><strong style="font-size:11px;">Tarea General</strong><div style="font-size:9.5px;color:#666;">Actuación interna o administrativa</div></div>
                 </div>
@@ -722,7 +721,7 @@ const SHOT_DEFS = [
             <div style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; align-items:end; position:relative;">
               <div>
                 <span class="label-mock" style="color:#222;">Cliente * (elige de la lista o créalo abajo)</span>
-                <div class="input-mock" style="background:#fff; border-color:#002169;">Clínica San Lucas S.L. (Huelva) ⌄</div>
+                <div class="input-mock" style="background:#fff; border-color:#012067;">Clínica San Lucas S.L. (Huelva) ⌄</div>
               </div>
               <div style="display:flex; justify-content:flex-end;">
                 <span class="btn btn-navy">Siguiente →</span>
@@ -747,7 +746,7 @@ const SHOT_DEFS = [
         <div style="padding:14px; display:grid; grid-template-columns:1.08fr 0.92fr; gap:14px;">
           <!-- Step 2 CXC -->
           <div class="card" style="padding:12px 14px; display:flex; flex-direction:column; gap:8px; position:relative;">
-            <div style="font-size:11.5px; font-weight:800; color:#002169; border-bottom:1px solid #eee; padding-bottom:5px;">
+            <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px;">
               Paso 2 · Datos de Incidencia CXC
             </div>
             <div style="background:#E3F0F8; border:1px solid #B6D3E6; padding:7px 9px; font-size:10px; position:relative;">
@@ -767,15 +766,15 @@ const SHOT_DEFS = [
             </div>
             <div style="position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-                <span class="label-mock" style="margin:0; color:#002169;">Piezas a utilizar (Catálogo)</span>
+                <span class="label-mock" style="margin:0; color:#012067;">Piezas a utilizar (Catálogo)</span>
                 <span class="btn btn-navy" style="padding:2px 6px; font-size:9px;">+ Añadir pieza</span>
               </div>
               <div style="display:grid; grid-template-columns:2fr 1fr 0.5fr; gap:5px;">
-                <div class="input-mock" style="background:#fff; border-color:#002169;">Fusor Ricoh IM</div>
+                <div class="input-mock" style="background:#fff; border-color:#012067;">Fusor Ricoh IM</div>
                 <div class="input-mock">D241-40</div>
                 <div class="input-mock" style="text-align:center;">1</div>
               </div>
-              <div style="background:#fff; border:1px solid #002169; padding:5px 8px; font-size:9.5px; box-shadow:0 4px 10px rgba(0,0,0,0.08);">
+              <div style="background:#fff; border:1px solid #012067; padding:5px 8px; font-size:9.5px; box-shadow:0 4px 10px rgba(0,0,0,0.08);">
                 <strong>Fusor Ricoh IM C3000</strong> <span style="float:right; color:#666;">Ref. D241-40</span>
               </div>
               <div class="pin" style="bottom:-10px; right:10px;">3</div>
@@ -785,15 +784,15 @@ const SHOT_DEFS = [
           <!-- Step 3 Summary -->
           <div class="card" style="padding:12px 14px; display:flex; flex-direction:column; justify-content:space-between; position:relative;">
             <div>
-              <div style="font-size:11.5px; font-weight:800; color:#002169; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:8px;">
+              <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:8px;">
                 Paso 3 · Asignación, Fechas y Resumen
               </div>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:8px;">
                 <div><span class="label-mock">Asignar a técnico *</span><div class="input-mock">Felipe García</div></div>
                 <div><span class="label-mock">Fecha límite / Objetivo</span><div class="input-mock">15/12/2026 (solo fecha)</div></div>
               </div>
-              <div style="background:#F8F7F7; border-left:4px solid #002169; padding:9px 11px; font-size:10px;">
-                <div style="font-size:9.5px; font-weight:800; color:#002169; text-transform:uppercase; border-bottom:1px solid #ddd; padding-bottom:4px; margin-bottom:6px;">
+              <div style="background:#F7F7F7; border-left:4px solid #012067; padding:9px 11px; font-size:10px;">
+                <div style="font-size:9.5px; font-weight:800; color:#012067; text-transform:uppercase; border-bottom:1px solid #ddd; padding-bottom:4px; margin-bottom:6px;">
                   RESUMEN DE LA TAREA
                 </div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
@@ -831,9 +830,9 @@ const SHOT_DEFS = [
           <!-- Tabs -->
           <div style="display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid #ddd; border-radius:8px; padding:7px 10px; position:relative;">
             <div style="display:flex; gap:6px; font-size:10.5px; font-weight:700;">
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F8F7F7;">Abiertas (14)</span>
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F8F7F7;">Cerradas (48)</span>
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F8F7F7;">Canceladas (2)</span>
+              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Abiertas (14)</span>
+              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Cerradas (48)</span>
+              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Canceladas (2)</span>
               <span style="padding:5px 10px; background:#D40000; color:#fff;">🗑 Papelera (2)</span>
             </div>
             <div style="display:flex; gap:6px;">
@@ -845,10 +844,10 @@ const SHOT_DEFS = [
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
             <!-- Active card -->
-            <div class="card" style="border-left:5px solid #002169; position:relative;">
+            <div class="card" style="border-left:5px solid #012067; position:relative;">
               <div style="padding:11px 13px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:11px; color:#002169;">VS-2026-0049</strong> <span class="badge b-petrol">PROJECT</span> <span class="badge b-petrol">• MONTAJE</span></div>
+                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0049</strong> <span class="badge b-petrol">PROJECT</span> <span class="badge b-petrol">• MONTAJE</span></div>
                   <span class="badge b-warn">• MEDIA</span>
                 </div>
                 <div style="font-size:14px; font-weight:700; margin-top:4px;">Instituto Costa Luz</div>
@@ -865,7 +864,7 @@ const SHOT_DEFS = [
             <div class="card" style="border-left:5px solid #1A7A4A; position:relative;">
               <div style="padding:11px 13px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:11px; color:#002169;">VS-2026-0002</strong> <span class="badge b-plum">TECH</span> <span class="badge b-petrol">• INSTALACIÓN</span></div>
+                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0002</strong> <span class="badge b-plum">TECH</span> <span class="badge b-petrol">• INSTALACIÓN</span></div>
                   <span class="badge b-mag">• ALTA</span>
                 </div>
                 <div style="font-size:14px; font-weight:700; margin-top:4px;">Farmacia central</div>
@@ -878,7 +877,7 @@ const SHOT_DEFS = [
                 <div style="font-size:10px; font-weight:700; color:#D40000; margin-bottom:5px;">
                   Eliminado por Administrador VistaSatPRO · 3/12/2026, 7:49:22
                 </div>
-                <span class="btn" style="background:#fff; color:#002169; border:1px solid rgba(0,33,105,0.35); padding:4px 10px; font-size:10px;">↻ RESTAURAR</span>
+                <span class="btn" style="background:#fff; color:#012067; border:1px solid rgba(0,33,105,0.35); padding:4px 10px; font-size:10px;">↻ RESTAURAR</span>
               </div>
               <div class="pin" style="bottom:8px; right:14px;">3</div>
             </div>
@@ -901,7 +900,7 @@ const SHOT_DEFS = [
           <!-- Header actions -->
           <div class="card" style="padding:10px 12px; display:flex; justify-content:space-between; align-items:center; position:relative;">
             <div>
-              <span style="font-size:11px; font-weight:800; color:#002169;">VS-2026-0045</span>
+              <span style="font-size:11px; font-weight:800; color:#012067;">VS-2026-0045</span>
               <span class="badge b-plum">TECH</span> <span class="badge b-mag">• CXC</span> <span class="badge b-warn">• EN PROCESO</span>
               <div style="font-size:14px; font-weight:800; margin-top:2px;">Clínica San Lucas S.L.</div>
             </div>
@@ -917,7 +916,7 @@ const SHOT_DEFS = [
           <!-- CXC Meters -->
           <div class="card" style="padding:10px 12px; position:relative;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong style="font-size:11px; color:#002169;">⚙ Nº DE SERIE Y LECTURA DE COPIAS (CXC)</strong>
+              <strong style="font-size:11px; color:#012067;">⚙ Nº DE SERIE Y LECTURA DE COPIAS (CXC)</strong>
               <span class="badge b-petrol">Máquina externa</span>
             </div>
             <div style="background:#E3F0F8; border:1px solid #B6D3E6; padding:6px 9px; font-size:10px; margin-bottom:7px;">
@@ -934,11 +933,11 @@ const SHOT_DEFS = [
 
           <!-- Materials + Auto catalog -->
           <div class="card" style="padding:10px 12px; position:relative;">
-            <div style="font-size:11px; font-weight:800; color:#002169; margin-bottom:6px;">
+            <div style="font-size:11px; font-weight:800; color:#012067; margin-bottom:6px;">
               📦 PIEZAS A UTILIZAR / REPUESTOS · AUTO-REGISTRO EN CATÁLOGO
             </div>
             <div style="display:grid; grid-template-columns:2fr 1fr 0.6fr 0.9fr; gap:6px; margin-bottom:6px;">
-              <div class="input-mock" style="background:#fff; border-color:#002169;">Kit limpieza láser V2</div>
+              <div class="input-mock" style="background:#fff; border-color:#012067;">Kit limpieza láser V2</div>
               <div class="input-mock">KIT-LV2</div>
               <div class="input-mock" style="text-align:center;">1</div>
               <span class="btn btn-mag" style="padding:6px; font-size:9.5px;">+ Añadir</span>
@@ -955,18 +954,18 @@ const SHOT_DEFS = [
       <div class="phone-shell" style="position:relative;">
         <div class="phone-screen" style="justify-content:space-between;">
           <div style="padding:10px;">
-            <div style="background:#002169; color:#fff; padding:8px 10px; margin:-10px -10px 8px -10px; font-size:11px; font-weight:700;">← VS-2026-0045 · Móvil</div>
+            <div style="background:#012067; color:#fff; padding:8px 10px; margin:-10px -10px 8px -10px; font-size:11px; font-weight:700;">← VS-2026-0045 · Móvil</div>
             <div class="card" style="padding:8px; margin-bottom:7px; font-size:10px;">
-              <strong style="color:#002169;">Notas Técnicas (editables)</strong>
+              <strong style="color:#012067;">Notas Técnicas (editables)</strong>
               <div style="color:#353740; margin-top:3px;">Sustituida unidad de fusión y probado alimentador. <span style="color:#666;">(Editado)</span></div>
             </div>
             <div class="card" style="padding:8px; margin-bottom:7px; font-size:10px;">
-              <strong style="color:#002169;">Resolución del Parte *</strong>
+              <strong style="color:#012067;">Resolución del Parte *</strong>
               <div class="input-mock" style="margin-top:4px;">Equipo verificado con cliente.</div>
             </div>
             <div class="card" style="padding:8px; font-size:10px;">
-              <strong style="color:#002169;">Firma Digital Cliente</strong>
-              <div style="height:40px; border:1px dashed #ccc; background:#F8F7F7; display:flex; align-items:center; justify-content:center; color:#002169; font-style:italic; margin-top:4px;">✍ Firmado: Ana Morales</div>
+              <strong style="color:#012067;">Firma Digital Cliente</strong>
+              <div style="height:40px; border:1px dashed #ccc; background:#F7F7F7; display:flex; align-items:center; justify-content:center; color:#012067; font-style:italic; margin-top:4px;">✍ Firmado: Ana Morales</div>
             </div>
           </div>
           <div style="background:#fff; border-top:1px solid #ddd; padding:7px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; text-align:center;">
@@ -994,7 +993,7 @@ const SHOT_DEFS = [
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div class="card" style="padding:11px 13px; border-left:4px solid #004876; position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="font-size:11.5px; color:#002169;">📦 Cotejo de Mercancía por Albarán</strong>
+                <strong style="font-size:11.5px; color:#012067;">📦 Cotejo de Mercancía por Albarán</strong>
                 <span class="badge b-ok">✓ REALIZADO</span>
               </div>
               <div style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:7px; margin-bottom:6px;">
@@ -1009,13 +1008,13 @@ const SHOT_DEFS = [
 
             <div class="card" style="padding:11px 13px; position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="font-size:11.5px; color:#002169;">📝 Notas Técnicas Editables + Adjuntos</strong>
+                <strong style="font-size:11.5px; color:#012067;">📝 Notas Técnicas Editables + Adjuntos</strong>
                 <span class="badge b-grey">Trazabilidad</span>
               </div>
-              <div style="background:#F8F7F7; border:1px solid #DDD; padding:7px 9px; font-size:10px; margin-bottom:6px;">
+              <div style="background:#F7F7F7; border:1px solid #DDD; padding:7px 9px; font-size:10px; margin-bottom:6px;">
                 <strong>Felipe García</strong> <span style="color:#666;">· 11/12 10:15 · <em>Editado por Laura N.</em></span><br/>
                 Ubicados 7 paneles SMART en planta 2; comprobada toma eléctrica y red LAN.
-                <div style="margin-top:4px; color:#002169; font-weight:700; font-size:9px;">✏ Editar nota &nbsp;·&nbsp; 🗑 Eliminar</div>
+                <div style="margin-top:4px; color:#012067; font-weight:700; font-size:9px;">✏ Editar nota &nbsp;·&nbsp; 🗑 Eliminar</div>
               </div>
               <div style="font-size:9.5px; color:#004876; font-weight:700;">
                 📎 Pedido adjunto y Documentos de Interés (notifica al Coordinador)
@@ -1028,12 +1027,12 @@ const SHOT_DEFS = [
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div class="card" style="padding:11px 13px; position:relative;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <strong style="font-size:11.5px; color:#002169;">✍ Firma Digital del Cliente en Pantalla</strong>
+                <strong style="font-size:11.5px; color:#012067;">✍ Firma Digital del Cliente en Pantalla</strong>
                 <span class="badge b-ok">FIRMADO</span>
               </div>
               <div style="height:82px; border:1.5px dashed #B6C2DA; background:#FAFAFC; display:flex; align-items:center; justify-content:center; margin-bottom:7px;">
                 <svg width="210" height="58" viewBox="0 0 210 58" fill="none">
-                  <path d="M18 42 C32 14, 48 14, 52 38 C56 48, 72 22, 86 30 C102 39, 118 18, 134 32 C146 42, 168 24, 192 28" stroke="#002169" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+                  <path d="M18 42 C32 14, 48 14, 52 38 C56 48, 72 22, 86 30 C102 39, 118 18, 134 32 C146 42, 168 24, 192 28" stroke="#012067" stroke-width="2.8" stroke-linecap="round" fill="none"/>
                 </svg>
               </div>
               <div style="display:grid; grid-template-columns:1.4fr 0.6fr; gap:7px; align-items:end;">
@@ -1043,8 +1042,8 @@ const SHOT_DEFS = [
               <div class="pin" style="top:7px; right:82px;">3</div>
             </div>
 
-            <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
-              <strong style="font-size:11.5px; color:#002169;">📄 Generación de Parte PDF Dual</strong>
+            <div class="card" style="padding:11px 13px; border-left:4px solid #D50856; position:relative;">
+              <strong style="font-size:11.5px; color:#012067;">📄 Generación de Parte PDF Dual</strong>
               <div style="font-size:9.5px; color:#353740; margin:5px 0 8px 0;">
                 Elige la versión adecuada según quién vaya a recibir el parte en PDF:
               </div>
@@ -1072,7 +1071,7 @@ const SHOT_DEFS = [
         <div style="padding:14px; display:grid; grid-template-columns:1.3fr 0.7fr; gap:14px;">
           <!-- Calendar grid with continuous bar + hover popover -->
           <div class="card" style="position:relative;">
-            <div style="display:grid; grid-template-columns:repeat(7,1fr); background:#F8F7F7; border-top:3px solid #002169; border-bottom:1px solid #DDDDDD; text-align:center; font-size:9.5px; font-weight:800; color:#002169; padding:6px 0;">
+            <div style="display:grid; grid-template-columns:repeat(7,1fr); background:#F7F7F7; border-top:3px solid #012067; border-bottom:1px solid #E1E1E1; text-align:center; font-size:9.5px; font-weight:800; color:#012067; padding:6px 0;">
               <div>LUN</div><div>MAR</div><div>MIÉ</div><div>JUE</div><div>VIE</div><div>SÁB</div><div>DOM</div>
             </div>
             <div style="display:grid; grid-template-columns:repeat(7,1fr);">
@@ -1081,7 +1080,7 @@ const SHOT_DEFS = [
                 15
                 <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-right:-5px; border-radius:3px 0 0 3px; white-space:nowrap;">09:00 · VS-2026-0046 [1/3]</div>
               </div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; background:rgba(207,9,94,0.04); box-shadow:inset 0 0 0 2px #CF095E; position:relative;">
+              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; background:rgba(207,9,94,0.04); box-shadow:inset 0 0 0 2px #D50856; position:relative;">
                 16
                 <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-left:-5px; margin-right:-5px; white-space:nowrap;">[2/3] Colegio Miramar</div>
               </div>
@@ -1091,16 +1090,16 @@ const SHOT_DEFS = [
               </div>
               <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
                 18
-                <div style="border:1px dashed #CF095E; background:#FCE7F1; color:#CF095E; font-size:8.5px; font-weight:700; padding:2px 4px; margin-top:5px;">Objetivo VS-0045</div>
+                <div style="border:1px dashed #D50856; background:#FCE7F1; color:#D50856; font-size:8.5px; font-weight:700; padding:2px 4px; margin-top:5px;">Objetivo VS-0045</div>
               </div>
               <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">19</div>
               <div style="height:78px; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">20</div>
             </div>
 
             <!-- Hover Popover preview -->
-            <div style="margin:10px; background:#fff; border:1px solid #002169; border-radius:8px; box-shadow:0 8px 22px rgba(0,0,0,0.18); padding:9px 11px; position:relative;">
+            <div style="margin:10px; background:#fff; border:1px solid #012067; border-radius:8px; box-shadow:0 8px 22px rgba(0,0,0,0.18); padding:9px 11px; position:relative;">
               <div style="display:flex; justify-content:space-between; border-bottom:1px solid #eee; padding-bottom:4px; margin-bottom:5px; font-size:10.5px;">
-                <strong style="color:#002169;">👁 Vista rápida · Miércoles 16 dic (hover PC / toque móvil)</strong>
+                <strong style="color:#012067;">👁 Vista rápida · Miércoles 16 dic (hover PC / toque móvil)</strong>
                 <span class="badge b-petrol">1 evento</span>
               </div>
               <div style="font-size:10px;">
@@ -1114,10 +1113,10 @@ const SHOT_DEFS = [
 
           <!-- Right: Unified installation card + .ics -->
           <div style="display:flex; flex-direction:column; gap:10px;">
-            <div class="card" style="border-left:5px solid #002169; position:relative;">
+            <div class="card" style="border-left:5px solid #012067; position:relative;">
               <div style="padding:10px 12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:10.5px; color:#002169;">VS-2026-0029</strong> <span class="badge b-plum">TECH</span></div>
+                  <div><strong style="font-size:10.5px; color:#012067;">VS-2026-0029</strong> <span class="badge b-plum">TECH</span></div>
                   <span class="badge b-grey">PENDIENTE</span>
                 </div>
                 <div style="font-size:13px; font-weight:800; margin-top:3px;">Obispado Provincial</div>
@@ -1125,14 +1124,14 @@ const SHOT_DEFS = [
                 <div style="font-size:9.5px; color:#666; margin-top:5px;"><span class="avatar" style="background:#5E3654;">FE</span> Felipe García</div>
               </div>
               <div style="background:rgba(207,9,94,0.08); border-top:1px solid rgba(207,9,94,0.22); padding:7px 10px; display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:9.5px; font-weight:700; color:#CF095E;">Sin fecha acordada</span>
+                <span style="font-size:9.5px; font-weight:700; color:#D50856;">Sin fecha acordada</span>
                 <span class="btn btn-navy" style="padding:4px 7px; font-size:9.5px;">📅 Asignar fechas</span>
               </div>
               <div class="pin" style="bottom:6px; left:112px;">3</div>
             </div>
 
             <div class="card" style="padding:10px 12px; position:relative;">
-              <strong style="font-size:10.5px; color:#002169;">Planificación Multi-Día y Exportación</strong>
+              <strong style="font-size:10.5px; color:#012067;">Planificación Multi-Día y Exportación</strong>
               <div style="font-size:10px; color:#353740; margin-top:4px; line-height:1.45;">
                 • <strong>Sin límite de días:</strong> Añade 2, 3, 5 o los días que necesite la obra.<br/>
                 • <strong>Hora opcional:</strong> Si la indicas, el calendario detecta solapamientos.<br/>
@@ -1159,18 +1158,18 @@ const SHOT_DEFS = [
           <!-- Left: Catalogo /parts -->
           <div class="card" style="padding:11px 13px; position:relative;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-              <strong style="font-size:11.5px; color:#002169;">📦 Catálogo de Productos / Servicios</strong>
+              <strong style="font-size:11.5px; color:#012067;">📦 Catálogo de Productos / Servicios</strong>
               <span class="btn btn-mag" style="padding:4px 8px; font-size:9px;">+ Añadir al catálogo</span>
             </div>
             <div class="input-mock" style="background:#fff; margin-bottom:8px; font-size:10px; color:#777;">🔍 Buscar por nombre, referencia o categoría...</div>
             <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div><strong>Kit limpieza láser V2</strong> <span class="badge b-plum">TECH</span><br/><span style="color:#666; font-size:9px;">Ref: KIT-LV2 · Auto-registrado desde CXC</span></div>
-                <strong style="color:#002169;">48,00 €</strong>
+                <strong style="color:#012067;">48,00 €</strong>
               </div>
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div><strong>Panel Interactivo SMART 75"</strong> <span class="badge b-petrol">PROJECT</span><br/><span style="color:#666; font-size:9px;">Ref: SMT-75PRO · Audiovisual</span></div>
-                <strong style="color:#002169;">2.190,00 €</strong>
+                <strong style="color:#012067;">2.190,00 €</strong>
               </div>
             </div>
             <div style="background:#ECFDF5; border-left:3px solid #1A7A4A; padding:6px 8px; font-size:9.5px; color:#0F3B24;">
@@ -1181,9 +1180,9 @@ const SHOT_DEFS = [
           </div>
 
           <!-- Right: Informes SAT /reports -->
-          <div class="card" style="padding:11px 13px; border-left:4px solid #002169; position:relative;">
+          <div class="card" style="padding:11px 13px; border-left:4px solid #012067; position:relative;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-              <strong style="font-size:11.5px; color:#002169;">📊 Informes Operativos SAT (/reports)</strong>
+              <strong style="font-size:11.5px; color:#012067;">📊 Informes Operativos SAT (/reports)</strong>
               <span class="badge b-navy">Coord. / Admin</span>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; font-size:9.5px;">
@@ -1191,9 +1190,9 @@ const SHOT_DEFS = [
               <div class="input-mock">Ámbito: Global / Tech / Project ⌄</div>
             </div>
             <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:9px; position:relative;">
-              <div style="background:#F8F7F7; border:1px solid #DDD; padding:6px 7px; text-align:center;">
+              <div style="background:#F7F7F7; border:1px solid #DDD; padding:6px 7px; text-align:center;">
                 <div style="font-size:8.5px; font-weight:800; color:#666;">PARTES</div>
-                <div style="font-size:15px; font-weight:800; color:#002169;">48</div>
+                <div style="font-size:15px; font-weight:800; color:#012067;">48</div>
               </div>
               <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:6px 7px; text-align:center;">
                 <div style="font-size:8.5px; font-weight:800; color:#1A7A4A;">EN PLAZO</div>
@@ -1230,17 +1229,17 @@ const SHOT_DEFS = [
           <!-- Left: Users + Presence + Delete -->
           <div class="card" style="padding:11px 13px; position:relative;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-              <strong style="font-size:11.5px; color:#002169;">👥 Equipo y Presencia en Vivo (/users)</strong>
+              <strong style="font-size:11.5px; color:#012067;">👥 Equipo y Presencia en Vivo (/users)</strong>
               <span class="btn btn-mag" style="padding:4px 8px; font-size:9px;">+ Nuevo Usuario</span>
             </div>
             <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;">
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div style="display:flex; align-items:center; gap:7px;">
                   <span style="width:8px; height:8px; border-radius:50%; background:#1A7A4A; display:inline-block;"></span>
-                  <span class="avatar" style="background:#002169;">LN</span>
+                  <span class="avatar" style="background:#012067;">LN</span>
                   <div><strong>Laura Navarro</strong> <span class="badge b-mag">ADMIN</span><br/><span style="color:#666; font-size:9px;">En línea ahora · Acceso Global 360°</span></div>
                 </div>
-                <span style="font-size:9px; color:#002169; font-weight:700;">🔑 Clave</span>
+                <span style="font-size:9px; color:#012067; font-weight:700;">🔑 Clave</span>
               </div>
               <div style="border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
                 <div style="display:flex; align-items:center; gap:7px;">
@@ -1256,10 +1255,10 @@ const SHOT_DEFS = [
                   <span class="avatar" style="background:#004876;">CR</span>
                   <div><strong>Carlos Ruiz</strong> <span class="badge b-petrol">TÉC. PROJECT</span><br/><span style="color:#666; font-size:9px;">Solo ve Montajes y Tareas Project</span></div>
                 </div>
-                <span style="font-size:9px; color:#002169; font-weight:700;">✏ Editar</span>
+                <span style="font-size:9px; color:#012067; font-weight:700;">✏ Editar</span>
               </div>
             </div>
-            <div style="background:#EFF6FF; border-left:3px solid #002169; padding:6px 8px; font-size:9.5px; color:#1E3A8A;">
+            <div style="background:#EFF6FF; border-left:3px solid #012067; padding:6px 8px; font-size:9.5px; color:#1E3A8A;">
               <strong>✓ Herencia y Baja Segura:</strong> Un nuevo Coordinador hereda todos los partes previos de su área; solo el Admin puede eliminar cuentas definitivamente conservando el historial de partes.
             </div>
             <div class="pin" style="top:42px; left:6px;">1</div>
@@ -1267,27 +1266,27 @@ const SHOT_DEFS = [
           </div>
 
           <!-- Right: Notification Preferences -->
-          <div class="card" style="padding:11px 13px; border-left:4px solid #CF095E; position:relative;">
-            <strong style="font-size:11.5px; color:#002169;">⚙ Preferencias de Notificación por Rol</strong>
+          <div class="card" style="padding:11px 13px; border-left:4px solid #D50856; position:relative;">
+            <strong style="font-size:11.5px; color:#012067;">⚙ Preferencias de Notificación por Rol</strong>
             <div style="font-size:9.5px; color:#666; margin:4px 0 8px 0;">
               Configurables por el propio usuario o por Coordinador / Admin en la pestaña <em>Notificaciones y Push</em>:
             </div>
             <div style="display:flex; flex-direction:column; gap:6px; font-size:9.8px;">
-              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+              <div style="background:#F7F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
                 <span>Nuevos partes y asignaciones en mi área</span>
                 <strong style="color:#1A7A4A;">ON · App + Push</strong>
               </div>
-              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+              <div style="background:#F7F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
                 <span>Cambios de Admin o Técnicos en partes</span>
                 <strong style="color:#1A7A4A;">ON · Coord.</strong>
               </div>
-              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+              <div style="background:#F7F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
                 <span>Nuevos Documentos de Interés adjuntos</span>
                 <strong style="color:#1A7A4A;">ON · Inmediato</strong>
               </div>
-              <div style="background:#F8F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
+              <div style="background:#F7F7F7; border:1px solid #E5E7EB; padding:6px 9px; display:flex; justify-content:space-between;">
                 <span>Resumen Matutino Laborable (08:00)</span>
-                <strong style="color:#002169;">ON · 08:00 CET</strong>
+                <strong style="color:#012067;">ON · 08:00 CET</strong>
               </div>
             </div>
             <div style="margin-top:8px; font-size:9px; color:#666;">
@@ -1314,11 +1313,11 @@ const SHOT_DEFS = [
           <!-- Notifications + Morning Digest -->
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div class="card" style="padding:11px 13px; position:relative;">
-              <div style="font-size:11.5px; font-weight:800; color:#002169; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
+              <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
                 🔔 Alertas en Tiempo Real y Preferencias
               </div>
               <div style="display:flex; flex-direction:column; gap:6px; font-size:10px;">
-                <div style="background:#FDF2F8; border-left:3px solid #CF095E; padding:6px 8px;">
+                <div style="background:#FDF2F8; border-left:3px solid #D50856; padding:6px 8px;">
                   <strong>VS-2026-0045 · Modificado por Admin</strong><br/>
                   <span style="color:#666;">Laura Navarro (Admin) cambió técnico asignado y adjuntó Documento de Interés.</span>
                 </div>
@@ -1337,7 +1336,7 @@ const SHOT_DEFS = [
           <!-- Profile + Manual PDF + PWA -->
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div class="card" style="padding:11px 13px; position:relative;">
-              <div style="font-size:11.5px; font-weight:800; color:#002169; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
+              <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
                 📖 Manual de Usuario (PDF) — Solo en Mi Perfil
               </div>
               <div style="font-size:10px; color:#353740; margin-bottom:8px;">
@@ -1352,7 +1351,7 @@ const SHOT_DEFS = [
 
             <div class="card" style="padding:10px 13px; display:flex; justify-content:space-between; align-items:center; position:relative;">
               <div style="font-size:10px;">
-                <strong style="color:#002169;">📱 App Móvil (PWA) y Modo Offline</strong><br/>
+                <strong style="color:#012067;">📱 App Móvil (PWA) y Modo Offline</strong><br/>
                 <span style="color:#666;">Instálala en Android/iOS para recibir Push y trabajar sin cobertura.</span>
               </div>
               <span class="btn btn-mag" style="padding:5px 9px; font-size:9.5px;">Instalar App</span>

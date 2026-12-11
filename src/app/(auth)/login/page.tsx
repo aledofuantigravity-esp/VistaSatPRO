@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { InstallBanner } from '@/components/pwa/InstallBanner';
 import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { Button } from '@/components/ui/Button';
 
 export default function LoginPage() {
@@ -53,46 +54,35 @@ export default function LoginPage() {
   return (
     <>
       <main
-        className="min-h-dvh flex flex-col bg-navy"
+        className="min-h-dvh flex flex-col bg-[#F7F7F7]"
         style={{ paddingTop: 'var(--safe-top)' }}
       >
-        {/* Cabecera corporativa */}
-        <div className="flex-shrink-0 px-6 pt-10 pb-7 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 rounded-lg mb-4 mx-auto">
-            <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
-              <rect x="6" y="16" width="32" height="22" rx="3" stroke="white" strokeWidth="2.5" />
-              <path
-                d="M15 16V13C15 11.3 16.3 10 18 10H26C27.7 10 29 11.3 29 13V16"
-                stroke="#CF095E"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-              <line x1="6" y1="26" x2="38" y2="26" stroke="white" strokeWidth="2" strokeOpacity="0.4" />
-              <circle cx="22" cy="26" r="3" fill="#CF095E" />
-            </svg>
-          </div>
-
-          <h1 className="text-2xl font-bold text-white tracking-tight">
-            Vista<span className="text-magenta">Sat</span>PRO
-          </h1>
-          <p className="text-sm text-white/70 mt-1 font-medium">
-            Gestión Integral de Servicio Técnico
-          </p>
+        {/* Franja superior corporativa (#012067 + detalle #D50856) */}
+        <div className="h-1.5 bg-navy relative">
+          <div className="h-full w-28 bg-magenta" />
         </div>
 
-        {/* Formulario */}
         <div
-          className="flex-1 bg-off-white rounded-t-lg px-6 pt-8 pb-8 flex flex-col items-center"
+          className="flex-1 px-4 py-8 flex flex-col items-center justify-center"
           style={{ paddingBottom: 'max(var(--safe-bottom), 32px)' }}
         >
-          <div className="w-full max-w-md">
-            <h2 className="text-lg font-bold text-charcoal mb-1">Iniciar sesión</h2>
-            <p className="text-sm text-mid-grey mb-6">
+          <div className="w-full max-w-md bg-white border border-border rounded-[6px] shadow-card p-6 sm:p-8">
+            <div className="text-center pb-5 mb-6 border-b border-border">
+              <div className="inline-flex items-center justify-center mb-2">
+                <BrandLogo variant="login" />
+              </div>
+              <p className="text-xs font-medium text-mid-grey">
+                Gestión Integral de Servicio Técnico
+              </p>
+            </div>
+
+            <h1 className="text-lg font-semibold text-navy-dark mb-1">Iniciar sesión</h1>
+            <p className="text-xs text-mid-grey mb-5">
               Accede con tu cuenta corporativa asignada
             </p>
 
             {sessionNotice && (
-              <div className="mb-4 p-3 bg-navy/5 border-l-4 border-navy text-xs font-semibold text-navy">
+              <div className="mb-4 p-3 bg-navy/5 border-l-4 border-navy text-xs font-medium text-navy">
                 {sessionNotice}
               </div>
             )}
@@ -101,7 +91,7 @@ export default function LoginPage() {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-sm font-semibold text-dark-grey mb-1.5"
+                  className="block text-xs font-semibold text-dark-grey mb-1.5"
                 >
                   Correo electrónico
                 </label>
@@ -113,14 +103,14 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nombre@empresa.com"
-                  className="w-full px-4 py-3 bg-white border border-border text-charcoal placeholder:text-light-grey focus:outline-none focus:ring-2 focus:ring-navy focus:border-navy transition-colors"
+                  className="w-full px-3.5 py-2.5 bg-[#F7F7F7] border border-[#D1D1D1] rounded-[3px] text-charcoal placeholder:text-light-grey focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="password"
-                  className="block text-sm font-semibold text-dark-grey mb-1.5"
+                  className="block text-xs font-semibold text-dark-grey mb-1.5"
                 >
                   Contraseña
                 </label>
@@ -133,7 +123,7 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full px-4 py-3 pr-12 bg-white border border-border text-charcoal placeholder:text-light-grey focus:outline-none focus:ring-2 focus:ring-navy focus:border-navy transition-colors"
+                    className="w-full px-3.5 py-2.5 pr-12 bg-[#F7F7F7] border border-[#D1D1D1] rounded-[3px] text-charcoal placeholder:text-light-grey focus:bg-white focus:outline-none focus:ring-2 focus:ring-navy/20 focus:border-navy transition-colors"
                   />
                   <button
                     type="button"
@@ -154,7 +144,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                variant="primary"
+                variant="accent"
                 size="lg"
                 isLoading={isLoading}
                 disabled={!email || !password}
@@ -167,7 +157,7 @@ export default function LoginPage() {
             {/* Aviso cuando el backend no tiene credenciales configuradas */}
             {!isSupabaseConfigured() && (
               <div className="mt-6 p-4 bg-warning/10 border-l-4 border-warning text-xs text-charcoal space-y-1">
-                <p className="font-bold text-navy flex items-center gap-1.5">
+                <p className="font-semibold text-navy flex items-center gap-1.5">
                   <Lock size={14} /> Servicio en mantenimiento
                 </p>
                 <p className="text-mid-grey leading-relaxed">
@@ -177,9 +167,9 @@ export default function LoginPage() {
               </div>
             )}
 
-            <div className="mt-7 pt-4 border-t border-border/60 text-center space-y-1">
-              <p className="text-xs font-semibold text-mid-grey">
-                Portal interno de gestión técnica · Vistalegre Solutions
+            <div className="mt-6 pt-4 border-t border-border text-center space-y-1">
+              <p className="text-xs font-medium text-mid-grey">
+                Portal interno de gestión técnica · VistaSatPRO
               </p>
               <p className="text-[11px] text-light-grey leading-relaxed">
                 Uso exclusivo para personal autorizado de asistencia técnica. Conexión cifrada TLS.

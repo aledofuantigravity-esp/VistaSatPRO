@@ -40,6 +40,7 @@ import { OfflineBanner } from '@/components/pwa/OfflineBanner';
 import { SWUpdateBanner } from '@/components/pwa/SWUpdateBanner';
 import { InstallBanner } from '@/components/pwa/InstallBanner';
 import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NotificationToast } from '@/components/ui/NotificationToast';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import type { AdminDepartmentScope } from '@/types/database';
@@ -218,8 +219,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isMoreActive = moreLinks.some((item) => isActive(item.href));
   const isTaskDetailRoute = /^\/tasks\/[^/]+$/.test(pathname) && pathname !== '/tasks/new';
 
+  const breadcrumbLabel = (() => {
+    if (pathname.startsWith('/tasks/new')) return 'Nueva tarea';
+    if (/^\/tasks\/[^/]+$/.test(pathname)) return 'Ficha del parte';
+    if (pathname.startsWith('/tasks')) return isCoord ? 'Todas las tareas' : 'Mis tareas';
+    if (pathname.startsWith('/installations')) return instVocab.plural;
+    if (pathname.startsWith('/calendar')) return 'Calendario operativo';
+    if (pathname.startsWith('/customers')) return 'Directorio de clientes';
+    if (pathname.startsWith('/parts')) return 'Productos / Servicios';
+    if (pathname.startsWith('/users')) return 'Equipo y roles';
+    if (pathname.startsWith('/reports')) return 'Informes operativos';
+    if (pathname.startsWith('/notifications')) return 'Notificaciones';
+    if (pathname.startsWith('/profile')) return 'Mi perfil';
+    return 'Panel general';
+  })();
+
   return (
-    <div className="min-h-dvh bg-off-white flex flex-col lg:flex-row">
+    <div className="min-h-dvh bg-[#FAFAFB] flex flex-col lg:flex-row">
       <OfflineBanner />
       <SWUpdateBanner />
 
@@ -229,41 +245,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           sidebarCollapsed ? 'w-20' : 'w-64'
         }`}
       >
-        {/* Cabecera logo + toggle */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
-          {!sidebarCollapsed && (
-            <Link href="/dashboard" className="text-lg font-bold tracking-tight">
-              Vista<span className="text-magenta">Sat</span>PRO
-            </Link>
-          )}
+        {/* Cabecera blanca alineada con barra superior estilo shop.vistalegre.com */}
+        <div
+          className={`h-16 bg-white text-charcoal border-b border-r border-border flex items-center flex-shrink-0 ${
+            sidebarCollapsed ? 'px-2 justify-between gap-1' : 'px-4 justify-between'
+          }`}
+        >
+          <Link href="/dashboard" aria-label="Ir al inicio">
+            <BrandLogo variant={sidebarCollapsed ? 'collapsed' : 'light'} />
+          </Link>
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="p-2 rounded-sm hover:bg-white/10 transition-colors ml-auto"
+            className="p-1.5 rounded-[3px] text-navy-dark hover:bg-off-white transition-colors"
             aria-label={sidebarCollapsed ? 'Expandir menú' : 'Colapsar menú'}
           >
-            {sidebarCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+            {sidebarCollapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
           </button>
         </div>
 
-        {/* Botón Búsqueda Global (Ctrl+K) */}
-        <div className="px-2 pt-3">
-          <button
-            type="button"
-            onClick={() => setSearchOpen(true)}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white/90 transition-colors"
-            aria-label="Buscar en toda la aplicación"
-          >
-            <Search size={16} className="flex-shrink-0 text-magenta" />
-            {!sidebarCollapsed && (
-              <>
-                <span className="truncate">Buscar en todo...</span>
-                <kbd className="ml-auto text-[10px] px-1.5 py-0.5 bg-black/25 text-white/75 rounded-xs">
-                  Ctrl+K
-                </kbd>
-              </>
-            )}
-          </button>
-        </div>
+        {/* Acceso rápido a búsqueda solo cuando la barra lateral está colapsada */}
+        {sidebarCollapsed && (
+          <div className="px-2 pt-3">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="w-full flex items-center justify-center py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white rounded-[3px] transition-colors"
+              aria-label="Buscar en toda la aplicación (Ctrl+K)"
+              title="Buscar en todo (Ctrl+K)"
+            >
+              <Search size={16} className="text-magenta" />
+            </button>
+          </div>
+        )}
 
         {/* Links agrupados */}
         <nav className="flex-1 py-3 px-2 overflow-y-auto no-scrollbar">
@@ -366,20 +379,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ─── ÁREA PRINCIPAL ──────────────────────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Header móvil */}
+        {/* Header móvil estilo limpio shop.vistalegre.com */}
         <header
-          className="lg:hidden sticky top-0 z-30 bg-navy text-white px-4 flex items-center justify-between shadow-nav"
+          className="lg:hidden sticky top-0 z-30 bg-white text-charcoal border-b-2 border-navy px-4 flex items-center justify-between shadow-nav"
           style={{
             paddingTop: 'var(--safe-top)',
             minHeight: 'calc(56px + var(--safe-top))',
           }}
         >
           <div className="flex items-center gap-2">
-            <Link href="/dashboard" className="text-lg font-bold tracking-tight">
-              Vista<span className="text-magenta">Sat</span>PRO
+            <Link href="/dashboard">
+              <BrandLogo variant="light" />
             </Link>
             {userDeptMeta && (
-              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-xs bg-white/15 text-white border border-white/20">
+              <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-[2px] bg-[#F4F4F4] text-navy-dark border border-border">
                 {userDeptMeta.label}
               </span>
             )}
@@ -399,17 +412,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold rounded-full transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#F7F7F7] hover:bg-white border border-[#CCCCCC] text-charcoal text-xs font-medium rounded-[3px] transition-colors"
               aria-label="Búsqueda global"
             >
-              <Search size={15} />
+              <Search size={14} className="text-magenta" />
               <span>Buscar</span>
             </button>
 
             <Link
               href="/notifications"
-              className={`relative p-2 text-white rounded-full transition-colors ${
-                unreadCount > 0 ? 'bg-magenta/25 hover:bg-magenta/35' : 'hover:bg-white/10'
+              className={`relative p-2 rounded-full transition-colors ${
+                unreadCount > 0
+                  ? 'text-magenta bg-magenta/10 hover:bg-magenta/15'
+                  : 'text-charcoal hover:text-magenta hover:bg-off-white'
               }`}
               aria-label="Notificaciones"
             >
@@ -428,11 +443,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Franja móvil de ámbito para Administrador (Global / Tech / Project) */}
         {isAdmin && (
-          <div className="lg:hidden bg-white border-b border-border px-3 py-1.5 flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-mid-grey">
+          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-mid-grey">
               Ámbito
             </span>
-            <div className="inline-flex rounded-sm border border-border bg-off-white p-0.5 gap-0.5">
+            <div className="inline-flex rounded-[3px] border border-border bg-white p-0.5 gap-0.5">
               {scopeOptions.map((opt) => {
                 const active = adminDepartmentScope === opt.value;
                 return (
@@ -440,7 +455,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={opt.value}
                     type="button"
                     onClick={() => setAdminDepartmentScope(opt.value)}
-                    className={`px-2.5 py-1 text-[11px] font-bold rounded-xs transition-colors ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-[2px] transition-colors ${
                       active
                         ? opt.value === 'project'
                           ? 'bg-petrol text-white'
@@ -458,29 +473,75 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Cabecera superior escritorio con acceso directo visible a Búsqueda Global */}
-        <div className="hidden lg:flex sticky top-0 z-20 h-14 bg-white/95 backdrop-blur-xs border-b border-border px-6 items-center justify-between gap-4">
+        {/* Cabecera superior escritorio estilo shop.vistalegre.com */}
+        <div className="hidden lg:flex sticky top-0 z-20 h-16 bg-white border-b border-border px-6 items-center justify-between gap-6">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="max-w-xl w-full flex items-center gap-2.5 px-3.5 py-2 bg-off-white hover:bg-bg-input border border-border rounded-md text-xs text-mid-grey transition-colors text-left"
+            className="max-w-xl w-full flex items-stretch group cursor-pointer text-left"
             aria-label="Abrir búsqueda global"
           >
-            <Search size={15} className="text-magenta flex-shrink-0" />
-            <span className="truncate">
-              Buscar partes, albarán CRM, S/N, productos/servicios, notas o clientes...
+            <span className="flex-1 flex items-center gap-2.5 px-3.5 h-10 bg-[#F7F7F7] group-hover:bg-white border border-[#CCCCCC] border-r-0 rounded-l-[3px] text-xs text-mid-grey transition-colors min-w-0">
+              <span className="truncate">
+                Estoy buscando partes, albarán CRM, S/N, productos o clientes...
+              </span>
+              <kbd className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 bg-white border border-border text-dark-grey rounded-[2px] flex-shrink-0">
+                Ctrl+K
+              </kbd>
             </span>
-            <kbd className="ml-auto text-[10px] font-bold px-1.5 py-0.5 bg-white border border-border text-dark-grey rounded-xs flex-shrink-0">
-              Ctrl+K
-            </kbd>
+            <span className="px-5 h-10 bg-magenta group-hover:bg-magenta-dark text-white text-xs font-medium tracking-wide rounded-r-[3px] inline-flex items-center gap-1.5 transition-colors flex-shrink-0">
+              <Search size={14} />
+              <span>Buscar</span>
+            </span>
           </button>
 
-          <div className="flex items-center gap-3 flex-shrink-0">
-            {isAdmin && (
+          <div className="flex items-center gap-4 flex-shrink-0">
+            <Link
+              href="/notifications"
+              className="relative p-2 text-charcoal hover:text-magenta transition-colors"
+              aria-label="Notificaciones"
+              title="Notificaciones"
+            >
+              <Bell size={20} className={unreadCount > 0 ? 'notif-bell-ring text-magenta' : ''} />
+              {unreadCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-magenta text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </Link>
+
+            <Link
+              href="/profile"
+              className="flex items-center gap-2.5 max-w-[280px] hover:opacity-85 transition-opacity"
+              title="Mi perfil"
+            >
+              <UserAvatar name={profile.full_name} size="sm" />
+              <span className="text-xs font-medium text-dark-grey truncate">
+                {profile.full_name} · <span className="text-mid-grey">{getUserRoleDisplayLabel(profile)}</span>
+              </span>
+            </Link>
+          </div>
+        </div>
+
+        {/* Franja de migas de pan y ámbito (#F4F4F4, como shop.vistalegre.com) */}
+        <div className="hidden lg:flex bg-[#F4F4F4] border-b border-border px-6 py-2 items-center justify-between gap-4 text-xs">
+          <nav aria-label="Ruta actual" className="flex items-center gap-1.5 text-mid-grey">
+            <Link href="/dashboard" className="hover:text-magenta transition-colors">
+              Inicio
+            </Link>
+            <span>/</span>
+            <span className="text-navy-dark font-medium">{breadcrumbLabel}</span>
+          </nav>
+
+          {isAdmin ? (
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-mid-grey">
+                Ámbito
+              </span>
               <div
                 role="group"
                 aria-label="Filtro global de departamento"
-                className="inline-flex items-center rounded-sm border border-border bg-off-white p-0.5 gap-0.5"
+                className="inline-flex items-center rounded-[3px] border border-border bg-white p-0.5 gap-0.5"
               >
                 {scopeOptions.map((opt) => {
                   const active = adminDepartmentScope === opt.value;
@@ -489,13 +550,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={opt.value}
                       type="button"
                       onClick={() => setAdminDepartmentScope(opt.value)}
-                      className={`px-2.5 py-1 text-xs font-bold rounded-xs transition-colors ${
+                      className={`px-2.5 py-0.5 text-[11px] font-semibold rounded-[2px] transition-colors ${
                         active
                           ? opt.value === 'project'
-                            ? 'bg-petrol text-white shadow-xs'
+                            ? 'bg-petrol text-white'
                             : opt.value === 'tech'
-                            ? 'bg-plum text-white shadow-xs'
-                            : 'bg-navy text-white shadow-xs'
+                            ? 'bg-plum text-white'
+                            : 'bg-navy text-white'
                           : 'text-mid-grey hover:text-charcoal'
                       }`}
                     >
@@ -504,14 +565,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   );
                 })}
               </div>
-            )}
-            <div className="flex items-center gap-2 max-w-[280px]">
-              <UserAvatar name={profile.full_name} size="sm" />
-              <span className="text-xs font-semibold text-mid-grey truncate">
-                {profile.full_name} · {getUserRoleDisplayLabel(profile)}
-              </span>
             </div>
-          </div>
+          ) : (
+            userDeptMeta && (
+              <span className="text-[11px] font-semibold text-navy-dark">
+                División {userDeptMeta.label}
+              </span>
+            )
+          )}
         </div>
 
         {/* Contenido */}

@@ -32,8 +32,8 @@ export interface CustomerHistoryPdfInput {
 type RgbTuple = readonly [number, number, number];
 
 const COLOR = {
-  NAVY: [0, 33, 105] as RgbTuple,
-  MAGENTA: [207, 9, 94] as RgbTuple,
+  NAVY: [1, 32, 103] as RgbTuple,
+  MAGENTA: [213, 8, 86] as RgbTuple,
   PETROL: [0, 72, 118] as RgbTuple,
   PLUM: [94, 54, 84] as RgbTuple,
   CHARCOAL: [34, 34, 34] as RgbTuple,

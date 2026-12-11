@@ -1,10 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
 
 :root {
-  --navy: #002169;
-  --navy-dark: #1F2A44;
-  --magenta: #CF095E;
-  --magenta-dark: #A8004A;
+  --navy: #012067;
+  --navy-dark: #232F5D;
+  --magenta: #D50856;
+  --magenta-dark: #B00647;
   --petrol: #004876;
   --plum: #5E3654;
   --burgundy: #9B4956;
@@ -13,9 +13,9 @@
   --dark-grey: #353740;
   --mid-grey: #666666;
   --light-grey: #9B9B9B;
-  --off-white: #F8F7F7;
-  --border: #DDDDDD;
-  --bg-input: #F4F4F6;
+  --off-white: #F7F7F7;
+  --border: #E1E1E1;
+  --bg-input: #F7F7F7;
   --surface: #FFFFFF;
   --success: #1A7A4A;
   --danger: #D40000;
@@ -28,11 +28,11 @@
 
   @top-left {
     content: "VistaSatPRO";
-    font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
     font-size: 7.5pt;
     font-weight: 800;
-    color: #002169;
-    border-bottom: 1.5px solid #CF095E;
+    color: #012067;
+    border-bottom: 1.5px solid #D50856;
     padding-bottom: 4px;
     margin-bottom: 4px;
     vertical-align: bottom;
@@ -40,11 +40,11 @@
 
   @top-right {
     content: "Manual Oficial de Usuario · Guía por Roles y Flujos SAT";
-    font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
     font-size: 7.4pt;
     font-weight: 600;
     color: #353740;
-    border-bottom: 1.5px solid #CF095E;
+    border-bottom: 1.5px solid #D50856;
     padding-bottom: 4px;
     margin-bottom: 4px;
     vertical-align: bottom;
@@ -52,10 +52,10 @@
 
   @bottom-left {
     content: "VistaSatPRO · Vistalegre Solutions (Tech · Project · Administración)";
-    font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
     font-size: 7pt;
     color: #666666;
-    border-top: 1px solid #DDDDDD;
+    border-top: 1px solid #E1E1E1;
     padding-top: 4px;
     margin-top: 4px;
     vertical-align: top;
@@ -63,11 +63,11 @@
 
   @bottom-right {
     content: "Página " counter(page) " de " counter(pages);
-    font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
     font-size: 7.2pt;
     font-weight: 700;
-    color: #002169;
-    border-top: 1px solid #DDDDDD;
+    color: #012067;
+    border-top: 1px solid #E1E1E1;
     padding-top: 4px;
     margin-top: 4px;
     vertical-align: top;
@@ -92,7 +92,7 @@
 html, body {
   margin: 0;
   padding: 0;
-  font-family: 'Montserrat', 'Segoe UI', Helvetica, Arial, sans-serif;
+  font-family: 'Poppins', 'Segoe UI', Helvetica, Arial, sans-serif;
   color: var(--charcoal);
   background: #FFFFFF;
   font-size: 8.5pt;
@@ -108,7 +108,7 @@ a {
 .cover-page {
   width: 210mm;
   height: 297mm;
-  background: linear-gradient(155deg, #002169 0%, #002169 55%, #1F2A44 100%);
+  background: linear-gradient(155deg, #012067 0%, #012067 55%, #232F5D 100%);
   color: #FFFFFF;
   position: relative;
   overflow: hidden;
@@ -126,7 +126,7 @@ a {
   left: 0;
   right: 0;
   height: 6mm;
-  background: linear-gradient(90deg, #CF095E 0%, #A8004A 65%, #EA7267 100%);
+  background: linear-gradient(90deg, #D50856 0%, #B00647 65%, #EA7267 100%);
 }
 
 .cover-circle-1 {
@@ -172,7 +172,7 @@ a {
   border-radius: 12px;
   border: 2px solid rgba(255, 255, 255, 0.28);
   overflow: hidden;
-  background: #002169;
+  background: #012067;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
   display: flex;
   align-items: center;
@@ -187,7 +187,7 @@ a {
 }
 
 .cover-brand-text .app-name span {
-  color: #CF095E;
+  color: #D50856;
 }
 
 .cover-brand-text .app-sub {
@@ -218,7 +218,7 @@ a {
 
 .cover-kicker {
   display: inline-block;
-  background: #CF095E;
+  background: #D50856;
   color: #FFFFFF;
   font-size: 8.3pt;
   font-weight: 800;
@@ -285,7 +285,7 @@ a {
 .cover-feature-card {
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-top: 3px solid #CF095E;
+  border-top: 3px solid #D50856;
   border-radius: 8px;
   padding: 11px 12px;
 }
@@ -679,8 +679,8 @@ tbody tr:nth-child(even) td {
   border-radius: 999px;
 }
 
-.b-navy { background: #E6ECF8; color: #002169; border: 1px solid #BFCDE8; }
-.b-magenta { background: #FCE7F1; color: #CF095E; border: 1px solid #F4B9D4; }
+.b-navy { background: #E6ECF8; color: #012067; border: 1px solid #BFCDE8; }
+.b-magenta { background: #FCE7F1; color: #D50856; border: 1px solid #F4B9D4; }
 .b-petrol { background: #E3F0F8; color: #004876; border: 1px solid #B7D5E8; }
 .b-plum { background: #F3EBF1; color: #5E3654; border: 1px solid #D9C3D3; }
 .b-success { background: #E6F6ED; color: #1A7A4A; border: 1px solid #AEE0C4; }
@@ -825,7 +825,7 @@ tbody tr:nth-child(even) td {
 .ui-btn {
   display: inline-block;
   padding: 1.5px 7px;
-  border-radius: 0px;
+  border-radius: 3px;
   font-size: 7.5pt;
   font-weight: 700;
   border: 1px solid var(--navy);
@@ -847,7 +847,7 @@ tbody tr:nth-child(even) td {
 /* Esquema de tarjeta real unificada */
 .ui-mock-card {
   background: #FFFFFF;
-  border: 1px solid #DDDDDD;
+  border: 1px solid #E1E1E1;
   border-left: 5px solid var(--navy);
   border-radius: 10px;
   overflow: hidden;

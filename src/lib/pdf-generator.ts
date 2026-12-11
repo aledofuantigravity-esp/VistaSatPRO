@@ -63,9 +63,9 @@ type RgbTuple = readonly [number, number, number];
 
 // Paleta corporativa VistaSatPRO (sincronizada con globals.css)
 const COLOR = {
-  NAVY: [0, 33, 105] as RgbTuple,
-  NAVY_DARK: [31, 42, 68] as RgbTuple,
-  MAGENTA: [207, 9, 94] as RgbTuple,
+  NAVY: [1, 32, 103] as RgbTuple,
+  NAVY_DARK: [35, 47, 93] as RgbTuple,
+  MAGENTA: [213, 8, 86] as RgbTuple,
   PETROL: [0, 72, 118] as RgbTuple,
   CHARCOAL: [34, 34, 34] as RgbTuple,
   DARK_GREY: [53, 55, 64] as RgbTuple,
