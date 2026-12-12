@@ -195,6 +195,132 @@ export function sortCustomers(
   });
 }
 
+export interface CustomerSearchResult {
+  items: Customer[];
+  totalMatches: number;
+}
+
+function compareByActivityAndName(
+  a: Customer,
+  b: Customer,
+  counts?: Record<string, { total: number; active: number }>
+): number {
+  if (counts) {
+    const ca = counts[a.id] || { total: 0, active: 0 };
+    const cb = counts[b.id] || { total: 0, active: 0 };
+    if (cb.active !== ca.active) return cb.active - ca.active;
+    if (cb.total !== ca.total) return cb.total - ca.total;
+  }
+  return a.name.localeCompare(b.name, 'es');
+}
+
+function normalizeAlphanumericCompact(value?: string | null): string {
+  if (!value) return '';
+  return normalizeSearchText(value).replace(/[^a-z0-9]/g, '');
+}
+
+function extractDigits(value?: string | null): string {
+  if (!value) return '';
+  return value.replace(/\D/g, '');
+}
+
+/**
+ * Busca clientes por nombre, CIF/NIF, ciudad, dirección, contacto, teléfono o email
+ * ordenando los resultados por relevancia y actividad operativa.
+ */
+export function searchCustomers(
+  customers: readonly Customer[],
+  query: string,
+  options?: {
+    limit?: number;
+    counts?: Record<string, { total: number; active: number }>;
+  }
+): CustomerSearchResult {
+  const limit = Math.max(1, options?.limit ?? 12);
+  const counts = options?.counts;
+  const normQuery = normalizeSearchText(query);
+
+  if (!normQuery) {
+    const sorted = [...customers].sort((a, b) => compareByActivityAndName(a, b, counts));
+    return {
+      items: sorted.slice(0, limit),
+      totalMatches: sorted.length,
+    };
+  }
+
+  const tokens = normQuery.split(' ').filter(Boolean);
+  const compactQuery = normalizeAlphanumericCompact(query);
+  const queryDigits = extractDigits(query);
+
+  const scored: Array<{ customer: Customer; score: number }> = [];
+
+  for (const c of customers) {
+    const normName = normalizeSearchText(c.name);
+    const normTax = normalizeAlphanumericCompact(c.tax_id);
+    const normCity = normalizeSearchText(c.city);
+    const normAddress = normalizeSearchText(c.address);
+    const normContact = normalizeSearchText(c.contact_name);
+    const normEmail = normalizeSearchText(c.contact_email);
+    const phoneDigits = extractDigits(c.contact_phone);
+    const normPhone = normalizeSearchText(c.contact_phone);
+
+    const combinedText = [
+      normName,
+      normalizeSearchText(c.tax_id),
+      normTax,
+      normCity,
+      normAddress,
+      normContact,
+      normPhone,
+      phoneDigits,
+      normEmail,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const allTokensMatch = tokens.every((tok) => {
+      if (combinedText.includes(tok)) return true;
+      const compactTok = tok.replace(/[^a-z0-9]/g, '');
+      if (compactTok.length >= 3 && (normTax.includes(compactTok) || phoneDigits.includes(compactTok))) {
+        return true;
+      }
+      return false;
+    });
+
+    const compactMatch =
+      compactQuery.length >= 3 &&
+      (normTax.includes(compactQuery) ||
+        (queryDigits.length >= 3 && phoneDigits.includes(queryDigits)));
+
+    if (!allTokensMatch && !compactMatch) continue;
+
+    let score = 25;
+    if (normName.startsWith(normQuery)) {
+      score = 100;
+    } else if (normName.split(' ').some((word) => word.startsWith(normQuery))) {
+      score = 80;
+    } else if (normName.includes(normQuery)) {
+      score = 65;
+    } else if (compactQuery.length >= 3 && normTax.includes(compactQuery)) {
+      score = 55;
+    } else if (normCity.includes(normQuery) || normContact.includes(normQuery)) {
+      score = 40;
+    }
+
+    scored.push({ customer: c, score });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return compareByActivityAndName(a.customer, b.customer, counts);
+  });
+
+  return {
+    items: scored.slice(0, limit).map((s) => s.customer),
+    totalMatches: scored.length,
+  };
+}
+
 function escapeCsvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? '' : String(value);
   const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;

@@ -6,6 +6,7 @@ import {
   findPotentialDuplicateCustomers,
   normalizeCompanyNameForDuplicate,
   normalizeTaxId,
+  searchCustomers,
   sortCustomers,
 } from '@/lib/customer-helpers';
 import {
@@ -214,6 +215,58 @@ describe('customer-helpers', () => {
     expect(csv).toContain('"\'=HYPERLINK(""https://evil.test"")"');
     expect(csv).toContain('"Cliente con ""comillas""; y punto y coma"');
     expect(csv).toContain('"4";"2"');
+  });
+
+  it('searches customers by name, CIF, phone, city and multi-term query with relevance ranking', () => {
+    const extraCustomers: Customer[] = [
+      ...existingCustomers,
+      makeCustomer({
+        id: 'c-4',
+        name: 'Ayuntamiento de Huelva',
+        tax_id: 'P2104100A',
+        city: 'Huelva',
+        contact_name: 'Carlos Ruiz',
+        contact_phone: '959 100 200',
+      }),
+      makeCustomer({
+        id: 'c-5',
+        name: 'Clínica Sur S.L.',
+        tax_id: 'B41009988',
+        city: 'Sevilla',
+        contact_name: 'Farmacia Anexa',
+      }),
+    ];
+
+    // Búsqueda sin tildes por nombre
+    const accentMatch = searchCustomers(extraCustomers, 'clinica');
+    expect(accentMatch.items.map((c) => c.id)).toEqual(['c-3', 'c-5']);
+
+    // Búsqueda por CIF sin guion
+    expect(searchCustomers(extraCustomers, 'b21001234').items.map((c) => c.id)).toEqual(['c-1']);
+
+    // Búsqueda por teléfono sin espacios
+    expect(searchCustomers(extraCustomers, '611222333').items.map((c) => c.id)).toEqual(['c-1']);
+
+    // Búsqueda multitérmino
+    expect(searchCustomers(extraCustomers, 'farmacia huelva').items.map((c) => c.id)).toEqual([
+      'c-1',
+    ]);
+
+    // Relevancia: prefijo/nombre antes que coincidencia solo en contacto o ciudad
+    const ranked = searchCustomers(extraCustomers, 'farmacia');
+    expect(ranked.items[0].id).toBe('c-1');
+    expect(ranked.items.map((c) => c.id)).toEqual(['c-1', 'c-5']);
+
+    // Consulta vacía respeta límite y totalMatches, priorizando actividad si hay counts
+    const limited = searchCustomers(extraCustomers, '', {
+      limit: 2,
+      counts: {
+        'c-4': { total: 10, active: 4 },
+        'c-2': { total: 5, active: 2 },
+      },
+    });
+    expect(limited.totalMatches).toBe(5);
+    expect(limited.items.map((c) => c.id)).toEqual(['c-4', 'c-2']);
   });
 });
 

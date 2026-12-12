@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { listCustomers, updateTaskFields } from '@/lib/data-service';
 import {
@@ -331,21 +332,20 @@ export function TaskEditModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+              <label
+                htmlFor="edit-task-customer-combobox"
+                className="block text-xs font-bold uppercase text-mid-grey mb-1"
+              >
                 Cliente *
               </label>
-              <select
-                value={editCustomerId}
-                onChange={(e) => setEditCustomerId(e.target.value)}
-                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                required
-              >
-                {customerOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <CustomerCombobox
+                inputId="edit-task-customer-combobox"
+                mode="select-only"
+                compact
+                customers={customerOptions}
+                selectedCustomerId={editCustomerId}
+                onSelectCustomer={setEditCustomerId}
+              />
             </div>
 
             <div>

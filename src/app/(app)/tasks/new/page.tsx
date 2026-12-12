@@ -20,6 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
@@ -142,6 +143,7 @@ function NewTaskContent() {
 
   const cachedParts = useAppCache((s) => s.partsCatalog);
   const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
+  const customerCounts = useAppCache((s) => s.customerCounts);
   const [activeCatalogRowKey, setActiveCatalogRowKey] = useState<string | null>(null);
 
   const isTechnician = profile?.role === 'technician';
@@ -269,6 +271,8 @@ function NewTaskContent() {
   const handleSelectCustomer = (id: string) => {
     setCustomerId(id);
     if (!id) return;
+    setManualCustomerName('');
+    setManualTaxId('');
     const c = customers.find((item) => item.id === id);
     if (c) {
       setSiteContactName(c.contact_name || '');
@@ -276,6 +280,16 @@ function NewTaskContent() {
       setSiteAddress(c.address || '');
       setSiteCity(c.city || '');
     }
+  };
+
+  const handleClearCustomerSelection = () => {
+    setCustomerId('');
+    setManualCustomerName('');
+    setManualTaxId('');
+    setSiteContactName('');
+    setSiteContactPhone('');
+    setSiteAddress('');
+    setSiteCity('');
   };
 
   const addInstallationProductRow = () => {
@@ -722,55 +736,53 @@ function NewTaskContent() {
             </div>
 
             <div className="pt-2 border-t border-border">
-              <label className="block text-sm font-bold text-charcoal mb-1.5">
-                Cliente existente (opcional)
-              </label>
-              <select
-                value={customerId}
-                onChange={(e) => handleSelectCustomer(e.target.value)}
-                className="w-full px-3 py-3 bg-bg-input border border-border text-charcoal"
+              <label
+                htmlFor="new-task-customer-combobox"
+                className="block text-sm font-bold text-charcoal mb-1.5"
               >
-                <option value="">
-                  — Sin seleccionar (crear nuevo cliente manualmente) —
-                </option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} {c.city ? `(${c.city})` : ''}
-                  </option>
-                ))}
-              </select>
+                Cliente *
+              </label>
+              <CustomerCombobox
+                inputId="new-task-customer-combobox"
+                mode="create-or-select"
+                customers={customers}
+                selectedCustomerId={customerId}
+                onSelectCustomer={handleSelectCustomer}
+                manualName={manualCustomerName}
+                onManualNameChange={setManualCustomerName}
+                onClearSelection={handleClearCustomerSelection}
+                counts={customerCounts}
+              />
+              {!customerId && !manualCustomerName.trim() && (
+                <p className="text-[11px] text-mid-grey mt-1.5">
+                  Busca por nombre, CIF, ciudad o teléfono, o escribe un nombre nuevo para darlo de alta automáticamente al crear el parte.
+                </p>
+              )}
             </div>
 
-            {!customerId && (
+            {!customerId && manualCustomerName.trim().length > 0 && (
               <div className="p-3.5 bg-navy/5 border-l-4 border-magenta space-y-3">
-                <p className="text-xs font-bold uppercase text-navy">
-                  Datos del nuevo cliente (se dará de alta automáticamente)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Nombre / Razón social *
-                    </label>
-                    <input
-                      type="text"
-                      value={manualCustomerName}
-                      onChange={(e) => setManualCustomerName(e.target.value)}
-                      placeholder="Ej. Farmacia Central S.L."
-                      className="w-full px-3 py-2.5 bg-white border border-border text-charcoal"
-                    />
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      CIF / NIF
-                    </label>
-                    <input
-                      type="text"
-                      value={manualTaxId}
-                      onChange={(e) => setManualTaxId(e.target.value)}
-                      placeholder="Opcional"
-                      className="w-full px-3 py-2.5 bg-white border border-border text-charcoal"
-                    />
+                    <p className="text-[11px] font-bold uppercase text-magenta">
+                      Nuevo cliente (se dará de alta automáticamente)
+                    </p>
+                    <p className="text-sm font-bold text-navy mt-0.5">
+                      {manualCustomerName.trim()}
+                    </p>
                   </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    CIF / NIF (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={manualTaxId}
+                    onChange={(e) => setManualTaxId(e.target.value)}
+                    placeholder="Ej. B12345678"
+                    className="w-full sm:max-w-xs px-3 py-2.5 bg-white border border-border text-charcoal"
+                  />
                 </div>
                 {duplicateCustomerMatches.length > 0 && (
                   <div className="p-3 bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
@@ -798,11 +810,7 @@ function NewTaskContent() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              handleSelectCustomer(dup.id);
-                              setManualCustomerName('');
-                              setManualTaxId('');
-                            }}
+                            onClick={() => handleSelectCustomer(dup.id)}
                             className="px-2.5 py-1 bg-navy text-white text-[11px] font-bold uppercase hover:opacity-90 shrink-0"
                           >
                             Usar este cliente

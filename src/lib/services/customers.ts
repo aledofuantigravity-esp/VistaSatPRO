@@ -24,14 +24,23 @@ export async function listCustomers(options?: { force?: boolean }): Promise<Cust
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return [];
 
-    const { data, error } = await supabase
-      .from('customers')
-      .select('*')
-      .order('name', { ascending: true });
-    if (error) throw new Error(error.message);
-    const customers = (data || []) as Customer[];
-    useAppCache.getState().setCustomers(customers);
-    return customers;
+    const PAGE_SIZE = 1000;
+    const allCustomers: Customer[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from('customers')
+        .select('*')
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) throw new Error(error.message);
+      const batch = (data || []) as Customer[];
+      allCustomers.push(...batch);
+      if (batch.length < PAGE_SIZE) break;
+    }
+
+    useAppCache.getState().setCustomers(allCustomers);
+    return allCustomers;
   })().finally(() => {
     if (inFlightCustomers === run) inFlightCustomers = null;
   });

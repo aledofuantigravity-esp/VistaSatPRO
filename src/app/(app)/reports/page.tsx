@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { BarChart3, Download, FileDown, Package, RotateCcw, Shield, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { useAuth } from '@/hooks/useAuth';
 import { downloadCsv } from '@/lib/csv';
 import { computeResolutionStatsByType } from '@/lib/dashboard-helpers';
@@ -507,21 +508,21 @@ function ReportsContent() {
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+            <label
+              htmlFor="reports-customer-combobox"
+              className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+            >
               Cliente
             </label>
-            <select
-              value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            >
-              <option value="all">Todos</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <CustomerCombobox
+              inputId="reports-customer-combobox"
+              mode="filter"
+              compact
+              customers={customers}
+              selectedCustomerId={customerFilter}
+              onSelectCustomer={setCustomerFilter}
+              allLabel="Todos"
+            />
           </div>
           <div>
             <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
