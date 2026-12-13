@@ -28,7 +28,7 @@ import {
   matchesDepartmentScope,
   resolveDepartment,
 } from '@/lib/departments';
-import { normalizeSerialNumber } from '@/lib/equipment-history';
+import { isEquipmentTrackedTask, normalizeSerialNumber } from '@/lib/equipment-history';
 import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
   describeTaskFieldChanges,
@@ -1923,7 +1923,8 @@ export async function listTasksBySerialNumber(
   const filterLocal = (source: readonly Task[]) =>
     filterTasksByDepartmentScope(
       source.filter(
-        (t) => !t.deleted_at && normalizeSerialNumber(t.equipment_sn) === targetKey
+        (t) =>
+          isEquipmentTrackedTask(t) && normalizeSerialNumber(t.equipment_sn) === targetKey
       ),
       viewer.role === 'admin' ? 'all' : resolveDepartment(viewer.department)
     ).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
@@ -1940,6 +1941,7 @@ export async function listTasksBySerialNumber(
         'id, code, task_type, department, customer_id, equipment_ref, equipment_sn, problem_desc, resolution, resolution_notes, priority, status, assigned_to, materials_used, meter_bw, meter_color, is_external_machine, created_at, updated_at, completed_at, deleted_at, customer:customers(id, name, city), assignee:profiles!tasks_assigned_to_fkey(id, full_name)'
       )
       .is('deleted_at', null)
+      .in('task_type', ['cxc_incident', 'rma_incident'])
       .not('equipment_sn', 'is', null)
       .order('created_at', { ascending: false });
 
@@ -1953,7 +1955,10 @@ export async function listTasksBySerialNumber(
     }
 
     const raw = (data || []) as unknown as Task[];
-    return raw.filter((t) => normalizeSerialNumber(t.equipment_sn) === targetKey);
+    return raw.filter(
+      (t) =>
+        isEquipmentTrackedTask(t) && normalizeSerialNumber(t.equipment_sn) === targetKey
+    );
   } catch {
     return filterLocal(useAppCache.getState().tasks);
   }

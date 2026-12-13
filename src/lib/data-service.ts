@@ -2,6 +2,7 @@ export type { NotificationLevel } from '@/types/database';
 
 export * from './services/profiles';
 export * from './services/customers';
+export * from './services/equipments';
 export * from './services/parts';
 export * from './services/tasks';
 export * from './services/attachments';

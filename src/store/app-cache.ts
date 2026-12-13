@@ -4,6 +4,7 @@ import type {
   Attachment,
   Customer,
   Department,
+  Equipment,
   PartCatalogItem,
   Profile,
   Task,
@@ -73,6 +74,9 @@ interface AppCacheState {
   partsCatalog: PartCatalogItem[];
   partsLoadedAt: number | null;
 
+  equipments: Equipment[];
+  equipmentsLoadedAt: number | null;
+
   taskDetails: Record<string, CachedTaskDetail>;
 
   setTasks: (tasks: Task[], viewerKey: string, includeDeleted: boolean) => void;
@@ -91,6 +95,9 @@ interface AppCacheState {
 
   setPartsCatalog: (parts: PartCatalogItem[]) => void;
   invalidatePartsCatalog: () => void;
+
+  setEquipments: (equipments: Equipment[]) => void;
+  invalidateEquipments: () => void;
 
   setTaskDetail: (
     taskId: string,
@@ -125,6 +132,9 @@ export const useAppCache = create<AppCacheState>((set) => ({
 
   partsCatalog: [],
   partsLoadedAt: null,
+
+  equipments: [],
+  equipmentsLoadedAt: null,
 
   taskDetails: {},
 
@@ -212,6 +222,17 @@ export const useAppCache = create<AppCacheState>((set) => ({
       partsLoadedAt: null,
     }),
 
+  setEquipments: (equipments) =>
+    set({
+      equipments,
+      equipmentsLoadedAt: Date.now(),
+    }),
+
+  invalidateEquipments: () =>
+    set({
+      equipmentsLoadedAt: null,
+    }),
+
   setTaskDetail: (taskId, detail) =>
     set((state) => ({
       taskDetails: {
@@ -248,6 +269,8 @@ export const useAppCache = create<AppCacheState>((set) => ({
       profilesLoadedAt: null,
       partsCatalog: [],
       partsLoadedAt: null,
+      equipments: [],
+      equipmentsLoadedAt: null,
       taskDetails: {},
     });
   },

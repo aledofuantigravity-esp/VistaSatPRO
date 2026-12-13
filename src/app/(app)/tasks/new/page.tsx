@@ -17,6 +17,7 @@ import {
   Package,
   PackagePlus,
   Plus,
+  Printer,
   Trash2,
   UserCheck,
   Wrench,
@@ -37,8 +38,10 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   createCustomer,
   createTask,
+  ensureEquipmentFromTask,
   ensurePartsCatalogItems,
   listCustomers,
+  listEquipments,
   listPartsCatalog,
   listProfiles,
   listTasksBySerialNumber,
@@ -70,6 +73,7 @@ import {
   TASK_PRIORITY_META,
   type Customer,
   type Department,
+  type Equipment,
   type InstallationProductItem,
   type PartCatalogItem,
   type Profile,
@@ -117,6 +121,7 @@ function NewTaskContent() {
     return initDept === 'project' ? 'installation' : 'rma_incident';
   });
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const [equipments, setEquipments] = useState<Equipment[]>([]);
   const [allActiveTechs, setAllActiveTechs] = useState<Profile[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -217,13 +222,19 @@ function NewTaskContent() {
   };
 
   const loadRefs = useCallback(async () => {
-    const [custs, profs] = await Promise.all([
+    const canTrackEquipment =
+      profile?.role === 'admin' || resolveDepartment(profile?.department) === 'tech';
+    const [custs, profs, eqRes] = await Promise.all([
       listCustomers(),
       profile?.role === 'technician' ? Promise.resolve([]) : listProfiles({ force: true }),
+      canTrackEquipment
+        ? listEquipments().catch(() => ({ equipments: [] as Equipment[] }))
+        : Promise.resolve({ equipments: [] as Equipment[] }),
     ]);
     const activeCusts = custs.filter((c) => c.is_active);
     const activeTechs = profs.filter((p) => p.role === 'technician' && p.is_active);
     setCustomers(activeCusts);
+    setEquipments(eqRes.equipments);
     setAllActiveTechs(activeTechs);
     const initialDept: Department =
       profile?.role === 'admin'
@@ -264,6 +275,11 @@ function NewTaskContent() {
           setSiteCity(match.city || '');
         }
       }
+
+      const preselectedEqRef = params.get('equipmentRef');
+      const preselectedEqSn = params.get('equipmentSn');
+      if (preselectedEqRef) setEquipmentRef(preselectedEqRef);
+      if (preselectedEqSn) setEquipmentSn(preselectedEqSn);
     }
   }, [profile?.role, profile?.department, adminDepartmentScope]);
 
@@ -278,8 +294,11 @@ function NewTaskContent() {
   }, [loadRefs, partsLoadedAt]);
 
   const serialKey = normalizeSerialNumber(equipmentSn);
+  const trackSerialHere =
+    taskType === 'rma_incident' || (taskType === 'cxc_incident' && !isExternalMachine);
+
   useEffect(() => {
-    if (!profile || taskType === 'task' || serialKey.length < 4) return;
+    if (!profile || !trackSerialHere || serialKey.length < 4) return;
     let active = true;
     const timer = setTimeout(() => {
       void listTasksBySerialNumber(equipmentSn, profile)
@@ -292,16 +311,23 @@ function NewTaskContent() {
       active = false;
       clearTimeout(timer);
     };
-  }, [equipmentSn, serialKey, profile, taskType]);
+  }, [equipmentSn, serialKey, profile, trackSerialHere]);
 
   const serialHistorySummary = useMemo(() => {
-    if (serialKey.length < 4) return null;
+    if (!trackSerialHere || serialKey.length < 4) return null;
     const matched = serialHistoryMatches.filter(
       (t) => normalizeSerialNumber(t.equipment_sn) === serialKey
     );
     if (matched.length === 0) return null;
     return buildEquipmentHistory(equipmentSn, matched);
-  }, [equipmentSn, serialKey, serialHistoryMatches]);
+  }, [equipmentSn, serialKey, serialHistoryMatches, trackSerialHere]);
+
+  const customerRegisteredEquipments = useMemo(() => {
+    if (!customerId || !trackSerialHere) return [];
+    return equipments.filter(
+      (eq) => eq.customer_id === customerId && eq.status !== 'retired'
+    );
+  }, [customerId, trackSerialHere, equipments]);
 
   if (!profile) return null;
 
@@ -520,6 +546,24 @@ function NewTaskContent() {
         profile
       );
 
+      // Registrar automáticamente en Parque de Equipos si es CXC (no externa) o RMA con Nº de Serie
+      if (
+        (taskType === 'cxc_incident' && !isExternalMachine) ||
+        taskType === 'rma_incident'
+      ) {
+        const cleanSn = equipmentSn.trim();
+        if (cleanSn) {
+          await ensureEquipmentFromTask({
+            taskType,
+            isExternalMachine: taskType === 'cxc_incident' ? isExternalMachine : false,
+            serialNumber: cleanSn,
+            model: equipmentRef,
+            customerId: resolvedCustomerId,
+            createdBy: profile.id,
+          });
+        }
+      }
+
       // Registrar automáticamente en Catálogo de Productos / Servicios los productos añadidos manualmente en Instalación/Montaje
       if (taskType === 'installation' && normalizedInstallationProducts.length > 0) {
         await ensurePartsCatalogItems(
@@ -557,6 +601,42 @@ function NewTaskContent() {
       setSubmitting(false);
     }
   };
+
+  const customerEquipmentsPicker =
+    customerRegisteredEquipments.length > 0 ? (
+      <div className="p-2.5 bg-off-white border border-border rounded-xs space-y-1.5">
+        <span className="text-[11px] font-bold uppercase text-navy flex items-center gap-1.5">
+          <Printer size={13} className="text-magenta" /> Equipos registrados de este cliente (1 clic para rellenar)
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {customerRegisteredEquipments.map((eq) => {
+            const isSelected =
+              normalizeSerialNumber(equipmentSn) ===
+              (eq.normalized_serial || normalizeSerialNumber(eq.serial_number));
+            return (
+              <button
+                key={eq.id}
+                type="button"
+                onClick={() => {
+                  setEquipmentRef(eq.model);
+                  setEquipmentSn(eq.serial_number);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold border rounded-xs transition-colors ${
+                  isSelected
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-white text-charcoal border-border hover:border-navy'
+                }`}
+              >
+                <span className="font-bold">{eq.model}</span>
+                <span className={isSelected ? 'text-white/80' : 'text-mid-grey'}>
+                  · S/N {eq.serial_number}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
 
   const serialHistoryBanner = serialHistorySummary ? (
     <div className="p-2.5 bg-navy/5 border-l-4 border-navy flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1199,6 +1279,7 @@ function NewTaskContent() {
             {/* ── BLOQUE ESPECÍFICO: INCIDENCIA RMA ──────────────────────── */}
             {taskType === 'rma_incident' && (
               <>
+                {customerEquipmentsPicker}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -1276,6 +1357,8 @@ function NewTaskContent() {
                     </span>
                   </span>
                 </label>
+
+                {customerEquipmentsPicker}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1466,7 +1549,7 @@ function NewTaskContent() {
                 <p>
                   Toda tarea de <strong>{DEPARTMENT_META[effectiveDepartment].label}</strong> debe quedar
                   asignada a un técnico activo del mismo departamento. Da de alta o activa uno en
-                  Equipo y Roles antes de crear el parte.
+                  Usuarios y Roles antes de crear el parte.
                 </p>
               </div>
             ) : (

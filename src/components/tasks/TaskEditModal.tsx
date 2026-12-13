@@ -5,7 +5,11 @@ import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
-import { listCustomers, updateTaskFields } from '@/lib/data-service';
+import {
+  ensureEquipmentFromTask,
+  listCustomers,
+  updateTaskFields,
+} from '@/lib/data-service';
 import {
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
@@ -237,6 +241,22 @@ export function TaskEditModal({
           ? { previousDepartment: resolveDepartment(task.department) }
           : undefined
       );
+      if (
+        (taskType === 'cxc_incident' && !editExternalMachine) ||
+        taskType === 'rma_incident'
+      ) {
+        const finalSn = editEquipmentSn.trim();
+        if (finalSn) {
+          void ensureEquipmentFromTask({
+            taskType,
+            isExternalMachine: taskType === 'cxc_incident' ? editExternalMachine : false,
+            serialNumber: finalSn,
+            model: editEquipmentRef.trim() || task.equipment_ref,
+            customerId: editCustomerId || task.customer_id,
+            createdBy: profile.id,
+          });
+        }
+      }
       await onSaved('Datos del parte actualizados y auditados en el historial.');
     } catch (err) {
       setEditError(

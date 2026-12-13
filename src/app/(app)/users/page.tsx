@@ -597,7 +597,7 @@ function UsersContent() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
-            <UsersIcon size={22} className="text-navy" /> Equipo y Usuarios
+            <UsersIcon size={22} className="text-navy" /> Usuarios y Roles
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
             {isAdmin ? `Ámbito: ${getScopeDisplayLabel(effectiveScope)}` : `Departamento ${getScopeDisplayLabel(effectiveScope)}`} · {onlineCount} en línea ahora de {visibleUsers.length} usuarios

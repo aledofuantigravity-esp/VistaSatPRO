@@ -1,6 +1,9 @@
+import { normalizeSearchText } from '@/lib/search-helpers';
 import {
+  EQUIPMENT_STATUS_META,
   normalizeTaskStatus,
   resolveTaskType,
+  type Equipment,
   type Task,
 } from '@/types/database';
 
@@ -39,6 +42,22 @@ export interface EquipmentHistorySummary {
   materialsHistory: EquipmentMaterialHistoryEntry[];
 }
 
+export type EquipmentSortOption =
+  | 'activity_desc'
+  | 'incidents_desc'
+  | 'model_asc'
+  | 'meter_desc';
+
+export interface EquipmentDirectoryRow {
+  equipment: Equipment;
+  history: EquipmentHistorySummary;
+  cxcCount: number;
+  rmaCount: number;
+  latestMeterTotal: number | null;
+  lastActivityAt: string;
+  customerName: string;
+}
+
 /**
  * Normaliza un Nº de Serie ignorando espacios, guiones, puntos o barras
  * para agrupar el historial completo de un mismo equipo.
@@ -52,9 +71,24 @@ export function normalizeSerialNumber(sn?: string | null): string {
 }
 
 /**
- * Construye el historial operativo completo de un equipo por su Nº de Serie:
- * partes asociados, evolución de contadores CXC con variación entre visitas,
- * piezas sustituidas anteriormente e indicador de reincidencia en 60 días.
+ * Regla estricta del Parque de Equipos: solo cuentan partes activos (no eliminados)
+ * de tipo CXC o RMA con Nº de Serie válido, excluyendo Tareas, Instalaciones/Montajes
+ * y partes CXC marcados como Máquina externa.
+ */
+export function isEquipmentTrackedTask(
+  task: Pick<Task, 'task_type' | 'deleted_at' | 'is_external_machine' | 'equipment_sn'>
+): boolean {
+  if (task.deleted_at) return false;
+  const tt = resolveTaskType(task);
+  if (tt !== 'cxc_incident' && tt !== 'rma_incident') return false;
+  if (tt === 'cxc_incident' && Boolean(task.is_external_machine)) return false;
+  return normalizeSerialNumber(task.equipment_sn).length >= 3;
+}
+
+/**
+ * Construye el historial operativo completo de un equipo por su Nº de Serie
+ * (estrictamente CXC no externas y RMA): partes asociados, evolución de
+ * contadores CXC con variación entre visitas, piezas sustituidas e indicador de reincidencia.
  */
 export function buildEquipmentHistory(
   serial: string,
@@ -80,7 +114,10 @@ export function buildEquipmentHistory(
   }
 
   const matchingTasks = tasks
-    .filter((t) => !t.deleted_at && normalizeSerialNumber(t.equipment_sn) === targetKey)
+    .filter(
+      (t) =>
+        isEquipmentTrackedTask(t) && normalizeSerialNumber(t.equipment_sn) === targetKey
+    )
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
 
   const sixtyDaysAgoMs = now.getTime() - 60 * 86_400_000;
@@ -93,16 +130,12 @@ export function buildEquipmentHistory(
     if (st === 'completed') completedTasks += 1;
     else if (st !== 'cancelled') openTasks += 1;
 
-    const tt = resolveTaskType(t);
-    if (tt === 'cxc_incident' || tt === 'rma_incident') {
-      const createdMs = Date.parse(t.created_at);
-      if (!Number.isNaN(createdMs) && createdMs >= sixtyDaysAgoMs) {
-        recentIncidents60d += 1;
-      }
+    const createdMs = Date.parse(t.created_at);
+    if (!Number.isNaN(createdMs) && createdMs >= sixtyDaysAgoMs) {
+      recentIncidents60d += 1;
     }
   }
 
-  // Evolución de contadores CXC en orden cronológico ascendente para calcular variaciones
   const chronologicalAsc = [...matchingTasks].sort((a, b) =>
     (a.created_at || '').localeCompare(b.created_at || '')
   );
@@ -129,7 +162,6 @@ export function buildEquipmentHistory(
     });
   }
 
-  // Mostrar lecturas más recientes primero conservando deltaTotal cronológico
   const meterHistory = [...meterHistoryAsc].reverse();
 
   const materialsHistory: EquipmentMaterialHistoryEntry[] = [];
@@ -171,4 +203,172 @@ export function buildEquipmentHistory(
     meterHistory,
     materialsHistory,
   };
+}
+
+/**
+ * Combina el registro oficial de `equipments` con sus partes CXC/RMA válidos
+ * para construir las filas enriquecidas de `/equipment`.
+ */
+export function buildEquipmentDirectoryRows(
+  equipments: readonly Equipment[],
+  tasks: readonly Task[],
+  now: Date = new Date()
+): EquipmentDirectoryRow[] {
+  const tasksBySerial = new Map<string, Task[]>();
+  for (const t of tasks) {
+    if (!isEquipmentTrackedTask(t)) continue;
+    const key = normalizeSerialNumber(t.equipment_sn);
+    const bucket = tasksBySerial.get(key) || [];
+    bucket.push(t);
+    tasksBySerial.set(key, bucket);
+  }
+
+  return equipments.map((equipment) => {
+    const key = equipment.normalized_serial || normalizeSerialNumber(equipment.serial_number);
+    const matching = tasksBySerial.get(key) || [];
+    const history = buildEquipmentHistory(equipment.serial_number, matching, now);
+
+    let cxcCount = 0;
+    let rmaCount = 0;
+    let lastTaskActivity = '';
+    for (const t of history.tasks) {
+      const tt = resolveTaskType(t);
+      if (tt === 'cxc_incident') cxcCount += 1;
+      else if (tt === 'rma_incident') rmaCount += 1;
+      const ts = t.updated_at || t.created_at || '';
+      if (ts > lastTaskActivity) lastTaskActivity = ts;
+    }
+
+    const latestMeterTotal = history.meterHistory[0]?.total ?? null;
+    const lastActivityAt =
+      lastTaskActivity && lastTaskActivity > (equipment.updated_at || equipment.created_at || '')
+        ? lastTaskActivity
+        : equipment.updated_at || equipment.created_at;
+    const customerName =
+      equipment.customer?.name?.trim() || history.latestCustomerName || 'Sin cliente asignado';
+
+    return {
+      equipment,
+      history,
+      cxcCount,
+      rmaCount,
+      latestMeterTotal,
+      lastActivityAt,
+      customerName,
+    };
+  });
+}
+
+/**
+ * Filtra filas del parque de equipos por modelo, Nº de serie, cliente, ubicación o notas.
+ */
+export function searchEquipmentRows(
+  rows: readonly EquipmentDirectoryRow[],
+  query: string
+): EquipmentDirectoryRow[] {
+  const norm = normalizeSearchText(query);
+  if (!norm) return [...rows];
+
+  const tokens = norm.split(' ').filter(Boolean);
+  const compactQuery = norm.replace(/[^a-z0-9]/g, '');
+
+  return rows.filter((row) => {
+    const eq = row.equipment;
+    const hay = [
+      normalizeSearchText(eq.model),
+      normalizeSearchText(eq.serial_number),
+      normalizeSerialNumber(eq.serial_number).toLowerCase(),
+      normalizeSearchText(row.customerName),
+      normalizeSearchText(eq.customer?.city),
+      normalizeSearchText(eq.location),
+      normalizeSearchText(eq.notes),
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    return tokens.every((tok) => {
+      if (hay.includes(tok)) return true;
+      const compactTok = tok.replace(/[^a-z0-9]/g, '');
+      return (
+        compactTok.length >= 2 &&
+        normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactTok)
+      );
+    }) || (compactQuery.length >= 3 && normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactQuery));
+  });
+}
+
+/**
+ * Ordena las filas del parque de equipos según el criterio elegido.
+ */
+export function sortEquipmentRows(
+  rows: readonly EquipmentDirectoryRow[],
+  sortBy: EquipmentSortOption
+): EquipmentDirectoryRow[] {
+  const list = [...rows];
+  if (sortBy === 'model_asc') {
+    return list.sort((a, b) => a.equipment.model.localeCompare(b.equipment.model, 'es'));
+  }
+  if (sortBy === 'incidents_desc') {
+    return list.sort((a, b) => {
+      if (b.history.totalTasks !== a.history.totalTasks) {
+        return b.history.totalTasks - a.history.totalTasks;
+      }
+      if (b.history.openTasks !== a.history.openTasks) {
+        return b.history.openTasks - a.history.openTasks;
+      }
+      return a.equipment.model.localeCompare(b.equipment.model, 'es');
+    });
+  }
+  if (sortBy === 'meter_desc') {
+    return list.sort((a, b) => {
+      const ma = a.latestMeterTotal ?? -1;
+      const mb = b.latestMeterTotal ?? -1;
+      if (mb !== ma) return mb - ma;
+      return a.equipment.model.localeCompare(b.equipment.model, 'es');
+    });
+  }
+  return list.sort((a, b) => (b.lastActivityAt || '').localeCompare(a.lastActivityAt || ''));
+}
+
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Genera un CSV UTF-8 con BOM y separador `;` para abrir el parque de equipos en Excel.
+ */
+export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): string {
+  const headers = [
+    'Modelo',
+    'Nº de Serie',
+    'Cliente',
+    'Ubicación',
+    'Estado',
+    'Incidencias Totales',
+    'Abiertas',
+    'CXC',
+    'RMA',
+    'Último Contador Total',
+    'Notas Técnicas',
+  ];
+
+  const csvRows = rows.map((row) =>
+    [
+      escapeCsvCell(row.equipment.model),
+      escapeCsvCell(row.equipment.serial_number),
+      escapeCsvCell(row.customerName),
+      escapeCsvCell(row.equipment.location),
+      escapeCsvCell(EQUIPMENT_STATUS_META[row.equipment.status].label),
+      escapeCsvCell(row.history.totalTasks),
+      escapeCsvCell(row.history.openTasks),
+      escapeCsvCell(row.cxcCount),
+      escapeCsvCell(row.rmaCount),
+      escapeCsvCell(row.latestMeterTotal != null ? row.latestMeterTotal : ''),
+      escapeCsvCell(row.equipment.notes),
+    ].join(';')
+  );
+
+  return `\uFEFF${[headers.map(escapeCsvCell).join(';'), ...csvRows].join('\r\n')}`;
 }

@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildEquipmentDirectoryRows,
   buildEquipmentHistory,
+  buildEquipmentsCsv,
+  isEquipmentTrackedTask,
   normalizeSerialNumber,
+  searchEquipmentRows,
+  sortEquipmentRows,
 } from '@/lib/equipment-history';
-import type { Task } from '@/types/database';
+import { generateEquipmentHistoryPdfDoc } from '@/lib/equipment-pdf';
+import { extractPdfText } from './helpers/pdf-text';
+import type { Equipment, Profile, Task } from '@/types/database';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -128,5 +135,133 @@ describe('equipment-history', () => {
     expect(summary.materialsHistory).toHaveLength(2);
     expect(summary.materialsHistory[0].name).toBe('Rodillo Fusor');
     expect(summary.materialsHistory[0].qty).toBe(2);
+  });
+
+  it('descarta estrictamente Tareas, Instalaciones/Montajes y Máquinas externas CXC', () => {
+    const tasks: Task[] = [
+      makeTask({
+        id: 'cxc-valid',
+        code: 'VS-2026-0001',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-VALIDO',
+        is_external_machine: false,
+      }),
+      makeTask({
+        id: 'rma-valid',
+        code: 'VS-2026-0002',
+        task_type: 'rma_incident',
+        equipment_sn: 'SN-VALIDO',
+      }),
+      makeTask({
+        id: 'cxc-ext',
+        code: 'VS-2026-0003',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-VALIDO',
+        is_external_machine: true,
+      }),
+      makeTask({
+        id: 'inst-ignored',
+        code: 'VS-2026-0004',
+        task_type: 'installation',
+        equipment_sn: 'SN-VALIDO',
+      }),
+      makeTask({
+        id: 'task-ignored',
+        code: 'VS-2026-0005',
+        task_type: 'task',
+        equipment_sn: 'SN-VALIDO',
+      }),
+    ];
+
+    expect(tasks.filter(isEquipmentTrackedTask).map((t) => t.id)).toEqual([
+      'cxc-valid',
+      'rma-valid',
+    ]);
+    const hist = buildEquipmentHistory('SN-VALIDO', tasks);
+    expect(hist.tasks.map((t) => t.id)).toEqual(['cxc-valid', 'rma-valid']);
+  });
+
+  it('construye directorio, busca sin tildes, ordena, exporta CSV y genera Historial PDF con Poppins', async () => {
+    const equipments: Equipment[] = [
+      {
+        id: 'eq-1',
+        serial_number: '08000404100',
+        normalized_serial: '08000404100',
+        model: 'Sharp MX-4051',
+        customer_id: 'c-1',
+        department: 'tech',
+        location: 'Secretaría',
+        notes: 'IP fija 192.168.1.50',
+        status: 'active',
+        created_by: 'admin-1',
+        created_at: '2026-11-01T10:00:00.000Z',
+        updated_at: '2026-11-01T10:00:00.000Z',
+        customer: makeTask().customer,
+      },
+      {
+        id: 'eq-2',
+        serial_number: '=BAD-SN',
+        normalized_serial: 'BADSN',
+        model: 'Brother HL-2370DN',
+        customer_id: 'c-1',
+        department: 'tech',
+        location: 'Conserjería',
+        notes: null,
+        status: 'workshop',
+        created_by: 'admin-1',
+        created_at: '2026-10-01T10:00:00.000Z',
+        updated_at: '2026-10-01T10:00:00.000Z',
+        customer: makeTask().customer,
+      },
+    ];
+
+    const tasks: Task[] = [
+      makeTask({
+        id: 't-eq-1',
+        code: 'VS-2026-0019',
+        task_type: 'cxc_incident',
+        equipment_sn: '08000404100',
+        equipment_ref: 'Sharp MX-4051',
+        meter_bw: 10000,
+        meter_color: 2500,
+        created_at: '2026-12-10T10:00:00.000Z',
+        updated_at: '2026-12-10T10:00:00.000Z',
+      }),
+    ];
+
+    const rows = buildEquipmentDirectoryRows(equipments, tasks, new Date('2026-12-13T10:00:00Z'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0].latestMeterTotal).toBe(12500);
+
+    expect(searchEquipmentRows(rows, 'secretaria').map((r) => r.equipment.id)).toEqual(['eq-1']);
+    expect(sortEquipmentRows(rows, 'model_asc').map((r) => r.equipment.id)).toEqual([
+      'eq-2',
+      'eq-1',
+    ]);
+    expect(sortEquipmentRows(rows, 'meter_desc').map((r) => r.equipment.id)).toEqual([
+      'eq-1',
+      'eq-2',
+    ]);
+
+    const csv = buildEquipmentsCsv(rows);
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('"\'=BAD-SN"');
+
+    const doc = generateEquipmentHistoryPdfDoc({
+      equipment: equipments[0],
+      history: rows[0].history,
+      viewer: { full_name: 'Admin', role: 'admin', department: null } as Pick<
+        Profile,
+        'full_name' | 'role' | 'department'
+      >,
+      now: new Date('2026-12-13T10:00:00.000Z'),
+    });
+
+    const bytes = new Uint8Array(doc.output('arraybuffer'));
+    const rawPdf = new TextDecoder('latin1').decode(bytes);
+    expect(rawPdf).toContain('/BaseFont /Poppins');
+    const extracted = await extractPdfText(bytes);
+    expect(extracted).toContain('Sharp MX-4051');
+    expect(extracted).toContain('08000404100');
   });
 });

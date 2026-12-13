@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AlertTriangle, Gauge, History, Save } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { updateTaskFields } from '@/lib/data-service';
+import { ensureEquipmentFromTask, updateTaskFields } from '@/lib/data-service';
 import type { Profile, Task } from '@/types/database';
 
 interface CxcMetersSectionProps {
@@ -63,6 +63,16 @@ export function CxcMetersSection({
       if (res.offlineQueued) {
         onFeedback('Sin conexión: datos CXC guardados en cola offline.');
       } else {
+        if (!externalMachine && nextSn) {
+          void ensureEquipmentFromTask({
+            taskType: 'cxc_incident',
+            isExternalMachine: false,
+            serialNumber: nextSn,
+            model: task.equipment_ref,
+            customerId: task.customer_id,
+            createdBy: currentUser.id,
+          });
+        }
         onFeedback('Datos de CXC actualizados.');
         await onChanged();
       }
@@ -95,7 +105,7 @@ export function CxcMetersSection({
                 : 'Máquina externa'
               : `S/N: ${task.equipment_sn || 'Pendiente (obligatorio al cerrar)'}`}
           </span>
-          {task.equipment_sn?.trim() && onOpenEquipmentHistory && (
+          {!isSavedExternal && task.equipment_sn?.trim() && onOpenEquipmentHistory && (
             <button
               type="button"
               onClick={() => onOpenEquipmentHistory(task.equipment_sn!.trim())}

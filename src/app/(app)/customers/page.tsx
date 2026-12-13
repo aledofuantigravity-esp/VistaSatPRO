@@ -19,6 +19,7 @@ import {
   Phone,
   Plus,
   Power,
+  Printer,
   Search,
   StickyNote,
   Table2,
@@ -41,6 +42,7 @@ import {
   createCustomer,
   listCustomers,
   listCustomerTaskCounts,
+  listEquipments,
   listTasksByCustomer,
   updateCustomer,
 } from '@/lib/data-service';
@@ -61,6 +63,7 @@ import {
   normalizeTaskStatus,
   resolveTaskType,
   type Customer,
+  type Equipment,
   type Profile,
   type Task,
   type TaskType,
@@ -96,6 +99,7 @@ function CustomersContent() {
   // Detalle / Ficha 360° del cliente
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedCustomerTasks, setSelectedCustomerTasks] = useState<Task[]>([]);
+  const [customerEquipments, setCustomerEquipments] = useState<Equipment[]>([]);
   const [loadingCustomerTasks, setLoadingCustomerTasks] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
   const [historyStateFilter, setHistoryStateFilter] = useState<'all' | 'open' | 'closed'>('all');
@@ -196,12 +200,25 @@ function CustomersContent() {
         .finally(() => {
           if (active) setLoadingCustomerTasks(false);
         });
+      if (effectiveScope !== 'project') {
+        void listEquipments()
+          .then((res) => {
+            if (active) {
+              setCustomerEquipments(
+                res.equipments.filter((e) => e.customer_id === selectedCustomer.id)
+              );
+            }
+          })
+          .catch(() => {
+            if (active) setCustomerEquipments([]);
+          });
+      }
     }, 0);
     return () => {
       active = false;
       clearTimeout(t);
     };
-  }, [selectedCustomer, profileId, profileRole, profileDepartment]);
+  }, [selectedCustomer, profileId, profileRole, profileDepartment, effectiveScope]);
 
   const effectiveCounts = useMemo(() => {
     if (cachedTaskSummaries.length === 0) return counts;
@@ -1174,6 +1191,27 @@ function CustomersContent() {
                   </Button>
                 )}
               </div>
+
+              {/* Equipos CXC / RMA del cliente */}
+              {effectiveScope !== 'project' && customerEquipments.length > 0 && (
+                <div className="space-y-1.5 pt-1 border-t border-border/70">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                    <Printer size={13} className="text-magenta" /> Equipos Registrados ({customerEquipments.length})
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {customerEquipments.map((eq) => (
+                      <Link
+                        key={eq.id}
+                        href={`/equipment?q=${encodeURIComponent(eq.serial_number)}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-off-white hover:bg-navy hover:text-white border border-border rounded-xs text-[11px] font-semibold text-charcoal transition-colors"
+                      >
+                        <span className="font-bold">{eq.model}</span>
+                        <span className="opacity-75">· S/N {eq.serial_number}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Historial de partes del cliente con filtros y buscador */}
               <div className="space-y-2.5 pt-1 border-t border-border/70">

@@ -93,7 +93,11 @@ import {
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { resolveDepartment } from '@/lib/departments';
-import { buildEquipmentHistory, normalizeSerialNumber } from '@/lib/equipment-history';
+import {
+  buildEquipmentHistory,
+  isEquipmentTrackedTask,
+  normalizeSerialNumber,
+} from '@/lib/equipment-history';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
@@ -235,7 +239,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     };
   }, [load, taskId]);
 
-  const currentSerial = task?.equipment_sn?.trim() || '';
+  const currentSerial = task && isEquipmentTrackedTask(task) ? task.equipment_sn?.trim() || '' : '';
   const currentSerialKey = normalizeSerialNumber(currentSerial);
 
   useEffect(() => {

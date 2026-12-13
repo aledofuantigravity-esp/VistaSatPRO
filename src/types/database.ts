@@ -141,6 +141,33 @@ export interface Profile {
   updated_at: string;
 }
 
+export type EquipmentStatus = 'active' | 'workshop' | 'retired';
+
+export const EQUIPMENT_STATUS_META: Record<
+  EquipmentStatus,
+  { label: string; badgeClass: string }
+> = {
+  active: { label: 'Activo', badgeClass: 'bg-success/15 text-success border-success/30' },
+  workshop: { label: 'En taller', badgeClass: 'bg-amber-100 text-amber-900 border-amber-300' },
+  retired: { label: 'Retirado', badgeClass: 'bg-light-grey/25 text-dark-grey border-border' },
+};
+
+export interface Equipment {
+  id: string;
+  serial_number: string;
+  normalized_serial: string;
+  model: string;
+  customer_id: string | null;
+  department: Department;
+  location: string | null;
+  notes: string | null;
+  status: EquipmentStatus;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  customer?: Customer | null;
+}
+
 export interface Customer {
   id: string;
   name: string;
