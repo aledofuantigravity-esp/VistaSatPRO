@@ -199,8 +199,8 @@ export function CxcMetersSection({
           </span>
         </label>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-          <div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 items-end">
+          <div className="col-span-2 sm:col-span-1">
             <label
               className={`block text-xs font-bold uppercase mb-1 ${
                 externalMachine ? 'text-mid-grey' : 'text-danger'
@@ -251,6 +251,7 @@ export function CxcMetersSection({
             </label>
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               disabled={isDeleted}
               value={bwInput}
@@ -265,6 +266,7 @@ export function CxcMetersSection({
             </label>
             <input
               type="number"
+              inputMode="numeric"
               min={0}
               disabled={isDeleted}
               value={colorInput}
@@ -274,7 +276,13 @@ export function CxcMetersSection({
             />
           </div>
           {!isDeleted && (
-            <Button type="submit" size="sm" variant="primary" isLoading={saving}>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              isLoading={saving}
+              className="col-span-2 sm:col-span-1 w-full"
+            >
               <Save size={14} /> Guardar datos CXC
             </Button>
           )}

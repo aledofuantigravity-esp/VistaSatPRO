@@ -266,8 +266,59 @@ function InstallationsContent() {
         </div>
       )}
 
-      {/* Filtros / Contadores KPI */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* Filtros compactos horizontales en Smartphone */}
+      <div
+        className="sm:hidden flex overflow-x-auto no-scrollbar gap-1.5 pb-0.5"
+        aria-label="Filtros rápidos de estado"
+      >
+        <button
+          type="button"
+          onClick={() => setFilterMode('all')}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 border transition-colors ${
+            filterMode === 'all'
+              ? 'bg-navy text-white border-navy'
+              : 'bg-white text-charcoal border-border'
+          }`}
+        >
+          Todas ({tasks.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterMode('pending_date')}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 border transition-colors ${
+            filterMode === 'pending_date'
+              ? 'bg-magenta text-white border-magenta'
+              : 'bg-white text-magenta border-border'
+          }`}
+        >
+          Sin fecha ({pendingDateList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterMode('scheduled')}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 border transition-colors ${
+            filterMode === 'scheduled'
+              ? 'bg-petrol text-white border-petrol'
+              : 'bg-white text-petrol border-border'
+          }`}
+        >
+          Con fecha ({scheduledList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterMode('completed')}
+          className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap flex-shrink-0 border transition-colors ${
+            filterMode === 'completed'
+              ? 'bg-success text-white border-success'
+              : 'bg-white text-success border-border'
+          }`}
+        >
+          Cerradas ({completedList.length})
+        </button>
+      </div>
+
+      {/* Filtros / Contadores KPI (Escritorio intacto) */}
+      <div className="hidden sm:grid sm:grid-cols-4 gap-2.5">
         <button
           type="button"
           onClick={() => setFilterMode('all')}

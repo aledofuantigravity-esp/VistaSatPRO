@@ -778,7 +778,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       {feedbackBanner && (
         <div
           role="status"
-          className="sticky top-16 z-30 p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card"
+          className="sticky top-[calc(56px+var(--safe-top)+4px)] lg:top-16 z-30 p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card"
         >
           {feedbackBanner}
         </div>
@@ -1155,7 +1155,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             <div
               key={sectionKey}
               id={SECTION_ANCHOR_IDS[sectionKey]}
-              className="scroll-mt-20"
+              className="scroll-mt-28 sm:scroll-mt-20"
             >
               {content}
             </div>

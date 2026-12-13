@@ -55,6 +55,16 @@ interface DashboardOperationalListsProps {
 
 type SectionViewFilter = 'all' | 'open' | 'scheduled' | 'unscheduled';
 
+function getSectionVisibilityClass(
+  showMobile: boolean,
+  showDesktop: boolean
+): string | null {
+  if (!showMobile && !showDesktop) return null;
+  if (showMobile && showDesktop) return 'space-y-3 min-w-0';
+  if (showMobile && !showDesktop) return 'space-y-3 min-w-0 sm:hidden';
+  return 'hidden sm:block space-y-3 min-w-0';
+}
+
 export function DashboardOperationalLists({
   openTasks,
   scheduledInstallations,
@@ -82,6 +92,7 @@ export function DashboardOperationalLists({
     [departmentScope, instVocab.singular]
   );
   const [sectionView, setSectionView] = useState<SectionViewFilter>('all');
+  const [mobileSection, setMobileSection] = useState<'open' | 'scheduled' | 'unscheduled'>('open');
   const [openTypeFilter, setOpenTypeFilter] = useState<TaskType | 'all'>('all');
   const [showAllOpen, setShowAllOpen] = useState(false);
   const [showAllScheduled, setShowAllScheduled] = useState(false);
@@ -100,14 +111,63 @@ export function DashboardOperationalLists({
     ? unscheduledInstallations
     : unscheduledInstallations.slice(0, 6);
 
-  const showOpenSection = sectionView === 'all' || sectionView === 'open';
-  const showScheduledSection = sectionView === 'all' || sectionView === 'scheduled';
-  const showUnscheduledSection = sectionView === 'all' || sectionView === 'unscheduled';
+  const openSectionClass = getSectionVisibilityClass(
+    mobileSection === 'open',
+    sectionView === 'all' || sectionView === 'open'
+  );
+  const scheduledSectionClass = getSectionVisibilityClass(
+    mobileSection === 'scheduled',
+    sectionView === 'all' || sectionView === 'scheduled'
+  );
+  const unscheduledSectionClass = getSectionVisibilityClass(
+    mobileSection === 'unscheduled',
+    sectionView === 'all' || sectionView === 'unscheduled'
+  );
 
   return (
-    <div className="space-y-6 min-w-0">
-      {/* Selector rápido de bloques para navegación ágil en smartphone y escritorio */}
-      <div className="flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-md border border-border/60 shadow-card">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      {/* Selector segmentado móvil en 1 sola fila fija (evita tarjetas apiladas y botones rotos en varias líneas) */}
+      <div
+        className="sm:hidden grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-border shadow-card"
+        role="tablist"
+        aria-label="Bloques operativos en móvil"
+      >
+        {(
+          [
+            { id: 'open', label: 'Abiertos', count: openTasks.length },
+            { id: 'scheduled', label: 'Con fecha', count: scheduledInstallations.length },
+            { id: 'unscheduled', label: 'Sin fecha', count: unscheduledInstallations.length },
+          ] as const
+        ).map((tab) => {
+          const active = mobileSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobileSection(tab.id)}
+              className={`py-2 px-1.5 rounded-lg text-[11px] font-bold transition-colors flex items-center justify-center gap-1 min-w-0 ${
+                active
+                  ? 'bg-navy text-white shadow-xs'
+                  : 'text-dark-grey hover:bg-off-white'
+              }`}
+            >
+              <span className="truncate">{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 text-[10px] font-extrabold rounded-full tabular-nums leading-none ${
+                  active ? 'bg-white/20 text-white' : 'bg-off-white text-navy'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Selector rápido de bloques en Escritorio (intacto) */}
+      <div className="hidden sm:flex flex-wrap items-center gap-2 bg-white p-2.5 rounded-md border border-border/60 shadow-card">
         <button
           type="button"
           onClick={() => setSectionView('all')}
@@ -155,8 +215,8 @@ export function DashboardOperationalLists({
       </div>
 
       {/* BLOQUE 1: Partes aún no cerrados (prioridad alta→baja, fecha más antigua→nueva) */}
-      {showOpenSection && (
-        <section className="space-y-3 min-w-0">
+      {openSectionClass && (
+        <section className={openSectionClass}>
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -224,7 +284,7 @@ export function DashboardOperationalLists({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                 {visibleOpen.map((task) => (
                   <div key={task.id} className="space-y-1 min-w-0">
-                    <div className="flex items-center justify-between px-1 text-[11px] text-mid-grey tabular-nums">
+                    <div className="hidden sm:flex items-center justify-between px-1 text-[11px] text-mid-grey tabular-nums">
                       <span>Abierto: {formatRelativeAge(task.created_at)}</span>
                       <span>
                         {new Date(task.created_at).toLocaleDateString('es-ES', {
@@ -234,7 +294,7 @@ export function DashboardOperationalLists({
                         })}
                       </span>
                     </div>
-                    <TaskCard task={task} showDepartment={showDepartment} />
+                    <TaskCard task={task} showDepartment={showDepartment} compactMobile />
                   </div>
                 ))}
               </div>
@@ -257,8 +317,8 @@ export function DashboardOperationalLists({
       )}
 
       {/* BLOQUE 2: Instalaciones con fecha ya asignada (más próxima primero) */}
-      {showScheduledSection && (
-        <section className="space-y-3 min-w-0">
+      {scheduledSectionClass && (
+        <section className={scheduledSectionClass}>
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
@@ -323,8 +383,8 @@ export function DashboardOperationalLists({
       )}
 
       {/* BLOQUE 3: Instalaciones sin fecha asignada (parte más antiguo primero) */}
-      {showUnscheduledSection && (
-        <section className="space-y-3 min-w-0">
+      {unscheduledSectionClass && (
+        <section className={unscheduledSectionClass}>
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 min-w-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">

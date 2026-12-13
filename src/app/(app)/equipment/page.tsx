@@ -17,6 +17,7 @@ import {
   Plus,
   Printer,
   Search,
+  SlidersHorizontal,
   StickyNote,
   Trash2,
   Wrench,
@@ -109,6 +110,13 @@ function EquipmentContent() {
   const [customerFilter, setCustomerFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<EquipmentStatus | 'all'>('active');
   const [sortBy, setSortBy] = useState<EquipmentSortOption>('activity_desc');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const activeSecondaryFiltersCount =
+    (customerFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'active' ? 1 : 0) +
+    (sortBy !== 'activity_desc' ? 1 : 0) +
+    (quickFilter !== 'all' ? 1 : 0);
 
   // Ficha 360° de Equipo
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
@@ -583,61 +591,87 @@ function EquipmentContent() {
       )}
 
       {/* Buscador y filtros */}
-      <div className="bg-white rounded-md border border-border/60 shadow-card p-3.5 space-y-3">
+      <div className="bg-white rounded-md border border-border/60 shadow-card p-3 sm:p-3.5 space-y-2.5 sm:space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-          <div className="relative lg:col-span-2">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por Nº de Serie, modelo, cliente o ubicación..."
-              className="w-full pl-9 pr-3 py-2 bg-bg-input border border-border text-sm text-charcoal rounded-xs"
-            />
+          <div className="flex items-center gap-2 lg:col-span-2">
+            <div className="relative flex-1 min-w-0">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por S/N, modelo, cliente..."
+                className="w-full pl-9 pr-3 py-2 bg-bg-input border border-border text-sm text-charcoal rounded-xs"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              aria-expanded={mobileFiltersOpen}
+              className={`sm:hidden inline-flex items-center gap-1.5 px-3 py-2 border text-xs font-bold rounded-xs flex-shrink-0 transition-colors ${
+                mobileFiltersOpen || activeSecondaryFiltersCount > 0
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-bg-input text-charcoal border-border'
+              }`}
+            >
+              <SlidersHorizontal size={14} />
+              <span>Filtros</span>
+              {activeSecondaryFiltersCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-magenta text-white leading-none tabular-nums">
+                  {activeSecondaryFiltersCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          <CustomerCombobox
-            mode="filter"
-            compact
-            customers={customers}
-            selectedCustomerId={customerFilter}
-            onSelectCustomer={setCustomerFilter}
-            allLabel="Todos los clientes"
-          />
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as EquipmentStatus | 'all')}
-            aria-label="Filtrar por estado del equipo"
-            className="px-3 py-2 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
-          >
-            <option value="active">Estado: Activos</option>
-            <option value="workshop">Estado: En taller</option>
-            <option value="retired">Estado: Retirados</option>
-            <option value="all">Estado: Todos</option>
-          </select>
-
-          <div className="relative">
-            <ArrowUpDown
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
+          <div className={mobileFiltersOpen ? 'contents' : 'hidden sm:contents'}>
+            <CustomerCombobox
+              mode="filter"
+              compact
+              customers={customers}
+              selectedCustomerId={customerFilter}
+              onSelectCustomer={setCustomerFilter}
+              allLabel="Todos los clientes"
             />
+
             <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as EquipmentSortOption)}
-              aria-label="Ordenar equipos"
-              className="w-full pl-8 pr-3 py-2 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as EquipmentStatus | 'all')}
+              aria-label="Filtrar por estado del equipo"
+              className="px-3 py-2 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
             >
-              <option value="activity_desc">Orden: Última actividad</option>
-              <option value="incidents_desc">Orden: Más incidencias</option>
-              <option value="model_asc">Orden: Modelo A–Z</option>
-              <option value="meter_desc">Orden: Mayor contador</option>
+              <option value="active">Estado: Activos</option>
+              <option value="workshop">Estado: En taller</option>
+              <option value="retired">Estado: Retirados</option>
+              <option value="all">Estado: Todos</option>
             </select>
+
+            <div className="relative">
+              <ArrowUpDown
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
+              />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as EquipmentSortOption)}
+                aria-label="Ordenar equipos"
+                className="w-full pl-8 pr-3 py-2 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
+              >
+                <option value="activity_desc">Orden: Última actividad</option>
+                <option value="incidents_desc">Orden: Más incidencias</option>
+                <option value="model_asc">Orden: Modelo A–Z</option>
+                <option value="meter_desc">Orden: Mayor contador</option>
+              </select>
+            </div>
           </div>
         </div>
 
         {/* Pills rápidas */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          className={`${
+            mobileFiltersOpen ? 'flex' : 'hidden'
+          } sm:flex flex-wrap items-center gap-1.5`}
+        >
           {(
             [
               { id: 'all', label: 'Todos' },
@@ -828,8 +862,8 @@ function EquipmentContent() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-bg-app">
-              {/* Barra de acciones compacta en 1 línea */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              {/* Barra de acciones compacta en 1 línea (2x2+1 en móvil, 1 fila en PC) */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2">
                 <Link
                   href={buildNewIncidentHref(selectedRow, 'cxc_incident')}
                   className="w-full sm:flex-1"
@@ -862,7 +896,9 @@ function EquipmentContent() {
                   size="sm"
                   isLoading={exportingPdf}
                   onClick={() => handleExportEquipmentPdf(selectedRow)}
-                  className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                  className={`w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] ${
+                    !isCoord ? 'col-span-2 sm:col-span-1' : ''
+                  }`}
                 >
                   <FileDown size={13} /> Historial PDF
                 </Button>
@@ -885,7 +921,7 @@ function EquipmentContent() {
                       size="sm"
                       isLoading={deleting}
                       onClick={() => handleDeleteEquipment(selectedRow.equipment)}
-                      className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                      className="col-span-2 sm:col-span-1 w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
                     >
                       <Trash2 size={13} /> Confirmar baja
                     </Button>
@@ -895,7 +931,7 @@ function EquipmentContent() {
                       variant="danger"
                       size="sm"
                       onClick={() => setConfirmDeleteId(selectedRow.equipment.id)}
-                      className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                      className="col-span-2 sm:col-span-1 w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
                     >
                       <Trash2 size={13} /> Eliminar
                     </Button>

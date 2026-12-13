@@ -702,7 +702,7 @@ function NewTaskContent() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-5">
+    <div className="p-4 pb-24 sm:p-6 sm:pb-6 max-w-2xl mx-auto space-y-4 sm:space-y-5">
       <div className="flex items-center gap-3">
         <Link href="/tasks" className="p-2 bg-white border border-border text-navy">
           <ArrowLeft size={18} />
@@ -1000,6 +1000,7 @@ function NewTaskContent() {
                 </label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={siteContactPhone}
                   onChange={(e) => setSiteContactPhone(e.target.value)}
                   className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
@@ -1032,7 +1033,7 @@ function NewTaskContent() {
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end">
+            <div className="pt-2 hidden sm:flex justify-end">
               <Button
                 type="button"
                 disabled={!customerId && !manualCustomerName.trim()}
@@ -1168,6 +1169,7 @@ function NewTaskContent() {
                           </div>
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={1}
                             value={row.qty}
                             onChange={(e) =>
@@ -1453,6 +1455,7 @@ function NewTaskContent() {
                       </label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         value={meterBw}
                         onChange={(e) => setMeterBw(e.target.value)}
@@ -1466,6 +1469,7 @@ function NewTaskContent() {
                       </label>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={0}
                         value={meterColor}
                         onChange={(e) => setMeterColor(e.target.value)}
@@ -1544,7 +1548,7 @@ function NewTaskContent() {
               </div>
             </div>
 
-            <div className="pt-2 flex justify-between">
+            <div className="pt-2 hidden sm:flex justify-between">
               <Button type="button" variant="secondary" onClick={() => setStep(1)}>
                 <ArrowLeft size={16} /> Atrás
               </Button>
@@ -1829,7 +1833,7 @@ function NewTaskContent() {
               </dl>
             </div>
 
-            <div className="pt-2 flex justify-between gap-3">
+            <div className="pt-2 hidden sm:flex justify-between gap-3">
               <Button type="button" variant="secondary" onClick={() => setStep(2)}>
                 <ArrowLeft size={16} /> Atrás
               </Button>
@@ -1853,6 +1857,78 @@ function NewTaskContent() {
           >
             {error}
           </p>
+        )}
+      </div>
+
+      {/* Barra inferior fija contextual en Smartphone */}
+      <div
+        className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-border shadow-nav px-3 pt-2.5 flex items-center gap-2.5"
+        style={{ paddingBottom: 'max(0.625rem, var(--safe-bottom))' }}
+      >
+        {step === 1 && (
+          <>
+            <Link
+              href="/tasks"
+              className="px-4 py-2.5 rounded-lg border border-border bg-off-white text-dark-grey text-xs font-bold inline-flex items-center justify-center min-h-[44px]"
+            >
+              Cancelar
+            </Link>
+            <Button
+              type="button"
+              disabled={!customerId && !manualCustomerName.trim()}
+              onClick={() => setStep(2)}
+              className="flex-1 !min-h-[44px] rounded-lg"
+            >
+              Siguiente <ArrowRight size={16} />
+            </Button>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setStep(1)}
+              className="!min-h-[44px] rounded-lg"
+            >
+              <ArrowLeft size={16} /> Atrás
+            </Button>
+            <Button
+              type="button"
+              disabled={!step2Valid}
+              onClick={() => {
+                setError(null);
+                setStep(3);
+              }}
+              className="flex-1 !min-h-[44px] rounded-lg"
+            >
+              Siguiente <ArrowRight size={16} />
+            </Button>
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setStep(2)}
+              className="!min-h-[44px] rounded-lg"
+            >
+              <ArrowLeft size={16} /> Atrás
+            </Button>
+            <Button
+              type="button"
+              variant="accent"
+              isLoading={submitting}
+              disabled={!isTechnician && technicians.length === 0}
+              onClick={handleSubmit}
+              className="flex-1 !min-h-[44px] rounded-lg"
+            >
+              <Check size={16} /> Crear Tarea
+            </Button>
+          </>
         )}
       </div>
 

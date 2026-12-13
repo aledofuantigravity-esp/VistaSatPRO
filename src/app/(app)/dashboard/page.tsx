@@ -223,7 +223,7 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="relative z-10 flex flex-wrap items-center gap-2">
+        <div className="relative z-10 hidden sm:flex flex-wrap items-center gap-2">
           {isCoord ? (
             <>
               <span className="hidden sm:inline-flex">{notificationsHeaderButton}</span>
@@ -300,9 +300,66 @@ export default function DashboardPage() {
         {/* Bloque destacado de Notificaciones para todos los perfiles */}
         <DashboardNotificationsWidget isCoord={isCoord} />
 
-        {/* Tarjetas KPI interactivas */}
+        {/* Tarjetas KPI compactas horizontales en Smartphone */}
         <div
-          className={`grid gap-2.5 sm:gap-3 ${
+          className="sm:hidden flex overflow-x-auto no-scrollbar gap-2 pb-0.5 snap-x"
+          aria-label="Indicadores rápidos"
+        >
+          <MobileCompactKpiCard
+            label={isCoord ? 'Pendientes' : 'Pendientes'}
+            value={loading ? '…' : String(metrics.pendingCount)}
+            icon={<Clock size={14} />}
+            colorClass="bg-petrol"
+            active={activeKpi === 'pending'}
+            onClick={() => toggleKpi('pending')}
+          />
+          <MobileCompactKpiCard
+            label="En Proceso"
+            value={loading ? '…' : String(metrics.inProgressCount)}
+            icon={<Wrench size={14} />}
+            colorClass="bg-navy"
+            active={activeKpi === 'in_progress'}
+            onClick={() => toggleKpi('in_progress')}
+          />
+          <MobileCompactKpiCard
+            label="Urgentes"
+            value={loading ? '…' : String(metrics.urgentHighCount)}
+            icon={<AlertTriangle size={14} />}
+            colorClass="bg-magenta"
+            active={activeKpi === 'urgent_high'}
+            onClick={() => toggleKpi('urgent_high')}
+          />
+          {(isCoord || metrics.slaRiskCount > 0) && (
+            <MobileCompactKpiCard
+              label="SLA Riesgo"
+              value={loading ? '…' : String(metrics.slaRiskCount)}
+              icon={<ShieldAlert size={14} />}
+              colorClass={
+                metrics.overdueCount > 0
+                  ? 'bg-danger'
+                  : metrics.dueTodayCount > 0
+                  ? 'bg-amber-600'
+                  : 'bg-success'
+              }
+              active={activeKpi === 'sla_risk'}
+              onClick={() => toggleKpi('sla_risk')}
+            />
+          )}
+          {(isCoord || metrics.slaRiskCount === 0) && (
+            <MobileCompactKpiCard
+              label="Completadas"
+              value={loading ? '…' : String(metrics.completedCount)}
+              icon={<CheckCircle2 size={14} />}
+              colorClass="bg-success"
+              active={activeKpi === 'completed'}
+              onClick={() => toggleKpi('completed')}
+            />
+          )}
+        </div>
+
+        {/* Tarjetas KPI interactivas (Escritorio) */}
+        <div
+          className={`hidden sm:grid gap-2.5 sm:gap-3 ${
             isCoord ? 'grid-cols-2 lg:grid-cols-5' : 'grid-cols-2 lg:grid-cols-4'
           }`}
         >
@@ -616,6 +673,47 @@ function KPICard({
           </div>
         )}
       </div>
+    </button>
+  );
+}
+
+function MobileCompactKpiCard({
+  label,
+  value,
+  icon,
+  colorClass,
+  active,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  icon: React.ReactNode;
+  colorClass: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`snap-start min-w-[108px] flex-shrink-0 text-left bg-white rounded-xl shadow-card px-2.5 py-2 border transition-all flex flex-col gap-1.5 ${
+        active
+          ? 'border-navy ring-2 ring-navy/25 bg-navy/[0.03]'
+          : 'border-border/70'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 w-full">
+        <span className={`inline-flex p-1.5 rounded-sm ${colorClass} text-white`}>
+          {icon}
+        </span>
+        <span className="text-lg font-extrabold text-charcoal leading-none tabular-nums">
+          {value}
+        </span>
+      </div>
+      <span className="text-[11px] font-bold text-charcoal leading-tight truncate">
+        {label}
+      </span>
     </button>
   );
 }

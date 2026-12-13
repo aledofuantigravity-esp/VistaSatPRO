@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -336,6 +336,12 @@ export function OperationalCalendar({
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 768) return;
+    const t = setTimeout(() => setViewMode('agenda'), 0);
+    return () => clearTimeout(t);
+  }, []);
   const [category, setCategory] = useState<CalendarCategoryFilter>('all');
   const [techId, setTechId] = useState('all');
   const [search, setSearch] = useState('');
@@ -908,7 +914,7 @@ export function OperationalCalendar({
                 <button
                   type="button"
                   onClick={() => moveCursor(-1)}
-                  className="p-2 border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
+                  className="p-2 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
                   aria-label="Periodo anterior"
                 >
                   <ChevronLeft size={16} />
@@ -916,14 +922,14 @@ export function OperationalCalendar({
                 <button
                   type="button"
                   onClick={goToday}
-                  className="px-3 py-1.5 border border-border bg-off-white hover:bg-navy/5 text-xs font-bold text-navy rounded-xs"
+                  className="px-3 py-1.5 min-h-[40px] sm:min-h-0 border border-border bg-off-white hover:bg-navy/5 text-xs font-bold text-navy rounded-xs"
                 >
                   Hoy
                 </button>
                 <button
                   type="button"
                   onClick={() => moveCursor(1)}
-                  className="p-2 border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
+                  className="p-2 min-w-[40px] min-h-[40px] sm:min-w-0 sm:min-h-0 flex items-center justify-center border border-border bg-off-white hover:bg-navy/5 text-charcoal rounded-xs"
                   aria-label="Periodo siguiente"
                 >
                   <ChevronRight size={16} />

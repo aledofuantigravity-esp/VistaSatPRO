@@ -224,6 +224,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isMoreActive = moreLinks.some((item) => isActive(item.href));
   const isTaskDetailRoute = /^\/tasks\/[^/]+$/.test(pathname) && pathname !== '/tasks/new';
+  const isNewTaskRoute = pathname === '/tasks/new';
+  const hideMobileTabBar = isTaskDetailRoute || isNewTaskRoute;
 
   const breadcrumbLabel = (() => {
     if (pathname.startsWith('/tasks/new')) return 'Nueva tarea';
@@ -457,7 +459,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Franja móvil de ámbito centrada para Administrador (Global / Tech / Project) */}
         {isAdmin && (
-          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1.5 flex items-center justify-center gap-2.5">
+          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1 flex items-center justify-center gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-mid-grey">
               Ámbito
             </span>
@@ -602,8 +604,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* ─── TAB BAR INFERIOR MÓVIL (Fija; en ficha del parte se reemplaza por acciones de cierre) ─ */}
-      {!isTaskDetailRoute && (
+      {/* ─── TAB BAR INFERIOR MÓVIL (Fija; en ficha del parte o nueva tarea se reemplaza por barra contextual) ─ */}
+      {!hideMobileTabBar && (
         <nav
           className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-border shadow-nav grid"
           style={{
@@ -694,7 +696,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               {moreLinks.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href);
@@ -705,7 +707,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMoreMenuOpen(false)}
-                    className={`p-3.5 rounded-md border flex items-center gap-3 transition-all relative ${
+                    className={`px-3 py-2.5 min-h-[54px] rounded-md border flex items-center gap-2.5 transition-all relative ${
                       active
                         ? 'bg-navy text-white border-navy'
                         : hasUnread
@@ -714,8 +716,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     }`}
                   >
                     <Icon
-                      size={19}
-                      className={`${
+                      size={18}
+                      className={`flex-shrink-0 ${
                         hasUnread
                           ? `notif-bell-ring ${active ? 'text-white' : 'text-magenta'}`
                           : active
@@ -723,9 +725,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           : 'text-navy'
                       }`}
                     />
-                    <span className="text-xs font-bold truncate">{item.label}</span>
+                    <span className="text-xs font-bold leading-tight line-clamp-2">{item.label}</span>
                     {item.badge && item.badge > 0 ? (
-                      <UnreadPulseBadge count={item.badge} compact className="ml-auto" />
+                      <UnreadPulseBadge count={item.badge} compact className="ml-auto flex-shrink-0" />
                     ) : null}
                   </Link>
                 );

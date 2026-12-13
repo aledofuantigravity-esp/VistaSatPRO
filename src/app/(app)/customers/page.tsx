@@ -21,6 +21,7 @@ import {
   Power,
   Printer,
   Search,
+  SlidersHorizontal,
   StickyNote,
   Table2,
   X,
@@ -94,7 +95,14 @@ function CustomersContent() {
   const [onlyWithActiveTasks, setOnlyWithActiveTasks] = useState(false);
   const [sortBy, setSortBy] = useState<CustomerSortOption>('name_asc');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(!customersLoadedAt);
+
+  const activeSecondaryFiltersCount =
+    (cityFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'active' ? 1 : 0) +
+    (sortBy !== 'name_asc' ? 1 : 0) +
+    (onlyWithActiveTasks ? 1 : 0);
 
   // Detalle / Ficha 360° del cliente
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -513,52 +521,78 @@ function CustomersContent() {
       {/* Buscador, filtros y selector Tarjetas/Tabla */}
       <div className="bg-white rounded-md shadow-card border border-border/60 p-3 space-y-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
-          <div className="relative sm:col-span-2">
-            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar cliente por nombre, CIF, dirección o contacto..."
-              className="w-full pl-10 pr-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            />
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <div className="relative flex-1 min-w-0">
+              <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar cliente por nombre, CIF, ciudad..."
+                className="w-full pl-10 pr-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              aria-expanded={mobileFiltersOpen}
+              className={`sm:hidden inline-flex items-center gap-1.5 px-3 py-2 border text-xs font-bold rounded-xs flex-shrink-0 transition-colors ${
+                mobileFiltersOpen || activeSecondaryFiltersCount > 0
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-bg-input text-charcoal border-border'
+              }`}
+            >
+              <SlidersHorizontal size={14} />
+              <span>Filtros</span>
+              {activeSecondaryFiltersCount > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-magenta text-white leading-none tabular-nums">
+                  {activeSecondaryFiltersCount}
+                </span>
+              )}
+            </button>
           </div>
-          <select
-            value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
-            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            aria-label="Filtrar por ciudad"
-          >
-            <option value="all">Todas las ciudades</option>
-            {availableCities.map((cityName) => (
-              <option key={cityName} value={cityName}>
-                {cityName}
-              </option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
-            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            aria-label="Filtrar por estado"
-          >
-            <option value="active">Solo activos</option>
-            <option value="inactive">Desactivados</option>
-            <option value="all">Todos</option>
-          </select>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as CustomerSortOption)}
-            className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-            aria-label="Ordenar clientes"
-          >
-            <option value="name_asc">Orden: Nombre (A–Z)</option>
-            <option value="active_desc">Orden: Más partes activos</option>
-            <option value="total_desc">Orden: Más historial</option>
-          </select>
+          <div className={mobileFiltersOpen ? 'contents' : 'hidden sm:contents'}>
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              aria-label="Filtrar por ciudad"
+            >
+              <option value="all">Todas las ciudades</option>
+              {availableCities.map((cityName) => (
+                <option key={cityName} value={cityName}>
+                  {cityName}
+                </option>
+              ))}
+            </select>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
+              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              aria-label="Filtrar por estado"
+            >
+              <option value="active">Solo activos</option>
+              <option value="inactive">Desactivados</option>
+              <option value="all">Todos</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as CustomerSortOption)}
+              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              aria-label="Ordenar clientes"
+            >
+              <option value="name_asc">Orden: Nombre (A–Z)</option>
+              <option value="active_desc">Orden: Más partes activos</option>
+              <option value="total_desc">Orden: Más historial</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+        <div
+          className={`${
+            mobileFiltersOpen ? 'flex' : 'hidden'
+          } sm:flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60`}
+        >
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
