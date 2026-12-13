@@ -426,10 +426,10 @@ function ProfileContentInner({
           />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
           <div>
             <label className="block text-sm font-semibold text-dark-grey mb-1">
-              Nueva contraseña * (mín. 10, letras y números)
+              Nueva contraseña *
             </label>
             <input
               type="password"
@@ -458,6 +458,10 @@ function ProfileContentInner({
             />
           </div>
         </div>
+
+        <p className="text-xs text-mid-grey">
+          Mínimo 10 caracteres, combinando letras y números.
+        </p>
 
         {passMsg && (
           <div
