@@ -268,17 +268,23 @@ export function TaskGallerySection({
               <button
                 type="button"
                 onClick={() => openLightbox(index)}
-                className="aspect-square w-full overflow-hidden block relative"
+                className="aspect-square w-full overflow-hidden block relative bg-bg-input"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={getDisplayUrl(att)}
-                  alt={att.caption || att.file_name}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => void handleImageError(att)}
-                  className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                />
+                {getDisplayUrl(att) ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={getDisplayUrl(att)}
+                      alt={att.caption || att.file_name}
+                      loading="lazy"
+                      decoding="async"
+                      onError={() => void handleImageError(att)}
+                      className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  </>
+                ) : (
+                  <div className="w-full h-full animate-pulse bg-bg-input" />
+                )}
                 {att.id.startsWith('offline-') && (
                   <span className="absolute top-1 left-1 px-1.5 py-0.5 bg-warning text-charcoal text-[10px] font-bold rounded-xs">
                     Pendiente red

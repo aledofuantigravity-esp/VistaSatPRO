@@ -66,10 +66,12 @@ import { listCustomers } from './customers';
 import { listEquipments } from './equipments';
 import { listPartsCatalog } from './parts';
 import { listProfiles } from './profiles';
+import { getCachedSignedUrl, resolveTaskMediaSignedUrls } from './attachments';
 import { isOnline, triggerPushEndpoint } from './shared';
 
 const TASKS_CACHE_TTL_MS = 30_000;
-const TASK_DETAIL_TTL_MS = 20_000;
+const TASK_DETAIL_TTL_MS = 5_000;
+const STALE_TASK_DETAIL_REVALIDATE_MS = 600_000;
 
 export interface TaskDetailResult {
   task: Task | null;
@@ -80,6 +82,7 @@ export interface TaskDetailResult {
 
 const inFlightTasks = new Map<string, Promise<Task[]>>();
 const inFlightTaskDetails = new Map<string, Promise<TaskDetailResult>>();
+const inFlightBackgroundDetailRefresh = new Set<string>();
 
 const LIST_TASKS_SELECT =
   '*, customer:customers(id, name, tax_id, address, city, contact_name, contact_phone, contact_email), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, role, department, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role, department), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role), attachments(id)';
@@ -135,7 +138,7 @@ export async function listTasks(
   if (!isOnline()) {
     const snap = await loadOfflineSnapshot<Task[]>(snapshotKey);
     if (snap?.data) {
-      useAppCache.getState().setTasks(snap.data, viewerKey, includeDeleted);
+      useAppCache.getState().setTasks(snap.data, viewerKey, includeDeleted, true);
       return snap.data;
     }
     const cached = useAppCache.getState().tasks;
@@ -232,7 +235,9 @@ export async function listTasks(
       tasks = mapRows(data as Array<Task & { attachments?: Array<{ id: string }> }>);
     }
 
-    useAppCache.getState().setTasks(tasks, viewerKey, includeDeleted);
+    useAppCache
+      .getState()
+      .setTasks(tasks, viewerKey, includeDeleted, !limitClosed && !includeDeleted);
     void saveOfflineSnapshot(snapshotKey, tasks);
     return tasks;
   })().finally(() => {
@@ -247,9 +252,46 @@ export async function listTasks(
   return run;
 }
 
+function buildTaskDetailSignedResult(
+  taskData: Task,
+  history: TaskHistoryItem[],
+  rawAttachments: Attachment[],
+  comments: TaskComment[],
+  signedMap: Map<string, string>
+): TaskDetailResult & { task: Task } {
+  const signaturePath =
+    taskData.client_signature_url &&
+    !taskData.client_signature_url.startsWith('data:') &&
+    !taskData.client_signature_url.startsWith('http')
+      ? taskData.client_signature_url
+      : null;
+
+  const signedAttachments = rawAttachments.map((att) => {
+    const url = att.storage_path ? signedMap.get(att.storage_path) : undefined;
+    return url ? { ...att, public_url: url } : att;
+  });
+
+  const nextTask =
+    signaturePath && signedMap.has(signaturePath)
+      ? { ...taskData, client_signature_url: signedMap.get(signaturePath)! }
+      : taskData;
+
+  return {
+    task: nextTask,
+    history,
+    attachments: signedAttachments,
+    comments,
+  };
+}
+
 export async function getTaskDetail(
   taskId: string,
-  options?: { force?: boolean }
+  options?: {
+    force?: boolean;
+    deferMediaSigning?: boolean;
+    allowStaleWhileRevalidate?: boolean;
+    onBackgroundUpdate?: (detail: TaskDetailResult) => void;
+  }
 ): Promise<TaskDetailResult> {
   const force = Boolean(options?.force);
   const detailSnapshotKey = `detail:${taskId}`;
@@ -271,17 +313,42 @@ export async function getTaskDetail(
   }
 
   const cachedDetail = useAppCache.getState().taskDetails[taskId];
-  if (
-    !force &&
-    cachedDetail &&
-    Date.now() - cachedDetail.loadedAt < TASK_DETAIL_TTL_MS
-  ) {
-    return {
+  if (!force && cachedDetail) {
+    const ageMs = Date.now() - cachedDetail.loadedAt;
+    const cachedResult: TaskDetailResult = {
       task: cachedDetail.task,
       history: cachedDetail.history,
       attachments: cachedDetail.attachments,
       comments: cachedDetail.comments,
     };
+
+    if (ageMs < TASK_DETAIL_TTL_MS) {
+      return cachedResult;
+    }
+
+    if (
+      options?.allowStaleWhileRevalidate &&
+      ageMs < STALE_TASK_DETAIL_REVALIDATE_MS
+    ) {
+      if (!inFlightBackgroundDetailRefresh.has(taskId)) {
+        inFlightBackgroundDetailRefresh.add(taskId);
+        void getTaskDetail(taskId, {
+          force: true,
+          deferMediaSigning: true,
+          onBackgroundUpdate: options.onBackgroundUpdate,
+        })
+          .then((fresh) => {
+            if (fresh.task) {
+              options.onBackgroundUpdate?.(fresh);
+            }
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            inFlightBackgroundDetailRefresh.delete(taskId);
+          });
+      }
+      return cachedResult;
+    }
   }
 
   if (!force) {
@@ -324,9 +391,12 @@ export async function getTaskDetail(
 
     const taskData = taskRes.data as Task;
     taskData.status = normalizeTaskStatus(taskData.status);
+    const historyData = (histRes.data || []) as TaskHistoryItem[];
     const rawAttachments = (attRes.data || []) as Attachment[];
+    const commentsData = commentsRes.error
+      ? []
+      : ((commentsRes.data || []) as TaskComment[]);
 
-    // Firmar todos los adjuntos y la firma digital en UNA única llamada batch createSignedUrls
     const signaturePath =
       taskData.client_signature_url &&
       !taskData.client_signature_url.startsWith('data:') &&
@@ -341,37 +411,67 @@ export async function getTaskDetail(
       ...(signaturePath ? [signaturePath] : []),
     ];
     const uniquePaths = Array.from(new Set(rawPaths));
-    const signedMap = new Map<string, string>();
+    const immediateMap = new Map<string, string>();
+    const uncachedPaths: string[] = [];
 
-    if (uniquePaths.length > 0) {
-      const { data: signedList } = await supabase.storage
-        .from('task-attachments')
-        .createSignedUrls(uniquePaths, 3600);
-      (signedList || []).forEach((item) => {
-        if (item.path && item.signedUrl) {
-          signedMap.set(item.path, item.signedUrl);
-        }
-      });
-    }
-
-    const signedAttachments = rawAttachments.map((att) => {
-      const url = att.storage_path ? signedMap.get(att.storage_path) : undefined;
-      return url ? { ...att, public_url: url } : att;
-    });
-
-    if (signaturePath) {
-      const sigUrl = signedMap.get(signaturePath);
-      if (sigUrl) {
-        taskData.client_signature_url = sigUrl;
+    for (const path of uniquePaths) {
+      const cachedUrl = getCachedSignedUrl(path);
+      if (cachedUrl) {
+        immediateMap.set(path, cachedUrl);
+      } else {
+        uncachedPaths.push(path);
       }
     }
 
-    const result = {
-      task: taskData,
-      history: (histRes.data || []) as TaskHistoryItem[],
-      attachments: signedAttachments,
-      comments: commentsRes.error ? [] : ((commentsRes.data || []) as TaskComment[]),
-    };
+    if (uncachedPaths.length === 0) {
+      const result = buildTaskDetailSignedResult(
+        taskData,
+        historyData,
+        rawAttachments,
+        commentsData,
+        immediateMap
+      );
+      useAppCache.getState().setTaskDetail(taskId, result);
+      void saveOfflineSnapshot(detailSnapshotKey, result);
+      return result;
+    }
+
+    if (options?.deferMediaSigning) {
+      const immediateResult = buildTaskDetailSignedResult(
+        taskData,
+        historyData,
+        rawAttachments,
+        commentsData,
+        immediateMap
+      );
+      void resolveTaskMediaSignedUrls(uncachedPaths)
+        .then((freshMap) => {
+          const mergedMap = new Map([...immediateMap, ...freshMap]);
+          const signedResult = buildTaskDetailSignedResult(
+            taskData,
+            historyData,
+            rawAttachments,
+            commentsData,
+            mergedMap
+          );
+          useAppCache.getState().setTaskDetail(taskId, signedResult);
+          void saveOfflineSnapshot(detailSnapshotKey, signedResult);
+          options.onBackgroundUpdate?.(signedResult);
+        })
+        .catch(() => undefined);
+
+      return immediateResult;
+    }
+
+    const freshMap = await resolveTaskMediaSignedUrls(uncachedPaths);
+    const mergedMap = new Map([...immediateMap, ...freshMap]);
+    const result = buildTaskDetailSignedResult(
+      taskData,
+      historyData,
+      rawAttachments,
+      commentsData,
+      mergedMap
+    );
 
     useAppCache.getState().setTaskDetail(taskId, result);
     void saveOfflineSnapshot(detailSnapshotKey, result);
@@ -1904,6 +2004,12 @@ export async function globalSearch(
  * Obtiene todos los partes activos (no eliminados) asociados a un mismo Nº de Serie
  * normalizado, respetando el departamento del usuario y con respaldo offline.
  */
+const SERIAL_LIST_CACHE_TTL_MS = 120_000;
+
+export function buildLooseSerialLikePattern(normalizedTarget: string): string {
+  return `%${normalizedTarget.split('').join('%')}%`;
+}
+
 export async function listTasksBySerialNumber(
   serial: string,
   viewer: Pick<Profile, 'id' | 'role' | 'department'>
@@ -1920,9 +2026,18 @@ export async function listTasksBySerialNumber(
       viewer.role === 'admin' ? 'all' : resolveDepartment(viewer.department)
     ).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
 
+  const cache = useAppCache.getState();
+  if (
+    cache.tasksLoadedAt !== null &&
+    cache.tasksHasFullList &&
+    Date.now() - cache.tasksLoadedAt < SERIAL_LIST_CACHE_TTL_MS
+  ) {
+    return filterLocal(cache.tasks);
+  }
+
   const supabase = getSupabaseBrowserClient();
   if (!supabase || !isOnline()) {
-    return filterLocal(useAppCache.getState().tasks);
+    return filterLocal(cache.tasks);
   }
 
   try {
@@ -1933,7 +2048,7 @@ export async function listTasksBySerialNumber(
       )
       .is('deleted_at', null)
       .in('task_type', ['cxc_incident', 'rma_incident'])
-      .not('equipment_sn', 'is', null)
+      .ilike('equipment_sn', buildLooseSerialLikePattern(targetKey))
       .order('created_at', { ascending: false });
 
     if (viewer.role !== 'admin') {

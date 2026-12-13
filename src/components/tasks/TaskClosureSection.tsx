@@ -40,6 +40,12 @@ export function TaskClosureSection({
     refreshedSig && refreshedSig.originalUrl === task.client_signature_url
       ? refreshedSig.freshUrl
       : task.client_signature_url;
+  const isRenderableSignatureUrl = Boolean(
+    signatureUrl &&
+      (signatureUrl.startsWith('http') ||
+        signatureUrl.startsWith('data:') ||
+        signatureUrl.startsWith('blob:'))
+  );
 
   const handleSignatureError = async () => {
     if (!task.client_signature_url || retriedSigUrl === task.client_signature_url) return;
@@ -83,13 +89,21 @@ export function TaskClosureSection({
               </button>
             )}
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={signatureUrl}
-            alt="Firma cliente"
-            onError={() => void handleSignatureError()}
-            className="max-h-24 w-auto max-w-full bg-white border border-border p-1.5 mx-auto sm:mx-0"
-          />
+          {isRenderableSignatureUrl ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={signatureUrl}
+                alt="Firma cliente"
+                onError={() => void handleSignatureError()}
+                className="max-h-24 w-auto max-w-full bg-white border border-border p-1.5 mx-auto sm:mx-0"
+              />
+            </>
+          ) : (
+            <div className="h-16 w-40 animate-pulse bg-bg-input border border-border rounded-xs flex items-center justify-center text-[11px] text-mid-grey">
+              Cargando firma…
+            </div>
+          )}
         </div>
       )}
 

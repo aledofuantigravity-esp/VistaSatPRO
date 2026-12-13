@@ -141,9 +141,15 @@ export default function TaskDetailPage({
 function TaskDetailContent({ taskId }: { taskId: string }) {
   const { profile } = useAuth();
   const cachedDetail = useAppCache((s) => s.taskDetails[taskId]);
+  const cachedTasks = useAppCache((s) => s.tasks);
+  const cachedListTask = useMemo(
+    () => cachedTasks.find((t) => t.id === taskId),
+    [cachedTasks, taskId]
+  );
   const cachedProfiles = useAppCache((s) => s.profiles);
 
-  const [task, setTask] = useState<Task | null>(cachedDetail?.task ?? null);
+  const initialTask = cachedDetail?.task ?? cachedListTask ?? null;
+  const [task, setTask] = useState<Task | null>(initialTask);
   const [history, setHistory] = useState<TaskHistoryItem[]>(cachedDetail?.history ?? []);
   const [attachments, setAttachments] = useState<Attachment[]>(
     cachedDetail?.attachments ?? []
@@ -152,7 +158,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [technicians, setTechnicians] = useState<Profile[]>(() =>
     cachedProfiles.filter((p) => p.role === 'technician' && p.is_active)
   );
-  const [loading, setLoading] = useState(!cachedDetail);
+  const [loading, setLoading] = useState(!initialTask);
+  const [syncingDetail, setSyncingDetail] = useState(
+    Boolean(initialTask && !cachedDetail)
+  );
 
   // Estado de UI e interacciones
   const [pendingOfflineNotes, setPendingOfflineNotes] = useState<TechnicalNoteEntry[]>([]);
@@ -182,25 +191,56 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     Partial<Record<TaskDetailSectionKey, boolean>>
   >({});
   const suppressReloadRef = useRef(false);
+  const activeTaskIdRef = useRef(taskId);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
 
+  const applyDetailResult = useCallback(
+    (detail: {
+      task: Task | null;
+      history: TaskHistoryItem[];
+      attachments: Attachment[];
+      comments: TaskComment[];
+    }) => {
+      if (activeTaskIdRef.current !== taskId) return;
+      if (detail.task) {
+        setTask(detail.task);
+        if (!resolutionDirtyRef.current) {
+          setResolutionDraft(detail.task.resolution || '');
+        }
+      }
+      setHistory(detail.history);
+      setAttachments(detail.attachments);
+      setComments(detail.comments);
+    },
+    [taskId]
+  );
+
   const load = useCallback(
     async (silent = false) => {
       if (!profileId || !profileRole) return;
-      await Promise.resolve();
-      const hasCached = Boolean(useAppCache.getState().taskDetails[taskId]);
+      const cacheState = useAppCache.getState();
+      const hasCached = Boolean(
+        cacheState.taskDetails[taskId] ||
+          cacheState.tasks.some((t) => t.id === taskId)
+      );
       if (!silent && !hasCached) setLoading(true);
       try {
         const shouldLoadProfs =
-          profileRole !== 'technician' && useAppCache.getState().profiles.length === 0;
+          profileRole !== 'technician' && cacheState.profiles.length === 0;
         const [detail, profs] = await Promise.all([
-          getTaskDetail(taskId, { force: silent }),
+          getTaskDetail(taskId, {
+            force: silent,
+            deferMediaSigning: true,
+            allowStaleWhileRevalidate: !silent,
+            onBackgroundUpdate: applyDetailResult,
+          }),
           shouldLoadProfs
             ? listProfiles({ force: silent })
-            : Promise.resolve(useAppCache.getState().profiles),
+            : Promise.resolve(cacheState.profiles),
         ]);
+        if (activeTaskIdRef.current !== taskId) return;
         setTask(detail.task);
         if (!resolutionDirtyRef.current) {
           setResolutionDraft(detail.task?.resolution || '');
@@ -210,15 +250,22 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         setComments(detail.comments);
         setTechnicians(profs.filter((p) => p.role === 'technician' && p.is_active));
       } finally {
-        setLoading(false);
+        if (activeTaskIdRef.current === taskId) {
+          setLoading(false);
+          setSyncingDetail(false);
+        }
       }
     },
-    [taskId, profileId, profileRole]
+    [taskId, profileId, profileRole, applyDetailResult]
   );
 
   useEffect(() => {
+    let cancelled = false;
+    activeTaskIdRef.current = taskId;
     resolutionDirtyRef.current = false;
-    const t = setTimeout(() => void load(), 0);
+    queueMicrotask(() => {
+      if (!cancelled) void load();
+    });
     const offlineSyncedHandler = () => {
       setPendingOfflineNotes([]);
       if (!suppressReloadRef.current) void load(true);
@@ -233,7 +280,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     window.addEventListener('vistasat:notification-received', notifHandler);
     window.addEventListener('vistasat:offline-synced', offlineSyncedHandler);
     return () => {
-      clearTimeout(t);
+      cancelled = true;
       window.removeEventListener('vistasat:notification-received', notifHandler);
       window.removeEventListener('vistasat:offline-synced', offlineSyncedHandler);
     };
@@ -262,10 +309,13 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
   const matchingEquipmentTasks = useMemo(() => {
     if (currentSerialKey.length < 3) return [];
-    return equipmentHistoryTasks.filter(
-      (t) => normalizeSerialNumber(t.equipment_sn) === currentSerialKey
+    const source = equipmentHistoryTasks.length > 0 ? equipmentHistoryTasks : cachedTasks;
+    return source.filter(
+      (t) =>
+        isEquipmentTrackedTask(t) &&
+        normalizeSerialNumber(t.equipment_sn) === currentSerialKey
     );
-  }, [equipmentHistoryTasks, currentSerialKey]);
+  }, [equipmentHistoryTasks, cachedTasks, currentSerialKey]);
 
   const equipmentSummary = useMemo(
     () =>
@@ -781,6 +831,13 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
           className="sticky top-[calc(56px+var(--safe-top)+4px)] lg:top-16 z-30 p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card"
         >
           {feedbackBanner}
+        </div>
+      )}
+
+      {syncingDetail && (
+        <div className="px-3 py-1.5 bg-navy/[0.04] border border-navy/15 rounded-xs text-[11px] font-semibold text-navy/80 flex items-center gap-2">
+          <span className="inline-block w-2 h-2 rounded-full bg-magenta animate-pulse" />
+          Sincronizando historial, comentarios y adjuntos…
         </div>
       )}
 

@@ -165,13 +165,19 @@ export function PhysicalWorkOrderSection({
                     }}
                     className="w-full sm:w-40 h-32 bg-white border border-border rounded-xs overflow-hidden flex-shrink-0 flex items-center justify-center"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt="Parte de trabajo físico"
-                      onError={() => void handleImageError(att)}
-                      className="w-full h-full object-contain"
-                    />
+                    {url ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt="Parte de trabajo físico"
+                          onError={() => void handleImageError(att)}
+                          className="w-full h-full object-contain"
+                        />
+                      </>
+                    ) : (
+                      <div className="w-full h-full animate-pulse bg-bg-input" />
+                    )}
                   </button>
 
                   <div className="flex-1 min-w-0 space-y-1.5">

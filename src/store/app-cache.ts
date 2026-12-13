@@ -58,6 +58,7 @@ interface AppCacheState {
 
   tasks: Task[];
   tasksIncludeDeleted: boolean;
+  tasksHasFullList: boolean;
   tasksViewerKey: string | null;
   tasksLoadedAt: number | null;
 
@@ -79,7 +80,12 @@ interface AppCacheState {
 
   taskDetails: Record<string, CachedTaskDetail>;
 
-  setTasks: (tasks: Task[], viewerKey: string, includeDeleted: boolean) => void;
+  setTasks: (
+    tasks: Task[],
+    viewerKey: string,
+    includeDeleted: boolean,
+    hasFullList?: boolean
+  ) => void;
   patchTaskOptimistic: (taskId: string, patch: Partial<Task>) => void;
   invalidateTasks: () => void;
 
@@ -117,6 +123,7 @@ export const useAppCache = create<AppCacheState>((set) => ({
 
   tasks: [],
   tasksIncludeDeleted: false,
+  tasksHasFullList: false,
   tasksViewerKey: null,
   tasksLoadedAt: null,
 
@@ -138,11 +145,12 @@ export const useAppCache = create<AppCacheState>((set) => ({
 
   taskDetails: {},
 
-  setTasks: (tasks, viewerKey, includeDeleted) =>
+  setTasks: (tasks, viewerKey, includeDeleted, hasFullList = false) =>
     set({
       tasks,
       tasksViewerKey: viewerKey,
       tasksIncludeDeleted: includeDeleted,
+      tasksHasFullList: hasFullList,
       tasksLoadedAt: Date.now(),
     }),
 
@@ -171,6 +179,7 @@ export const useAppCache = create<AppCacheState>((set) => ({
   invalidateTasks: () =>
     set({
       tasksLoadedAt: null,
+      tasksHasFullList: false,
       customerCountsLoadedAt: null,
     }),
 
@@ -258,6 +267,7 @@ export const useAppCache = create<AppCacheState>((set) => ({
       adminDepartmentScope: 'all',
       tasks: [],
       tasksIncludeDeleted: false,
+      tasksHasFullList: false,
       tasksViewerKey: null,
       tasksLoadedAt: null,
       customers: [],

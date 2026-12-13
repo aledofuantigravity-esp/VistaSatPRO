@@ -61,7 +61,12 @@ export const TaskCard = memo(function TaskCard({
     if (prefetchTimerRef.current) clearTimeout(prefetchTimerRef.current);
     prefetchTimerRef.current = setTimeout(() => {
       prefetchTaskDetail(task.id);
-    }, 120);
+    }, 260);
+  };
+
+  const triggerImmediatePrefetch = () => {
+    cancelPrefetch();
+    prefetchTaskDetail(task.id);
   };
 
   const cancelPrefetch = () => {
@@ -109,6 +114,8 @@ export const TaskCard = memo(function TaskCard({
       onMouseEnter={schedulePrefetch}
       onMouseLeave={cancelPrefetch}
       onFocus={schedulePrefetch}
+      onPointerDown={triggerImmediatePrefetch}
+      onTouchStart={triggerImmediatePrefetch}
       className={`bg-white shadow-card border overflow-hidden transition-all active:scale-[0.99] ${
         compactMobile ? 'rounded-md sm:rounded-[6px]' : 'rounded-[6px]'
       } ${

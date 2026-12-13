@@ -17,6 +17,78 @@ import { isOnline, triggerPushEndpoint } from './shared';
 const MAX_RAW_IMAGE_INPUT_BYTES = 25 * 1024 * 1024; // 25 MB previos antes de comprimir
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB imágenes comprimidas
 const MAX_ORDER_BYTES = 10 * 1024 * 1024; // 10 MB pedidos PDF/imagen
+const SIGNED_URL_TTL_SECONDS = 3600;
+const SIGNED_URL_CACHE_TTL_MS = 45 * 60_000; // Reutiliza URLs válidas 1h durante 45 min para ahorrar Storage requests
+const MAX_SIGNED_URL_CACHE_ENTRIES = 600;
+
+const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+export function getCachedSignedUrl(storagePath: string | null | undefined): string | null {
+  if (!storagePath) return null;
+  const entry = signedUrlCache.get(storagePath);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    signedUrlCache.delete(storagePath);
+    return null;
+  }
+  return entry.url;
+}
+
+export function setCachedSignedUrl(storagePath: string, url: string): void {
+  if (!storagePath || !url) return;
+  if (signedUrlCache.size >= MAX_SIGNED_URL_CACHE_ENTRIES) {
+    const oldestKey = signedUrlCache.keys().next().value;
+    if (oldestKey) signedUrlCache.delete(oldestKey);
+  }
+  signedUrlCache.set(storagePath, {
+    url,
+    expiresAt: Date.now() + SIGNED_URL_CACHE_TTL_MS,
+  });
+}
+
+/**
+ * Resuelve URLs firmadas para un conjunto de paths reutilizando la caché en memoria
+ * y consultando a Supabase Storage únicamente las rutas nuevas o expiradas.
+ */
+export async function resolveTaskMediaSignedUrls(
+  paths: readonly string[],
+  options?: { force?: boolean }
+): Promise<Map<string, string>> {
+  const uniquePaths = Array.from(new Set(paths.filter((p): p is string => Boolean(p))));
+  const resolved = new Map<string, string>();
+  const missing: string[] = [];
+
+  for (const path of uniquePaths) {
+    if (!options?.force) {
+      const cached = getCachedSignedUrl(path);
+      if (cached) {
+        resolved.set(path, cached);
+        continue;
+      }
+    }
+    missing.push(path);
+  }
+
+  if (missing.length === 0) return resolved;
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || !isOnline()) return resolved;
+
+  const { data: signedList, error } = await supabase.storage
+    .from('task-attachments')
+    .createSignedUrls(missing, SIGNED_URL_TTL_SECONDS);
+
+  if (error || !signedList) return resolved;
+
+  signedList.forEach((item) => {
+    if (item.path && item.signedUrl) {
+      setCachedSignedUrl(item.path, item.signedUrl);
+      resolved.set(item.path, item.signedUrl);
+    }
+  });
+
+  return resolved;
+}
 
 function dataUrlToPngBlob(dataUrl: string): Blob {
   const parts = dataUrl.split(',');
@@ -55,17 +127,8 @@ export async function refreshSignedUrl(pathOrUrl: string | null | undefined): Pr
   const storagePath = extractTaskAttachmentPath(pathOrUrl);
   if (!storagePath) return null;
 
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase || !isOnline()) return null;
-
-  const { data, error } = await supabase.storage
-    .from('task-attachments')
-    .createSignedUrl(storagePath, 3600);
-
-  if (error || !data?.signedUrl) {
-    return null;
-  }
-  return data.signedUrl;
+  const map = await resolveTaskMediaSignedUrls([storagePath], { force: true });
+  return map.get(storagePath) ?? null;
 }
 
 /**
@@ -75,8 +138,7 @@ export async function refreshTaskMediaUrls(
   task: Task,
   attachments: Attachment[]
 ): Promise<{ task: Task; attachments: Attachment[] }> {
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase || !isOnline()) {
+  if (!isOnline()) {
     return { task, attachments };
   }
 
@@ -91,20 +153,10 @@ export async function refreshTaskMediaUrls(
     return { task, attachments };
   }
 
-  const { data: signedList, error } = await supabase.storage
-    .from('task-attachments')
-    .createSignedUrls(uniquePaths, 3600);
-
-  if (error || !signedList) {
+  const signedMap = await resolveTaskMediaSignedUrls(uniquePaths);
+  if (signedMap.size === 0) {
     return { task, attachments };
   }
-
-  const signedMap = new Map<string, string>();
-  signedList.forEach((item) => {
-    if (item.path && item.signedUrl) {
-      signedMap.set(item.path, item.signedUrl);
-    }
-  });
 
   const nextTask =
     sigPath && signedMap.has(sigPath)
