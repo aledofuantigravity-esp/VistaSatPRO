@@ -6,12 +6,14 @@ import {
   Building2,
   ClipboardList,
   Clock,
+  Eraser,
   FileText,
   History,
   Loader2,
   MessageSquareText,
   Package,
   PlusCircle,
+  Printer,
   Search,
   Trash2,
   User,
@@ -22,12 +24,20 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   EMPTY_GLOBAL_SEARCH_RESULTS,
   globalSearch,
+  globalSearchLocalCache,
   type GlobalSearchResults,
 } from '@/lib/data-service';
 import {
   buildSnippetAroundMatch,
   detectTaskMatchContext,
+  orderSearchGroupsByRelevance,
+  scoreCustomerSearchRelevance,
+  scoreEquipmentSearchRelevance,
+  scorePartCatalogSearchRelevance,
+  scoreProfileSearchRelevance,
+  scoreTaskSearchRelevance,
   tokenizeSearchQuery,
+  type GlobalSearchGroupKey,
 } from '@/lib/search-helpers';
 import {
   DEPARTMENT_META,
@@ -35,29 +45,26 @@ import {
   getUserRoleDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
+import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import {
+  EQUIPMENT_STATUS_META,
   resolveTaskType,
   TASK_STATUS_META,
   TASK_TYPE_META,
   type AttachmentKind,
 } from '@/types/database';
 
-type SearchGroup =
-  | 'Partes'
-  | 'Productos / Servicios'
-  | 'Clientes'
-  | 'Notas y Chat'
-  | 'Documentos'
-  | 'Equipo';
+type SearchGroup = GlobalSearchGroupKey;
 
-const ALL_GROUPS: SearchGroup[] = [
+const BASE_GROUPS: SearchGroup[] = [
   'Partes',
-  'Productos / Servicios',
+  'Parque / Reparaciones',
   'Clientes',
+  'Productos / Servicios',
   'Notas y Chat',
   'Documentos',
-  'Equipo',
+  'Usuarios',
 ];
 
 const ATTACHMENT_KIND_LABELS: Record<AttachmentKind, string> = {
@@ -80,7 +87,9 @@ interface SearchEntry {
   contextSnippet?: string;
   badge?: string;
   secondaryBadge?: string;
+  highlightAmberBadge?: boolean;
   isDeleted?: boolean;
+  score: number;
 }
 
 function readRecentSearches(): string[] {
@@ -182,8 +191,17 @@ export function GlobalSearch({
   const router = useRouter();
   const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
   const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
-  const showDepartmentBadge = profile?.role === 'admin' && effectiveScope === 'all';
+  const isAdmin = profile?.role === 'admin';
+  const isCoord = profile?.role === 'admin' || profile?.role === 'coordinator';
+  const showDepartmentBadge = isAdmin && effectiveScope === 'all';
+  const canSeeEquipments = isAdmin
+    ? effectiveScope !== 'project'
+    : resolveDepartment(profile?.department) === 'tech';
+  const instVocab = getInstallationVocabulary(effectiveScope);
+
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const requestSeqRef = useRef(0);
 
   const [query, setQuery] = useState('');
   const [groupFilter, setGroupFilter] = useState<SearchGroup | 'all'>('all');
@@ -192,6 +210,16 @@ export function GlobalSearch({
   const [results, setResults] = useState<GlobalSearchResults>(EMPTY_GLOBAL_SEARCH_RESULTS);
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
+
+  const availableGroups = useMemo<SearchGroup[]>(
+    () =>
+      BASE_GROUPS.filter((g) => {
+        if (g === 'Parque / Reparaciones' && !canSeeEquipments) return false;
+        if (g === 'Usuarios' && !isCoord) return false;
+        return true;
+      }),
+    [canSeeEquipments, isCoord]
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -202,57 +230,78 @@ export function GlobalSearch({
       return () => clearTimeout(t);
     }
     const resetT = setTimeout(() => {
+      requestSeqRef.current += 1;
       setQuery('');
       setGroupFilter('all');
       setIncludeDeleted(false);
       setResults(EMPTY_GLOBAL_SEARCH_RESULTS);
       setActiveIndex(0);
+      setLoading(false);
     }, 0);
     return () => clearTimeout(resetT);
   }, [isOpen]);
 
+  // Motor híbrido: muestra resultados locales de caché al instante (sin parpadeos)
+  // y completa en segundo plano notas/chat/documentos desde Supabase con control de secuencia.
   useEffect(() => {
     if (!isOpen || !profile) return;
     const trimmed = query.trim();
+    requestSeqRef.current += 1;
+    const seq = requestSeqRef.current;
+
     if (trimmed.length < 2) {
       const t = setTimeout(() => {
+        if (seq !== requestSeqRef.current) return;
         setResults(EMPTY_GLOBAL_SEARCH_RESULTS);
         setLoading(false);
+        setActiveIndex(0);
       }, 0);
       return () => clearTimeout(t);
     }
 
-    let cancelled = false;
-    const startT = setTimeout(() => {
+    const localInstantTimer = setTimeout(() => {
+      if (seq !== requestSeqRef.current) return;
+      const cachedRes = globalSearchLocalCache(trimmed, profile, {
+        includeDeleted,
+        departmentScope: effectiveScope,
+      });
+      setResults((prev) => ({
+        ...cachedRes,
+        notes: prev.notes.length > 0 ? prev.notes : [],
+        attachments: prev.attachments.length > 0 ? prev.attachments : [],
+      }));
+      setActiveIndex(0);
       setLoading(true);
+    }, 0);
+
+    const remoteTimer = setTimeout(() => {
       void globalSearch(trimmed, profile, {
         includeDeleted,
         departmentScope: effectiveScope,
       })
         .then((res) => {
-          if (!cancelled) {
-            setResults(res);
-            setActiveIndex(0);
-          }
+          if (seq !== requestSeqRef.current) return;
+          setResults(res);
+          setActiveIndex((prev) => (prev > 0 ? 0 : prev));
         })
         .catch(() => {
-          if (!cancelled) {
-            setResults(EMPTY_GLOBAL_SEARCH_RESULTS);
-          }
+          // Mantener resultados locales ya pintados si falla la red
         })
         .finally(() => {
-          if (!cancelled) setLoading(false);
+          if (seq === requestSeqRef.current) {
+            setLoading(false);
+          }
         });
-    }, 220);
+    }, 160);
 
     return () => {
-      cancelled = true;
-      clearTimeout(startT);
+      clearTimeout(localInstantTimer);
+      clearTimeout(remoteTimer);
     };
   }, [query, includeDeleted, isOpen, profile, effectiveScope]);
 
-  const entries = useMemo<SearchEntry[]>(() => {
-    const list: SearchEntry[] = [];
+  const { orderedGroups, orderedEntries, groupCounts } = useMemo(() => {
+    const rawEntries: SearchEntry[] = [];
     const trimmedQ = query.trim();
 
     for (const t of results.tasks) {
@@ -264,12 +313,19 @@ export function GlobalSearch({
         tType === 'installation' && dept === 'project'
           ? 'Montaje'
           : TASK_TYPE_META[tType]?.shortLabel;
-      list.push({
+      rawEntries.push({
         key: `task-${t.id}`,
         href: `/tasks/${t.id}`,
         group: 'Partes',
         title: `${t.code} · ${t.customer?.name || 'Cliente'}`,
-        subtitle: [t.equipment_ref, t.site_city, t.problem_desc].filter(Boolean).join(' · '),
+        subtitle: [
+          t.equipment_ref,
+          t.equipment_sn ? `S/N ${t.equipment_sn}` : null,
+          t.site_city,
+          t.problem_desc,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         contextLabel: matchCtx?.label,
         contextSnippet: matchCtx?.snippet,
         secondaryBadge: showDepartmentBadge
@@ -277,30 +333,35 @@ export function GlobalSearch({
           : typeLabel,
         badge: t.deleted_at ? 'Papelera' : TASK_STATUS_META[t.status]?.label,
         isDeleted: Boolean(t.deleted_at),
+        score: scoreTaskSearchRelevance(t, trimmedQ),
       });
     }
 
-    for (const part of results.parts) {
-      const priceTxt =
-        part.unit_cost !== null && part.unit_cost !== undefined
-          ? `${Number(part.unit_cost).toFixed(2)} €`
-          : null;
-      const deptLabel = DEPARTMENT_META[resolveDepartment(part.department)].label;
-      list.push({
-        key: `part-${part.id}`,
-        href: `/parts?q=${encodeURIComponent(part.ref || part.name)}`,
-        group: 'Productos / Servicios',
-        title: part.name,
-        subtitle: [part.ref ? `Ref: ${part.ref}` : null, part.category, priceTxt, part.notes]
-          .filter(Boolean)
-          .join(' · ') || 'Producto / servicio del catálogo',
-        secondaryBadge: showDepartmentBadge ? deptLabel : undefined,
-        badge: part.is_active ? 'Activo' : 'Inactivo',
+    for (const eq of results.equipments) {
+      const { score, zeroMatchLabel } = scoreEquipmentSearchRelevance(eq, trimmedQ);
+      rawEntries.push({
+        key: `eq-${eq.id}`,
+        href: `/equipment?selected=${encodeURIComponent(eq.id)}`,
+        group: 'Parque / Reparaciones',
+        title: `${eq.model} · S/N ${eq.serial_number}`,
+        subtitle:
+          [
+            eq.customer?.name || 'Sin cliente asignado',
+            eq.customer?.city,
+            eq.location,
+            eq.notes,
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'Ficha de equipo en Parque / Reparaciones',
+        secondaryBadge: zeroMatchLabel,
+        highlightAmberBadge: Boolean(zeroMatchLabel),
+        badge: EQUIPMENT_STATUS_META[eq.status]?.label || 'Activo',
+        score,
       });
     }
 
     for (const c of results.customers) {
-      list.push({
+      rawEntries.push({
         key: `cust-${c.id}`,
         href: `/customers?selected=${encodeURIComponent(c.id)}`,
         group: 'Clientes',
@@ -310,65 +371,125 @@ export function GlobalSearch({
             .filter(Boolean)
             .join(' · ') || 'Sin detalles',
         badge: c.is_active ? 'Activo' : 'Inactivo',
+        score: scoreCustomerSearchRelevance(c, trimmedQ),
+      });
+    }
+
+    for (const part of results.parts) {
+      const priceTxt =
+        part.unit_cost !== null && part.unit_cost !== undefined
+          ? `${Number(part.unit_cost).toFixed(2)} €`
+          : null;
+      const deptLabel = DEPARTMENT_META[resolveDepartment(part.department)].label;
+      rawEntries.push({
+        key: `part-${part.id}`,
+        href: `/parts?q=${encodeURIComponent(part.ref || part.name)}`,
+        group: 'Productos / Servicios',
+        title: part.name,
+        subtitle:
+          [part.ref ? `Ref: ${part.ref}` : null, part.category, priceTxt, part.notes]
+            .filter(Boolean)
+            .join(' · ') || 'Producto / servicio del catálogo',
+        secondaryBadge: showDepartmentBadge ? deptLabel : undefined,
+        badge: part.is_active ? 'Activo' : 'Inactivo',
+        score: scorePartCatalogSearchRelevance(part, trimmedQ),
       });
     }
 
     for (const note of results.notes) {
-      list.push({
+      rawEntries.push({
         key: `note-${note.source}-${note.id}`,
         href: `/tasks/${note.task_id}`,
         group: 'Notas y Chat',
         title: `${note.task_code} · ${note.customer_name}`,
         subtitle: `${note.author_name}: ${buildSnippetAroundMatch(note.text, trimmedQ, 110)}`,
         badge: note.source === 'note' ? 'Nota técnica' : 'Chat interno',
+        score: 210,
       });
     }
 
     for (const att of results.attachments) {
-      list.push({
+      rawEntries.push({
         key: `att-${att.id}`,
         href: `/tasks/${att.task_id}`,
         group: 'Documentos',
         title: att.file_name,
         subtitle: [att.task_code, att.customer_name, att.caption].filter(Boolean).join(' · '),
         badge: ATTACHMENT_KIND_LABELS[att.attachment_kind] || 'Adjunto',
+        score: 190,
       });
     }
 
     for (const p of results.profiles) {
-      list.push({
+      rawEntries.push({
         key: `prof-${p.id}`,
         href: `/users`,
-        group: 'Equipo',
+        group: 'Usuarios',
         title: p.full_name,
         subtitle: [p.email, p.phone].filter(Boolean).join(' · '),
         badge: getUserRoleDisplayLabel(p),
+        score: scoreProfileSearchRelevance(p, trimmedQ),
       });
     }
 
-    return list;
-  }, [results, query, showDepartmentBadge]);
-
-  const groupCounts = useMemo(() => {
     const counts: Record<SearchGroup, number> = {
       Partes: 0,
-      'Productos / Servicios': 0,
+      'Parque / Reparaciones': 0,
       Clientes: 0,
+      'Productos / Servicios': 0,
       'Notas y Chat': 0,
       Documentos: 0,
-      Equipo: 0,
+      Usuarios: 0,
     };
-    for (const item of entries) {
+    const topScoreByGroup: Partial<Record<SearchGroup, number>> = {};
+
+    for (const item of rawEntries) {
       counts[item.group] += 1;
+      const prevMax = topScoreByGroup[item.group] ?? 0;
+      if (item.score > prevMax) {
+        topScoreByGroup[item.group] = item.score;
+      }
     }
-    return counts;
-  }, [entries]);
+
+    const sortedGroups = orderSearchGroupsByRelevance(availableGroups, topScoreByGroup);
+
+    // Ordenar entradas siguiendo exactamente el orden visual de los grupos por relevancia
+    const byGroup = new Map<SearchGroup, SearchEntry[]>();
+    for (const item of rawEntries) {
+      const bucket = byGroup.get(item.group) || [];
+      bucket.push(item);
+      byGroup.set(item.group, bucket);
+    }
+    const flattened: SearchEntry[] = [];
+    for (const grp of sortedGroups) {
+      const list = byGroup.get(grp);
+      if (list && list.length > 0) flattened.push(...list);
+    }
+
+    return {
+      orderedGroups: sortedGroups,
+      orderedEntries: flattened,
+      groupCounts: counts,
+    };
+  }, [results, query, showDepartmentBadge, availableGroups]);
+
+  const effectiveGroupFilter: SearchGroup | 'all' =
+    groupFilter !== 'all' && !availableGroups.includes(groupFilter)
+      ? 'all'
+      : groupFilter;
 
   const visibleEntries = useMemo(
     () =>
-      groupFilter === 'all' ? entries : entries.filter((item) => item.group === groupFilter),
-    [entries, groupFilter]
+      effectiveGroupFilter === 'all'
+        ? orderedEntries
+        : orderedEntries.filter((item) => item.group === effectiveGroupFilter),
+    [orderedEntries, effectiveGroupFilter]
   );
+
+  useEffect(() => {
+    if (!isOpen || visibleEntries.length === 0) return;
+    itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, isOpen, visibleEntries.length]);
 
   const highlightRegex = useMemo(() => buildHighlightRegex(query), [query]);
 
@@ -377,10 +498,10 @@ export function GlobalSearch({
   const saveRecentTerm = (term: string) => {
     const clean = term.trim();
     if (clean.length < 2) return;
-    const next = [clean, ...recentSearches.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(
-      0,
-      MAX_RECENT_SEARCHES
-    );
+    const next = [
+      clean,
+      ...recentSearches.filter((x) => x.toLowerCase() !== clean.toLowerCase()),
+    ].slice(0, MAX_RECENT_SEARCHES);
     setRecentSearches(next);
     persistRecentSearches(next);
   };
@@ -415,20 +536,26 @@ export function GlobalSearch({
     }
   };
 
-  const groupsToRender = groupFilter === 'all' ? ALL_GROUPS : [groupFilter];
+  const groupsToRender =
+    effectiveGroupFilter === 'all' ? orderedGroups : [effectiveGroupFilter];
   const hasQuery = query.trim().length >= 2;
 
   const quickShortcuts = [
     { label: 'Nueva tarea / parte', href: '/tasks/new', icon: PlusCircle },
-    { label: 'Instalaciones', href: '/installations', icon: Wrench },
-    { label: 'Productos / Servicios', href: '/parts', icon: Package },
+    { label: instVocab.plural, href: '/installations', icon: Wrench },
+    ...(canSeeEquipments
+      ? [{ label: 'Parque / Reparaciones', href: '/equipment', icon: Printer }]
+      : []),
     { label: 'Clientes', href: '/customers', icon: Building2 },
+    { label: 'Productos / Servicios', href: '/parts', icon: Package },
   ];
 
   const getGroupIcon = (group: SearchGroup) => {
     switch (group) {
       case 'Partes':
         return ClipboardList;
+      case 'Parque / Reparaciones':
+        return Printer;
       case 'Productos / Servicios':
         return Package;
       case 'Clientes':
@@ -437,14 +564,14 @@ export function GlobalSearch({
         return MessageSquareText;
       case 'Documentos':
         return FileText;
-      case 'Equipo':
+      case 'Usuarios':
         return User;
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-charcoal/70 backdrop-blur-xs flex items-start justify-center p-3 sm:pt-14"
+      className="fixed inset-0 z-50 bg-charcoal/70 backdrop-blur-xs flex items-start justify-center p-2.5 sm:p-4 sm:pt-14"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -454,8 +581,8 @@ export function GlobalSearch({
         className="w-full max-w-2xl bg-white border border-border rounded-lg shadow-elevated overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Input */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-off-white/60">
+        {/* Campo de búsqueda */}
+        <div className="flex items-center gap-2.5 px-3.5 sm:px-4 py-3 border-b border-border bg-off-white/60">
           {loading ? (
             <Loader2 size={19} className="text-magenta animate-spin flex-shrink-0" />
           ) : (
@@ -463,43 +590,59 @@ export function GlobalSearch({
           )}
           <input
             ref={inputRef}
-            type="search"
+            type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Buscar partes, clientes, albarán CRM, S/N, productos / servicios, notas o documentos..."
+            placeholder="Buscar partes, parque (S/N), clientes, albarán CRM o productos..."
             className="w-full bg-transparent text-sm text-charcoal placeholder:text-mid-grey focus:outline-none"
           />
+          {query.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setActiveIndex(0);
+                inputRef.current?.focus();
+              }}
+              className="px-2 py-1 text-[11px] font-bold text-mid-grey hover:text-navy bg-white border border-border rounded-xs flex items-center gap-1 flex-shrink-0"
+              aria-label="Limpiar texto de búsqueda"
+              title="Limpiar texto"
+            >
+              <Eraser size={12} />
+              <span className="hidden sm:inline">Limpiar</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-mid-grey hover:text-charcoal"
+            className="p-1 text-mid-grey hover:text-charcoal flex-shrink-0"
             aria-label="Cerrar búsqueda"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Barra de filtros por categoría e inclusión de papelera */}
-        <div className="px-3 py-2 border-b border-border bg-off-white/40 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Barra de filtros por categoría (1 fila deslizable en móvil, ordenada por relevancia) */}
+        <div className="px-3 py-2 border-b border-border bg-off-white/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
             <button
               type="button"
               onClick={() => {
                 setGroupFilter('all');
                 setActiveIndex(0);
               }}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                groupFilter === 'all'
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap flex-shrink-0 transition-colors ${
+                effectiveGroupFilter === 'all'
                   ? 'bg-navy text-white'
                   : 'bg-white text-dark-grey border border-border hover:border-navy/40'
               }`}
             >
-              Todos {hasQuery ? `(${entries.length})` : ''}
+              Todos {hasQuery ? `(${orderedEntries.length})` : ''}
             </button>
-            {ALL_GROUPS.map((grp) => {
+            {orderedGroups.map((grp) => {
               const count = groupCounts[grp];
-              if (hasQuery && count === 0 && groupFilter !== grp) return null;
+              if (hasQuery && count === 0 && effectiveGroupFilter !== grp) return null;
               return (
                 <button
                   key={grp}
@@ -508,8 +651,8 @@ export function GlobalSearch({
                     setGroupFilter(grp);
                     setActiveIndex(0);
                   }}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-colors ${
-                    groupFilter === grp
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap flex-shrink-0 transition-colors ${
+                    effectiveGroupFilter === grp
                       ? 'bg-navy text-white'
                       : 'bg-white text-dark-grey border border-border hover:border-navy/40'
                   }`}
@@ -520,7 +663,7 @@ export function GlobalSearch({
             })}
           </div>
 
-          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-dark-grey cursor-pointer select-none">
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-dark-grey cursor-pointer select-none flex-shrink-0">
             <input
               type="checkbox"
               checked={includeDeleted}
@@ -592,14 +735,21 @@ export function GlobalSearch({
               </div>
 
               <p className="text-center text-[11px] text-mid-grey pt-1">
-                Escribe al menos 2 caracteres para buscar en partes, albaranes CRM, productos / servicios,
-                notas técnicas, chat, documentos y clientes.
+                Escribe al menos 2 caracteres para buscar en partes, parque de equipos (modelo o S/N),
+                clientes, albaranes CRM, productos / servicios, notas y documentos.
               </p>
             </div>
           ) : !loading && visibleEntries.length === 0 ? (
-            <div className="p-8 text-center text-sm text-mid-grey">
-              No hay resultados para &ldquo;{query.trim()}&rdquo;
-              {groupFilter !== 'all' ? ` en ${groupFilter}` : ''}.
+            <div className="p-8 text-center text-sm text-mid-grey space-y-1">
+              <p>
+                No hay resultados para &ldquo;{query.trim()}&rdquo;
+                {effectiveGroupFilter !== 'all' ? ` en ${effectiveGroupFilter}` : ''}.
+              </p>
+              {!includeDeleted && (
+                <p className="text-xs text-mid-grey/80">
+                  Prueba con menos palabras o marca <strong>Incluir papelera</strong>.
+                </p>
+              )}
             </div>
           ) : (
             groupsToRender.map((group) => {
@@ -618,6 +768,9 @@ export function GlobalSearch({
                       return (
                         <button
                           key={item.key}
+                          ref={(el) => {
+                            itemRefs.current[idx] = el;
+                          }}
                           type="button"
                           onMouseEnter={() => setActiveIndex(idx)}
                           onClick={() => navigateTo(item.href, query)}
@@ -669,6 +822,8 @@ export function GlobalSearch({
                                 className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-sm ${
                                   isSelected
                                     ? 'bg-white/15 text-white'
+                                    : item.highlightAmberBadge
+                                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
                                     : 'bg-navy/10 text-navy'
                                 }`}
                               >
@@ -699,9 +854,15 @@ export function GlobalSearch({
           )}
         </div>
 
-        {/* Footer atajos */}
-        <div className="px-4 py-2 bg-off-white/80 border-t border-border text-[11px] text-mid-grey flex items-center justify-between">
-          <span>↑↓ Navegar · Enter Abrir · Esc Cerrar</span>
+        {/* Footer */}
+        <div className="px-4 py-2 bg-off-white/80 border-t border-border text-[11px] text-mid-grey flex items-center justify-between gap-2">
+          <span>
+            {hasQuery
+              ? loading
+                ? `${visibleEntries.length} resultado${visibleEntries.length === 1 ? '' : 's'} (ampliando notas y adjuntos...)`
+                : `${visibleEntries.length} resultado${visibleEntries.length === 1 ? '' : 's'}`
+              : '↑↓ Navegar · Enter Abrir · Esc Cerrar'}
+          </span>
           <span className="hidden sm:inline font-semibold">Atajo: Ctrl+K</span>
         </div>
       </div>

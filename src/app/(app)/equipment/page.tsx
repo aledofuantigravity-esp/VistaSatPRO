@@ -1,7 +1,15 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -79,11 +87,18 @@ function formatNum(value: number | null): string {
 }
 
 export default function EquipmentPage() {
-  return <EquipmentContent />;
+  return (
+    <Suspense fallback={null}>
+      <EquipmentContent />
+    </Suspense>
+  );
 }
 
 function EquipmentContent() {
   const { profile } = useAuth();
+  const searchParams = useSearchParams();
+  const selectedParam = searchParams.get('selected');
+  const queryParam = searchParams.get('q');
   const cachedEquipments = useAppCache((s) => s.equipments);
   const equipmentsLoadedAt = useAppCache((s) => s.equipmentsLoadedAt);
   const cachedTasks = useAppCache((s) => s.tasks);
@@ -192,14 +207,35 @@ function EquipmentContent() {
     return () => clearTimeout(t);
   }, [load]);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const initialQ = new URLSearchParams(window.location.search).get('q');
-    if (initialQ) {
-      const t = setTimeout(() => setSearch(initialQ), 0);
-      return () => clearTimeout(t);
+  const closeEquipmentDetail = useCallback(() => {
+    setSelectedEquipmentId(null);
+    setConfirmDeleteId(null);
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('selected')
+    ) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('selected');
+      window.history.replaceState(null, '', url.pathname + url.search);
     }
   }, []);
+
+  useEffect(() => {
+    if (!queryParam) return;
+    const t = setTimeout(() => setSearch(queryParam), 0);
+    return () => clearTimeout(t);
+  }, [queryParam]);
+
+  useEffect(() => {
+    if (!selectedParam) return;
+    const t = setTimeout(() => {
+      setHistoryStateFilter('all');
+      setHistoryTypeFilter('all');
+      setConfirmDeleteId(null);
+      setSelectedEquipmentId(selectedParam);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [selectedParam]);
 
   const allRows = useMemo(
     () => buildEquipmentDirectoryRows(equipments, tasks),
@@ -813,7 +849,7 @@ function EquipmentContent() {
       {selectedRow && (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-5"
-          onClick={() => setSelectedEquipmentId(null)}
+          onClick={closeEquipmentDetail}
           role="dialog"
           aria-modal="true"
           aria-labelledby="equipment-360-title"
@@ -853,7 +889,7 @@ function EquipmentContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedEquipmentId(null)}
+                onClick={closeEquipmentDetail}
                 aria-label="Cerrar ficha de equipo"
                 className="p-1.5 text-white/80 hover:text-white hover:bg-white/10 rounded-xs"
               >

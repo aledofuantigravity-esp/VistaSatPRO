@@ -499,7 +499,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <span className="flex-1 flex items-center gap-2.5 px-3.5 h-10 bg-[#F7F7F7] group-hover:bg-white border border-[#CCCCCC] border-r-0 rounded-l-[3px] text-xs text-mid-grey transition-colors min-w-0">
               <span className="truncate">
-                Estoy buscando partes, albarán CRM, S/N, productos o clientes...
+                Buscar partes, parque (S/N), albarán CRM, productos o clientes...
               </span>
               <kbd className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 bg-white border border-border text-dark-grey rounded-[2px] flex-shrink-0">
                 Ctrl+K

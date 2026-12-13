@@ -241,7 +241,7 @@ export const TaskCard = memo(function TaskCard({
               </span>
               {staleTask && (
                 <span
-                  title={`Sin actividad registrada desde hace ${inactivityDays} días`}
+                  title={`Sin actividad registrada desde hace ${inactivityDays} días laborables (L–V)`}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 border border-amber-300 text-amber-800 rounded-xs tabular-nums"
                 >
                   <Clock size={10} /> Sin mov. · {inactivityDays}d

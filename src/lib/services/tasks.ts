@@ -7,9 +7,13 @@ import {
 } from '@/lib/offline-queue';
 import { useAppCache } from '@/store/app-cache';
 import {
-  buildTaskSearchHaystack,
   matchesAllTokens,
+  matchesTaskQuery,
   sanitizePostgrestPattern,
+  searchCustomersLocally,
+  searchEquipmentsLocally,
+  searchPartsLocally,
+  searchProfilesLocally,
   sortTasksBySearchRelevance,
   tokenizeSearchQuery,
 } from '@/lib/search-helpers';
@@ -44,6 +48,7 @@ import {
   type AttachmentKind,
   type Customer,
   type Department,
+  type Equipment,
   type InstallationProductItem,
   type MaterialItem,
   type MerchandiseCheckItem,
@@ -57,6 +62,10 @@ import {
   type TaskType,
   type UserRole,
 } from '@/types/database';
+import { listCustomers } from './customers';
+import { listEquipments } from './equipments';
+import { listPartsCatalog } from './parts';
+import { listProfiles } from './profiles';
 import { isOnline, triggerPushEndpoint } from './shared';
 
 const TASKS_CACHE_TTL_MS = 30_000;
@@ -1500,6 +1509,7 @@ export interface GlobalSearchAttachmentHit {
 
 export interface GlobalSearchResults {
   tasks: Task[];
+  equipments: Equipment[];
   customers: Customer[];
   parts: PartCatalogItem[];
   notes: GlobalSearchNoteHit[];
@@ -1509,6 +1519,7 @@ export interface GlobalSearchResults {
 
 export const EMPTY_GLOBAL_SEARCH_RESULTS: GlobalSearchResults = {
   tasks: [],
+  equipments: [],
   customers: [],
   parts: [],
   notes: [],
@@ -1516,15 +1527,126 @@ export const EMPTY_GLOBAL_SEARCH_RESULTS: GlobalSearchResults = {
   profiles: [],
 };
 
-function isMissingSearchRpcError(error: { code?: string; message?: string } | null): boolean {
-  if (!error) return false;
-  const msg = (error.message || '').toLowerCase();
-  return (
-    error.code === '42883' ||
-    error.code === 'PGRST202' ||
-    msg.includes('search_tasks_extended') ||
-    msg.includes('does not exist')
+function canViewerSeeTaskInGlobalSearch(
+  task: Task,
+  viewer: Pick<Profile, 'id' | 'role' | 'department'>,
+  effectiveScope: AdminDepartmentScope,
+  includeDeleted: boolean
+): boolean {
+  if (!includeDeleted && task.deleted_at) return false;
+  if (viewer.role === 'technician') {
+    const canSeeAsTech =
+      task.assigned_to === viewer.id || task.created_by === viewer.id;
+    if (!canSeeAsTech) return false;
+  }
+  const typeAllowed =
+    viewer.role === 'admin'
+      ? effectiveScope !== 'project' ||
+        isTaskTypeAllowedForDepartment(resolveTaskType(task), 'project')
+      : isTaskTypeAllowedForDepartment(resolveTaskType(task), viewer.department);
+  return typeAllowed;
+}
+
+function searchDatasetsLocally(params: {
+  cleanQuery: string;
+  viewer: Pick<Profile, 'id' | 'role' | 'department'>;
+  effectiveScope: AdminDepartmentScope;
+  includeDeleted: boolean;
+  allTasks: readonly Task[];
+  allEquipments: readonly Equipment[];
+  allCustomers: readonly Customer[];
+  allParts: readonly PartCatalogItem[];
+  allProfiles: readonly Profile[];
+}): Pick<GlobalSearchResults, 'tasks' | 'equipments' | 'customers' | 'parts' | 'profiles'> {
+  const {
+    cleanQuery,
+    viewer,
+    effectiveScope,
+    includeDeleted,
+    allTasks,
+    allEquipments,
+    allCustomers,
+    allParts,
+    allProfiles,
+  } = params;
+
+  const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
+  const canSeeEquipments =
+    viewer.role === 'admin'
+      ? effectiveScope !== 'project'
+      : resolveDepartment(viewer.department) === 'tech';
+
+  const scopedTasks = filterTasksByDepartmentScope([...allTasks], effectiveScope).filter(
+    (t) =>
+      canViewerSeeTaskInGlobalSearch(t, viewer, effectiveScope, includeDeleted) &&
+      matchesTaskQuery(t, cleanQuery)
   );
+  const tasks = sortTasksBySearchRelevance(scopedTasks, cleanQuery).slice(0, 10);
+
+  const equipments = canSeeEquipments
+    ? searchEquipmentsLocally(allEquipments, cleanQuery, 8).map((m) => m.equipment)
+    : [];
+
+  const customers = searchCustomersLocally(allCustomers, cleanQuery, 8);
+
+  const parts = searchPartsLocally(
+    allParts.filter((p) => matchesDepartmentScope(p.department, effectiveScope)),
+    cleanQuery,
+    8
+  );
+
+  const profiles = isCoord
+    ? searchProfilesLocally(
+        filterProfilesByDepartmentScope([...allProfiles], effectiveScope, {
+          includeAdmins: viewer.role === 'admin' && effectiveScope === 'all',
+        }),
+        cleanQuery,
+        6
+      )
+    : [];
+
+  return { tasks, equipments, customers, parts, profiles };
+}
+
+/**
+ * Ejecuta una búsqueda instantánea síncrona sobre la caché local en memoria
+ * (inmune a tildes, multipalabra y variaciones de Nº de Serie) para responder
+ * sin parpadeos mientras se refrescan notas/chat/documentos desde Supabase.
+ */
+export function globalSearchLocalCache(
+  query: string,
+  viewer: Profile,
+  options?: { includeDeleted?: boolean; departmentScope?: AdminDepartmentScope }
+): GlobalSearchResults {
+  const clean = query.trim();
+  if (clean.length < 2) {
+    return EMPTY_GLOBAL_SEARCH_RESULTS;
+  }
+
+  const includeDeleted = Boolean(options?.includeDeleted);
+  const effectiveScope: AdminDepartmentScope =
+    viewer.role === 'admin'
+      ? options?.departmentScope || 'all'
+      : resolveDepartment(viewer.department);
+
+  const cache = useAppCache.getState();
+  const localHits = searchDatasetsLocally({
+    cleanQuery: clean,
+    viewer,
+    effectiveScope,
+    includeDeleted,
+    allTasks: cache.tasks,
+    allEquipments: cache.equipments,
+    allCustomers: cache.customers,
+    allParts: cache.partsCatalog,
+    allProfiles: cache.profiles,
+  });
+
+  return {
+    ...localHits,
+    notes: [],
+    attachments: [],
+  };
 }
 
 interface JoinedTaskMeta {
@@ -1532,6 +1654,8 @@ interface JoinedTaskMeta {
   code: string;
   deleted_at?: string | null;
   department?: Department | null;
+  assigned_to?: string | null;
+  created_by?: string | null;
   customer?: { name?: string | null } | Array<{ name?: string | null }> | null;
 }
 
@@ -1549,6 +1673,19 @@ function extractJoinedPersonName(
   return p?.full_name || 'Usuario';
 }
 
+function buildDualAccentIlikeOr(columns: string[], rawToken: string, normToken: string): string {
+  const rawPat = `%${rawToken}%`;
+  const normPat = `%${normToken}%`;
+  const clauses: string[] = [];
+  for (const col of columns) {
+    clauses.push(`${col}.ilike.${rawPat}`);
+    if (normPat !== rawPat) {
+      clauses.push(`${col}.ilike.${normPat}`);
+    }
+  }
+  return clauses.join(',');
+}
+
 export async function globalSearch(
   query: string,
   viewer: Profile,
@@ -1564,245 +1701,113 @@ export async function globalSearch(
     viewer.role === 'admin'
       ? options?.departmentScope || 'all'
       : resolveDepartment(viewer.department);
-  const supabase = getSupabaseBrowserClient();
-  if (!supabase) {
-    return EMPTY_GLOBAL_SEARCH_RESULTS;
-  }
-
-  const cleanTokens = tokenizeSearchQuery(clean);
-  const rawSanitized = sanitizePostgrestPattern(clean);
-  const longestToken =
-    [...cleanTokens].sort((a, b) => b.length - a.length)[0] ||
-    sanitizePostgrestPattern(cleanTokens[0] || '') ||
-    rawSanitized;
-  const searchToken = longestToken.length >= 2 ? longestToken : rawSanitized;
-
-  if (!searchToken || searchToken.length < 2) {
-    return EMPTY_GLOBAL_SEARCH_RESULTS;
-  }
-
-  const safePattern = `%${searchToken}%`;
   const isCoord = viewer.role === 'admin' || viewer.role === 'coordinator';
+  const canSeeEquipments =
+    viewer.role === 'admin'
+      ? effectiveScope !== 'project'
+      : resolveDepartment(viewer.department) === 'tech';
 
-  const runTasksSearch = async (matchedCustomers: Customer[]): Promise<Task[]> => {
-    let rpcRes = await supabase.rpc('search_tasks_extended', {
-      p_query: clean,
-      p_include_deleted: includeDeleted,
-      p_limit: 12,
-      p_department: effectiveScope === 'all' ? null : effectiveScope,
-    });
-    if (rpcRes.error && isMissingSearchRpcError(rpcRes.error)) {
-      rpcRes = await supabase.rpc('search_tasks_extended', {
-        p_query: clean,
-        p_include_deleted: includeDeleted,
-        p_limit: 12,
-      });
-    }
-    const { data: rpcRows, error: rpcError } = rpcRes;
+  const cache = useAppCache.getState();
+  const supabase = getSupabaseBrowserClient();
 
-    if (!rpcError && Array.isArray(rpcRows)) {
-      const ids = rpcRows
-        .map((r: { task_id?: string }) => r.task_id)
-        .filter((id): id is string => Boolean(id));
-      if (ids.length === 0) return [];
-      const { data: hydrated } = await supabase
-        .from('tasks')
-        .select('*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)')
-        .in('id', ids);
-      return sortTasksBySearchRelevance(
-        filterTasksByDepartmentScope((hydrated || []) as Task[], effectiveScope).filter(
-          (t) =>
-            viewer.role === 'admin'
-              ? effectiveScope !== 'project' ||
-                isTaskTypeAllowedForDepartment(resolveTaskType(t), 'project')
-              : isTaskTypeAllowedForDepartment(resolveTaskType(t), viewer.department)
-        ),
-        clean
-      ).slice(0, 10);
-    }
+  const normTokens = tokenizeSearchQuery(clean);
+  const longestNormToken =
+    [...normTokens].sort((a, b) => b.length - a.length)[0] || '';
+  const rawWords = sanitizePostgrestPattern(clean)
+    .split(' ')
+    .filter((w) => w.length >= 2);
+  const longestRawToken =
+    [...rawWords].sort((a, b) => b.length - a.length)[0] ||
+    sanitizePostgrestPattern(clean);
+  const normToken = sanitizePostgrestPattern(longestNormToken) || longestRawToken;
+  const rawToken = longestRawToken || normToken;
 
-    if (rpcError && !isMissingSearchRpcError(rpcError)) {
-      captureMonitoringError(rpcError, { scope: 'globalSearch:rpc' });
-    }
+  const canQuerySecondary = Boolean(
+    supabase && isOnline() && rawToken && rawToken.length >= 2
+  );
 
-    const baseSelect =
-      '*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(*)';
-    const extendedOr = [
-      `code.ilike.${safePattern}`,
-      `equipment_ref.ilike.${safePattern}`,
-      `equipment_sn.ilike.${safePattern}`,
-      `problem_desc.ilike.${safePattern}`,
-      `resolution.ilike.${safePattern}`,
-      `resolution_notes.ilike.${safePattern}`,
-      `crm_delivery_note.ilike.${safePattern}`,
-      `site_address.ilike.${safePattern}`,
-      `site_city.ilike.${safePattern}`,
-      `site_contact_name.ilike.${safePattern}`,
-      `site_contact_phone.ilike.${safePattern}`,
-      `signer_name.ilike.${safePattern}`,
-    ].join(',');
-
-    let taskQuery = supabase.from('tasks').select(baseSelect).or(extendedOr);
-    if (!includeDeleted) taskQuery = taskQuery.is('deleted_at', null);
-    let { data: fallbackRows, error: fallbackErr } = await taskQuery
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    if (fallbackErr && isMissingColumnError(fallbackErr, 'crm_delivery_note')) {
-      const coreOr = [
-        `code.ilike.${safePattern}`,
-        `equipment_ref.ilike.${safePattern}`,
-        `equipment_sn.ilike.${safePattern}`,
-        `problem_desc.ilike.${safePattern}`,
-        `resolution.ilike.${safePattern}`,
-        `resolution_notes.ilike.${safePattern}`,
-        `site_address.ilike.${safePattern}`,
-        `site_city.ilike.${safePattern}`,
-        `site_contact_name.ilike.${safePattern}`,
-        `site_contact_phone.ilike.${safePattern}`,
-        `signer_name.ilike.${safePattern}`,
-      ].join(',');
-      let retryQuery = supabase.from('tasks').select(baseSelect).or(coreOr);
-      if (!includeDeleted) retryQuery = retryQuery.is('deleted_at', null);
-      const retry = await retryQuery.order('created_at', { ascending: false }).limit(20);
-      fallbackRows = retry.data;
-      fallbackErr = retry.error;
-    }
-
-    const merged = [...((fallbackRows || []) as Task[])];
-    const seen = new Set(merged.map((t) => t.id));
-
-    if (matchedCustomers.length > 0) {
-      let byCustQuery = supabase
-        .from('tasks')
-        .select(baseSelect)
-        .in(
-          'customer_id',
-          matchedCustomers.map((c) => c.id)
-        );
-      if (!includeDeleted) byCustQuery = byCustQuery.is('deleted_at', null);
-      const { data: byCustomer } = await byCustQuery
-        .order('created_at', { ascending: false })
-        .limit(10);
-      for (const row of (byCustomer || []) as Task[]) {
-        if (!seen.has(row.id)) {
-          merged.push(row);
-          seen.add(row.id);
-        }
-      }
-    }
-
-    const scopedFallback = filterTasksByDepartmentScope(merged, effectiveScope).filter(
-      (t) =>
-        viewer.role === 'admin'
-          ? effectiveScope !== 'project' ||
-            isTaskTypeAllowedForDepartment(resolveTaskType(t), 'project')
-          : isTaskTypeAllowedForDepartment(resolveTaskType(t), viewer.department)
-    );
-    const tokenFiltered =
-      cleanTokens.length > 1
-        ? scopedFallback.filter((t) => matchesAllTokens(buildTaskSearchHaystack(t), clean))
-        : scopedFallback;
-
-    return sortTasksBySearchRelevance(tokenFiltered, clean).slice(0, 10);
-  };
-
-  const [custRes, partsRes, notesRes, commentsRes, attachmentsRes, profRes] = await Promise.all([
-    Promise.resolve(
-      supabase
-        .from('customers')
-        .select('*')
-        .or(
-          `name.ilike.${safePattern},tax_id.ilike.${safePattern},address.ilike.${safePattern},city.ilike.${safePattern},postal_code.ilike.${safePattern},contact_name.ilike.${safePattern},contact_phone.ilike.${safePattern},contact_email.ilike.${safePattern},notes.ilike.${safePattern}`
-        )
-        .order('name', { ascending: true })
-        .limit(16)
-    ).catch(() => ({ data: [] as Customer[], error: null })),
-    Promise.resolve(
-      supabase
-        .from('parts_catalog')
-        .select('*')
-        .or(
-          `name.ilike.${safePattern},ref.ilike.${safePattern},category.ilike.${safePattern},notes.ilike.${safePattern}`
-        )
-        .order('name', { ascending: true })
-        .limit(16)
-    ).catch(() => ({ data: [] as PartCatalogItem[], error: null })),
-    Promise.resolve(
-      supabase
-        .from('task_history')
-        .select(
-          'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
-        )
-        .eq('event_type', 'note_added')
-        .ilike('note', safePattern)
-        .order('created_at', { ascending: false })
-        .limit(14)
-    ).catch(() => ({ data: null, error: null })),
-    Promise.resolve(
-      supabase
-        .from('task_comments')
-        .select(
-          'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
-        )
-        .ilike('body', safePattern)
-        .order('created_at', { ascending: false })
-        .limit(14)
-    ).catch(() => ({ data: null, error: null })),
-    Promise.resolve(
-      supabase
-        .from('attachments')
-        .select(
-          'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, department, customer:customers(name))'
-        )
-        .or(`file_name.ilike.${safePattern},caption.ilike.${safePattern}`)
-        .order('created_at', { ascending: false })
-        .limit(16)
-    ).catch(() => ({ data: null, error: null })),
+  // Cargar conjuntos completos (usando caché TTL rápida) + notas/chat/adjuntos en paralelo
+  const [
+    allTasks,
+    equipmentsRes,
+    allCustomers,
+    partsRes,
+    allProfiles,
+    notesRes,
+    commentsRes,
+    attachmentsRes,
+  ] = await Promise.all([
+    listTasks(viewer, { includeDeleted }).catch(() => cache.tasks),
+    canSeeEquipments
+      ? listEquipments().catch(() => ({ equipments: cache.equipments }))
+      : Promise.resolve({ equipments: [] as Equipment[] }),
+    listCustomers().catch(() => cache.customers),
+    listPartsCatalog().catch(() => ({ parts: cache.partsCatalog })),
     isCoord
+      ? listProfiles().catch(() => cache.profiles)
+      : Promise.resolve([] as Profile[]),
+    canQuerySecondary && supabase
       ? Promise.resolve(
           supabase
-            .from('profiles')
-            .select('*')
-            .or(
-              `full_name.ilike.${safePattern},email.ilike.${safePattern},phone.ilike.${safePattern}`
+            .from('task_history')
+            .select(
+              'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
-            .order('full_name', { ascending: true })
-            .limit(12)
-        ).catch(() => ({ data: [] as Profile[], error: null }))
-      : Promise.resolve({ data: [] as Profile[], error: null }),
+            .eq('event_type', 'note_added')
+            .or(buildDualAccentIlikeOr(['note'], rawToken, normToken))
+            .order('created_at', { ascending: false })
+            .limit(20)
+        ).catch(() => ({ data: null, error: null }))
+      : Promise.resolve({ data: null, error: null }),
+    canQuerySecondary && supabase
+      ? Promise.resolve(
+          supabase
+            .from('task_comments')
+            .select(
+              'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
+            )
+            .or(buildDualAccentIlikeOr(['body'], rawToken, normToken))
+            .order('created_at', { ascending: false })
+            .limit(20)
+        ).catch(() => ({ data: null, error: null }))
+      : Promise.resolve({ data: null, error: null }),
+    canQuerySecondary && supabase
+      ? Promise.resolve(
+          supabase
+            .from('attachments')
+            .select(
+              'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
+            )
+            .or(buildDualAccentIlikeOr(['file_name', 'caption'], rawToken, normToken))
+            .order('created_at', { ascending: false })
+            .limit(20)
+        ).catch(() => ({ data: null, error: null }))
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
-  const customers = ((custRes.data || []) as Customer[])
-    .filter((c) =>
-      matchesAllTokens(
-        [
-          c.name,
-          c.tax_id,
-          c.address,
-          c.city,
-          c.postal_code,
-          c.contact_name,
-          c.contact_phone,
-          c.contact_email,
-          c.notes,
-        ]
-          .filter(Boolean)
-          .join(' '),
-        clean
-      )
-    )
-    .slice(0, 8);
+  const localHits = searchDatasetsLocally({
+    cleanQuery: clean,
+    viewer,
+    effectiveScope,
+    includeDeleted,
+    allTasks,
+    allEquipments: equipmentsRes.equipments || [],
+    allCustomers,
+    allParts: partsRes.parts || [],
+    allProfiles,
+  });
 
-  const tasks = await runTasksSearch(customers);
-
-  const parts = ((partsRes.data || []) as PartCatalogItem[])
-    .filter(
-      (p) =>
-        matchesDepartmentScope(p.department, effectiveScope) &&
-        matchesAllTokens([p.name, p.ref, p.category, p.notes].filter(Boolean).join(' '), clean)
-    )
-    .slice(0, 8);
+  const isJoinedTaskVisible = (taskMeta: JoinedTaskMeta | null | undefined): boolean => {
+    if (!taskMeta) return false;
+    if (!includeDeleted && taskMeta.deleted_at) return false;
+    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) return false;
+    if (viewer.role === 'technician') {
+      return (
+        taskMeta.assigned_to === viewer.id || taskMeta.created_by === viewer.id
+      );
+    }
+    return true;
+  };
 
   const rawNotes = (notesRes.data || []) as Array<{
     id: string;
@@ -1825,14 +1830,13 @@ export async function globalSearch(
   const combinedNotes: GlobalSearchNoteHit[] = [];
   for (const row of rawNotes) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
-    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
-    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
+    if (!isJoinedTaskVisible(taskMeta)) continue;
     const text = (row.note || '').trim();
     if (!text || !matchesAllTokens(text, clean)) continue;
     combinedNotes.push({
       id: row.id,
       task_id: row.task_id,
-      task_code: taskMeta.code,
+      task_code: taskMeta!.code,
       customer_name: extractJoinedCustomerName(taskMeta),
       source: 'note',
       author_name: extractJoinedPersonName(row.actor),
@@ -1843,14 +1847,13 @@ export async function globalSearch(
 
   for (const row of rawComments) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
-    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
-    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
+    if (!isJoinedTaskVisible(taskMeta)) continue;
     const text = (row.body || '').trim();
     if (!text || !matchesAllTokens(text, clean)) continue;
     combinedNotes.push({
       id: row.id,
       task_id: row.task_id,
-      task_code: taskMeta.code,
+      task_code: taskMeta!.code,
       customer_name: extractJoinedCustomerName(taskMeta),
       source: 'comment',
       author_name: extractJoinedPersonName(row.author),
@@ -1874,15 +1877,14 @@ export async function globalSearch(
   const attachments: GlobalSearchAttachmentHit[] = [];
   for (const row of rawAttachments) {
     const taskMeta = Array.isArray(row.task) ? row.task[0] : row.task;
-    if (!taskMeta || (!includeDeleted && taskMeta.deleted_at)) continue;
-    if (!matchesDepartmentScope(taskMeta.department, effectiveScope)) continue;
+    if (!isJoinedTaskVisible(taskMeta)) continue;
     if (!matchesAllTokens([row.file_name, row.caption].filter(Boolean).join(' '), clean)) {
       continue;
     }
     attachments.push({
       id: row.id,
       task_id: row.task_id,
-      task_code: taskMeta.code,
+      task_code: taskMeta!.code,
       customer_name: extractJoinedCustomerName(taskMeta),
       file_name: row.file_name,
       caption: row.caption,
@@ -1891,21 +1893,10 @@ export async function globalSearch(
     });
   }
 
-  const profiles = filterProfilesByDepartmentScope(
-    (profRes.data || []) as Profile[],
-    effectiveScope,
-    { includeAdmins: viewer.role === 'admin' && effectiveScope === 'all' }
-  )
-    .filter((p) => matchesAllTokens([p.full_name, p.email, p.phone].filter(Boolean).join(' '), clean))
-    .slice(0, 6);
-
   return {
-    tasks,
-    customers,
-    parts,
+    ...localHits,
     notes: combinedNotes.slice(0, 8),
     attachments: attachments.slice(0, 8),
-    profiles,
   };
 }
 

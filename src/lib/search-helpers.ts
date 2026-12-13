@@ -1,4 +1,16 @@
-import { normalizeTaskStatus, type Task } from '@/types/database';
+import {
+  areSerialsLikelySameMachine,
+  getSerialCanonicalRoot,
+  normalizeSerialNumber,
+} from '@/lib/equipment-history';
+import {
+  normalizeTaskStatus,
+  type Customer,
+  type Equipment,
+  type PartCatalogItem,
+  type Profile,
+  type Task,
+} from '@/types/database';
 
 export interface TaskMatchContext {
   label: string;
@@ -184,9 +196,52 @@ export function detectTaskMatchContext(
         snippet: buildSnippetAroundMatch(entry.value, query, 95),
       };
     }
+    if (entry.label === 'Nº de serie') {
+      const compactQ = normalizeSerialNumber(query);
+      const normSn = normalizeSerialNumber(entry.value);
+      if (
+        areSerialsLikelySameMachine(entry.value, query).match ||
+        (compactQ.length >= 3 && normSn.includes(compactQ))
+      ) {
+        return {
+          label: entry.label,
+          snippet: entry.value.trim(),
+        };
+      }
+    }
   }
 
   return null;
+}
+
+/**
+ * Comprueba si un parte coincide con la búsqueda de usuario, tolerando tildes,
+ * múltiples palabras y variaciones habituales del Nº de Serie (guiones/espacios/ceros).
+ */
+export function matchesTaskQuery(task: Task, query: string): boolean {
+  if (matchesAllTokens(buildTaskSearchHaystack(task), query)) {
+    return true;
+  }
+  const sn = task.equipment_sn?.trim();
+  if (!sn) return false;
+
+  if (areSerialsLikelySameMachine(sn, query).match) {
+    return true;
+  }
+
+  const compactQuery = normalizeSerialNumber(query);
+  const normSn = normalizeSerialNumber(sn);
+  if (compactQuery.length >= 3 && normSn.includes(compactQuery)) {
+    return true;
+  }
+
+  const queryRoot = getSerialCanonicalRoot(query);
+  const snRoot = getSerialCanonicalRoot(sn);
+  if (queryRoot.length >= 6 && snRoot.length >= 6 && snRoot.includes(queryRoot)) {
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -201,7 +256,6 @@ export function scoreTaskSearchRelevance(task: Task, query: string): number {
 
   const keyIdentifiers = [
     task.code,
-    task.equipment_sn,
     task.crm_delivery_note,
     ...(task.merchandise_checks || []).map((c) => c.delivery_note),
   ]
@@ -215,6 +269,22 @@ export function scoreTaskSearchRelevance(task: Task, query: string): number {
       score += 600;
     } else if (idVal.includes(cleanQuery) || tokens.every((t) => idVal.includes(t))) {
       score += 400;
+    }
+  }
+
+  // Coincidencia de Nº de Serie en el parte (con tolerancia a 00 / 0 inicial / guiones)
+  if (task.equipment_sn) {
+    const compactQ = normalizeSerialNumber(query);
+    const normSn = normalizeSerialNumber(task.equipment_sn);
+    const zeroCheck = areSerialsLikelySameMachine(task.equipment_sn, query);
+    if (zeroCheck.match && zeroCheck.reason === 'exact') {
+      score += 1000;
+    } else if (zeroCheck.match) {
+      score += 850;
+    } else if (compactQ.length >= 3 && normSn.startsWith(compactQ)) {
+      score += 600;
+    } else if (compactQ.length >= 3 && normSn.includes(compactQ)) {
+      score += 420;
     }
   }
 
@@ -273,5 +343,319 @@ export function sortTasksBySearchRelevance(tasks: Task[], query: string): Task[]
     const scoreDiff = scoreTaskSearchRelevance(b, query) - scoreTaskSearchRelevance(a, query);
     if (scoreDiff !== 0) return scoreDiff;
     return (b.created_at || '').localeCompare(a.created_at || '');
+  });
+}
+
+export interface EquipmentSearchMatch {
+  equipment: Equipment;
+  score: number;
+  zeroMatchLabel?: string;
+}
+
+/**
+ * Calcula la relevancia de una ficha de Parque / Reparaciones para la consulta dada,
+ * tolerando tildes, modelo, cliente, ubicación y variaciones de S/N (`00` / `0` inicial / guiones).
+ */
+export function scoreEquipmentSearchRelevance(
+  eq: Equipment,
+  query: string
+): { score: number; zeroMatchLabel?: string } {
+  const cleanQuery = normalizeSearchText(query);
+  const tokens = tokenizeSearchQuery(query);
+  if (!cleanQuery || tokens.length === 0) return { score: 0 };
+
+  const compactQuery = normalizeSerialNumber(query);
+  const queryRoot = getSerialCanonicalRoot(query);
+  const normSn = eq.normalized_serial || normalizeSerialNumber(eq.serial_number);
+  const eqRoot = getSerialCanonicalRoot(normSn);
+  const normModel = normalizeSearchText(eq.model);
+
+  let score = 0;
+  let zeroMatchLabel: string | undefined;
+
+  if (compactQuery.length >= 2 && normSn) {
+    const zeroCheck =
+      compactQuery.length >= 3
+        ? areSerialsLikelySameMachine(eq.serial_number, query)
+        : { match: false, reason: null };
+
+    if (zeroCheck.match && zeroCheck.reason === 'exact') {
+      score += 1200;
+    } else if (zeroCheck.match && zeroCheck.reason === 'trailing_zeros') {
+      score += 1020;
+      zeroMatchLabel = 'Coincide con/sin 00';
+    } else if (zeroCheck.match && zeroCheck.reason === 'leading_zeros') {
+      score += 1000;
+      zeroMatchLabel = 'Sin 0 inicial';
+    } else if (zeroCheck.match && zeroCheck.reason === 'zeros_variation') {
+      score += 980;
+      zeroMatchLabel = 'Variación de ceros';
+    } else if (
+      normSn.startsWith(compactQuery) ||
+      (queryRoot.length >= 3 && eqRoot.startsWith(queryRoot))
+    ) {
+      score += 780;
+    } else if (
+      normSn.includes(compactQuery) ||
+      (queryRoot.length >= 6 && eqRoot.includes(queryRoot)) ||
+      (compactQuery.length >= 5 && eqRoot.length >= 6 && compactQuery.includes(eqRoot))
+    ) {
+      score += 600;
+    }
+  }
+
+  if (normModel === cleanQuery) {
+    score += 950;
+  } else if (normModel.startsWith(cleanQuery)) {
+    score += 700;
+  } else if (tokens.every((tok) => normModel.includes(tok))) {
+    score += 520;
+  }
+
+  const fullHaystack = [
+    eq.model,
+    eq.serial_number,
+    normSn,
+    eq.customer?.name,
+    eq.customer?.city,
+    eq.location,
+    eq.notes,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const allTokensInText = matchesAllTokens(fullHaystack, query);
+  if (allTokensInText) {
+    score += 300;
+  } else if (tokens.length > 1) {
+    // Si tiene múltiples tokens, también permitir coincidencia si cubre modelo/cliente + raíz de S/N
+    const matchedNonSerial = tokens.every((tok) => {
+      const compactTok = normalizeSerialNumber(tok);
+      if (compactTok.length >= 2 && normSn.includes(compactTok)) return true;
+      return normalizeSearchText(fullHaystack).includes(tok);
+    });
+    if (matchedNonSerial) {
+      score += 280;
+    }
+  }
+
+  if (score === 0) return { score: 0 };
+
+  if (eq.status === 'active') score += 25;
+  else if (eq.status === 'retired') score -= 30;
+
+  return { score, zeroMatchLabel };
+}
+
+/**
+ * Busca y ordena fichas de Parque / Reparaciones por relevancia.
+ */
+export function searchEquipmentsLocally(
+  equipments: readonly Equipment[],
+  query: string,
+  limit = 8
+): EquipmentSearchMatch[] {
+  const hits: EquipmentSearchMatch[] = [];
+  for (const eq of equipments) {
+    const { score, zeroMatchLabel } = scoreEquipmentSearchRelevance(eq, query);
+    if (score > 0) {
+      hits.push({ equipment: eq, score, zeroMatchLabel });
+    }
+  }
+  return hits
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.equipment.model.localeCompare(b.equipment.model, 'es');
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Calcula la relevancia de un cliente para la consulta dada (insensible a tildes).
+ */
+export function scoreCustomerSearchRelevance(customer: Customer, query: string): number {
+  const cleanQuery = normalizeSearchText(query);
+  const tokens = tokenizeSearchQuery(query);
+  if (!cleanQuery || tokens.length === 0) return 0;
+
+  const normName = normalizeSearchText(customer.name);
+  const normTax = normalizeSearchText(customer.tax_id);
+  const haystack = [
+    customer.name,
+    customer.tax_id,
+    customer.address,
+    customer.city,
+    customer.postal_code,
+    customer.contact_name,
+    customer.contact_phone,
+    customer.contact_email,
+    customer.notes,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  if (!matchesAllTokens(haystack, query)) return 0;
+
+  let score = 240;
+  if (normName === cleanQuery || (normTax && normTax === cleanQuery)) {
+    score = 1150;
+  } else if (normName.startsWith(cleanQuery) || (normTax && normTax.startsWith(cleanQuery))) {
+    score = 800;
+  } else if (tokens.every((tok) => normName.includes(tok))) {
+    score = 550;
+  }
+
+  if (customer.is_active) score += 30;
+  else score -= 30;
+
+  return score;
+}
+
+/**
+ * Busca y ordena clientes localmente (insensible a tildes, multipalabra y por relevancia).
+ */
+export function searchCustomersLocally(
+  customers: readonly Customer[],
+  query: string,
+  limit = 8
+): Customer[] {
+  return customers
+    .map((c) => ({ customer: c, score: scoreCustomerSearchRelevance(c, query) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.customer.name.localeCompare(b.customer.name, 'es');
+    })
+    .slice(0, limit)
+    .map((item) => item.customer);
+}
+
+/**
+ * Calcula la relevancia de un producto / servicio del catálogo (insensible a tildes).
+ */
+export function scorePartCatalogSearchRelevance(
+  part: PartCatalogItem,
+  query: string
+): number {
+  const cleanQuery = normalizeSearchText(query);
+  const tokens = tokenizeSearchQuery(query);
+  if (!cleanQuery || tokens.length === 0) return 0;
+
+  const haystack = [part.name, part.ref, part.category, part.notes]
+    .filter(Boolean)
+    .join(' ');
+  if (!matchesAllTokens(haystack, query)) return 0;
+
+  const normName = normalizeSearchText(part.name);
+  const normRef = normalizeSearchText(part.ref);
+
+  let score = 240;
+  if (normName === cleanQuery || (normRef && normRef === cleanQuery)) {
+    score = 1100;
+  } else if (normName.startsWith(cleanQuery) || (normRef && normRef.startsWith(cleanQuery))) {
+    score = 720;
+  } else if (
+    tokens.every((tok) => normName.includes(tok) || (normRef && normRef.includes(tok)))
+  ) {
+    score = 480;
+  }
+
+  if (part.is_active) score += 25;
+  else score -= 25;
+
+  return score;
+}
+
+/**
+ * Busca y ordena productos / servicios del catálogo localmente.
+ */
+export function searchPartsLocally(
+  parts: readonly PartCatalogItem[],
+  query: string,
+  limit = 8
+): PartCatalogItem[] {
+  return parts
+    .map((part) => ({ part, score: scorePartCatalogSearchRelevance(part, query) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.part.name.localeCompare(b.part.name, 'es');
+    })
+    .slice(0, limit)
+    .map((item) => item.part);
+}
+
+/**
+ * Calcula la relevancia de un usuario / miembro de plantilla (insensible a tildes).
+ */
+export function scoreProfileSearchRelevance(profile: Profile, query: string): number {
+  const cleanQuery = normalizeSearchText(query);
+  const tokens = tokenizeSearchQuery(query);
+  if (!cleanQuery || tokens.length === 0) return 0;
+
+  const haystack = [profile.full_name, profile.email, profile.phone]
+    .filter(Boolean)
+    .join(' ');
+  if (!matchesAllTokens(haystack, query)) return 0;
+
+  const normName = normalizeSearchText(profile.full_name);
+  const normEmail = normalizeSearchText(profile.email);
+
+  let score = 300;
+  if (normName === cleanQuery || normEmail === cleanQuery) {
+    score = 1000;
+  } else if (normName.startsWith(cleanQuery) || normEmail.startsWith(cleanQuery)) {
+    score = 650;
+  }
+
+  if (profile.is_active) score += 20;
+  else score -= 20;
+
+  return score;
+}
+
+/**
+ * Busca y ordena usuarios localmente por relevancia.
+ */
+export function searchProfilesLocally(
+  profiles: readonly Profile[],
+  query: string,
+  limit = 6
+): Profile[] {
+  return profiles
+    .map((profile) => ({ profile, score: scoreProfileSearchRelevance(profile, query) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.profile.full_name.localeCompare(b.profile.full_name, 'es');
+    })
+    .slice(0, limit)
+    .map((item) => item.profile);
+}
+
+export type GlobalSearchGroupKey =
+  | 'Partes'
+  | 'Parque / Reparaciones'
+  | 'Clientes'
+  | 'Productos / Servicios'
+  | 'Notas y Chat'
+  | 'Documentos'
+  | 'Usuarios';
+
+/**
+ * Ordena los grupos de resultados según la puntuación más alta de coincidencia dentro de cada grupo,
+ * manteniendo el orden natural en empates.
+ */
+export function orderSearchGroupsByRelevance(
+  groups: readonly GlobalSearchGroupKey[],
+  topScoreByGroup: Partial<Record<GlobalSearchGroupKey, number>>
+): GlobalSearchGroupKey[] {
+  const indexMap = new Map<GlobalSearchGroupKey, number>();
+  groups.forEach((g, idx) => indexMap.set(g, idx));
+
+  return [...groups].sort((a, b) => {
+    const scoreDiff = (topScoreByGroup[b] ?? 0) - (topScoreByGroup[a] ?? 0);
+    if (scoreDiff !== 0) return scoreDiff;
+    return (indexMap.get(a) ?? 0) - (indexMap.get(b) ?? 0);
   });
 }

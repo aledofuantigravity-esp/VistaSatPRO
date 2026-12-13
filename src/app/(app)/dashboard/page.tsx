@@ -494,7 +494,7 @@ export default function DashboardPage() {
                   {staleTasks.length} parte{staleTasks.length === 1 ? '' : 's'} estancado
                   {staleTasks.length === 1 ? '' : 's'}
                 </strong>{' '}
-                sin actividad desde hace ≥ {DEFAULT_STALE_TASK_DAYS} días
+                sin actividad desde hace ≥ {DEFAULT_STALE_TASK_DAYS} días laborables (L–V)
               </span>
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
@@ -534,7 +534,10 @@ export default function DashboardPage() {
                           · {st.assignee?.full_name || 'Sin asignar'}
                         </span>
                       </div>
-                      <span className="px-2 py-0.5 bg-amber-100 text-amber-900 font-bold rounded-xs tabular-nums flex-shrink-0">
+                      <span
+                        title={`Sin actividad registrada desde hace ${days} días laborables (L–V)`}
+                        className="px-2 py-0.5 bg-amber-100 text-amber-900 font-bold rounded-xs tabular-nums flex-shrink-0"
+                      >
                         Sin mov. · {days}d
                       </span>
                     </Link>

@@ -4,7 +4,10 @@ import {
   getInstallationScheduleStatus,
   getInstallationSortDateKey,
 } from '@/lib/installation-dates';
-import { calculateBusinessHours } from '@/lib/task-dates';
+import {
+  calculateBusinessDurationMs,
+  calculateBusinessHours,
+} from '@/lib/task-dates';
 import {
   normalizeTaskStatus,
   resolveTaskType,
@@ -61,18 +64,19 @@ function toLocalYmdKey(date: Date): string {
 }
 
 /**
- * Devuelve los días naturales completos transcurridos desde la última actividad del parte.
+ * Devuelve los días laborables completos (lunes a viernes en Europe/Madrid,
+ * excluyendo sábados y domingos) transcurridos desde la última actividad del parte.
  */
 export function getTaskInactivityDays(task: Task, now = new Date()): number {
   const refIso = task.updated_at || task.created_at;
-  const ms = Date.parse(refIso);
-  if (Number.isNaN(ms)) return 0;
-  return Math.max(0, Math.floor((now.getTime() - ms) / 86_400_000));
+  const businessMs = calculateBusinessDurationMs(refIso, null, now.getTime());
+  return Math.max(0, Math.floor(businessMs / 86_400_000));
 }
 
 /**
- * Determina si un parte abierto está estancado (≥ `thresholdDays` días sin actividad),
- * excluyendo instalaciones/montajes que ya tienen fecha acordada hoy o en el futuro.
+ * Determina si un parte abierto está estancado (≥ `thresholdDays` días laborables
+ * de lunes a viernes sin actividad), excluyendo instalaciones/montajes que ya tienen
+ * fecha acordada hoy o en el futuro.
  */
 export function isTaskStale(
   task: Task,

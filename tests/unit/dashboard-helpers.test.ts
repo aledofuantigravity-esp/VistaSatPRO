@@ -169,21 +169,21 @@ describe('dashboard-helpers', () => {
     expect(byType.byType.find((b) => b.taskType === 'installation')?.avgHours).toBe(12);
   });
 
-  it('detecta partes estancados (≥ 5 días) excluyendo instalaciones citadas en el futuro y partes cerrados', () => {
-    const now = new Date('2026-12-13T10:00:00.000Z');
+  it('detecta partes estancados contando solo lunes a viernes (≥ 5 días laborables) y excluye citas futuras o cerrados', () => {
+    const sundayNow = new Date('2026-12-13T10:00:00.000Z'); // Domingo
     const tasks: Task[] = [
       makeTask({
         id: 'stale-rma',
         status: 'pending',
         priority: 'high',
-        updated_at: '2026-12-06T09:00:00.000Z', // 7 días
+        updated_at: '2026-12-06T09:00:00.000Z', // Dom 06 -> Dom 13: L-V = 5 días laborables exactos
       }),
       makeTask({
         id: 'stale-unsched-inst',
         task_type: 'installation',
         status: 'pending',
         scheduled_dates: [],
-        updated_at: '2026-12-07T09:00:00.000Z', // 6 días
+        updated_at: '2026-12-04T08:00:00.000Z', // Vie 04 09:00 CET -> Vie 11 23:59 CET = 5d 15h laborables
       }),
       makeTask({
         id: 'future-sched-inst',
@@ -193,10 +193,10 @@ describe('dashboard-helpers', () => {
         updated_at: '2026-12-01T09:00:00.000Z', // Citada a futuro -> no estancada
       }),
       makeTask({
-        id: 'fresh-cxc',
+        id: 'fresh-monday-to-sunday',
         task_type: 'cxc_incident',
         status: 'in_progress',
-        updated_at: '2026-12-11T09:00:00.000Z', // 2 días
+        updated_at: '2026-12-07T09:00:00.000Z', // Lun 07 10:00 CET -> Dom 13 = 4 días laborables (6 naturales)
       }),
       makeTask({
         id: 'closed-old',
@@ -205,13 +205,25 @@ describe('dashboard-helpers', () => {
       }),
     ];
 
-    expect(getTaskInactivityDays(tasks[0], now)).toBe(7);
-    expect(isTaskStale(tasks[0], 5, now)).toBe(true);
-    expect(isTaskStale(tasks[2], 5, now)).toBe(false);
-    expect(isTaskStale(tasks[3], 5, now)).toBe(false);
-    expect(isTaskStale(tasks[4], 5, now)).toBe(false);
+    expect(getTaskInactivityDays(tasks[0], sundayNow)).toBe(5);
+    expect(getTaskInactivityDays(tasks[1], sundayNow)).toBe(5);
+    expect(getTaskInactivityDays(tasks[3], sundayNow)).toBe(4);
+    expect(isTaskStale(tasks[0], 5, sundayNow)).toBe(true);
+    expect(isTaskStale(tasks[1], 5, sundayNow)).toBe(true);
+    expect(isTaskStale(tasks[2], 5, sundayNow)).toBe(false);
+    expect(isTaskStale(tasks[3], 5, sundayNow)).toBe(false);
+    expect(isTaskStale(tasks[4], 5, sundayNow)).toBe(false);
 
-    const stale = getStaleOpenTasks(tasks, { thresholdDays: 5, now });
+    // Fin de semana completo: Viernes 11/12 10:00 CET -> Lunes 14/12 10:00 CET = solo 1 día laborable
+    const mondayAfterWeekend = new Date('2026-12-14T09:00:00.000Z');
+    const fridayTask = makeTask({
+      id: 'fri-task',
+      updated_at: '2026-12-11T09:00:00.000Z',
+    });
+    expect(getTaskInactivityDays(fridayTask, mondayAfterWeekend)).toBe(1);
+    expect(isTaskStale(fridayTask, 5, mondayAfterWeekend)).toBe(false);
+
+    const stale = getStaleOpenTasks(tasks, { thresholdDays: 5, now: sundayNow });
     expect(stale.map((t) => t.id)).toEqual(['stale-rma', 'stale-unsched-inst']);
   });
 });

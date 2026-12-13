@@ -680,7 +680,7 @@ function TasksContent() {
   if (tab === 'open' && staleOnly) {
     activeFilterChips.push({
       id: 'stale',
-      label: `Sin movimiento (≥ ${DEFAULT_STALE_TASK_DAYS} días)`,
+      label: `Sin movimiento (≥ ${DEFAULT_STALE_TASK_DAYS} días L–V)`,
       onRemove: () => {
         setStaleOnly(false);
         resetPaginationAndSelection();
@@ -1209,6 +1209,7 @@ function TasksContent() {
                   setStaleOnly((prev) => !prev);
                   resetPaginationAndSelection();
                 }}
+                title={`Partes con ≥ ${DEFAULT_STALE_TASK_DAYS} días laborables (lunes a viernes) sin actividad`}
                 className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
                   staleOnly
                     ? 'bg-amber-600 text-white border-amber-600'
@@ -1973,6 +1974,7 @@ function TasksContent() {
                           setStaleOnly((prev) => !prev);
                           resetPaginationAndSelection();
                         }}
+                        title={`Partes con ≥ ${DEFAULT_STALE_TASK_DAYS} días laborables (lunes a viernes) sin actividad`}
                         className={`px-3 py-1.5 rounded-full font-bold border ${
                           staleOnly
                             ? 'bg-amber-600 text-white border-amber-600'
