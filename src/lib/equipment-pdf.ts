@@ -145,7 +145,7 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
   doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(7.4);
   setText(COLOR.MID_GREY);
-  doc.text('Parque de Equipos · División Tech', pageWidth - M, 15, {
+  doc.text('Parque / Reparaciones · División Tech', pageWidth - M, 15, {
     align: 'right',
   });
 

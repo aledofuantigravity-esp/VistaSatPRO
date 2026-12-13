@@ -160,13 +160,13 @@
     </p>
   </div>
 
-  <h3><span>10.1 Parque de Equipos (/equipment) y Usuarios y Roles (/users)</span></h3>
+  <h3><span>10.1 Parque / Reparaciones (/equipment) y Usuarios y Roles (/users)</span></h3>
   <div class="grid-2">
     <div class="card">
-      <h4>Parque de Equipos CXC/RMA (<code>/equipment</code> · Tech/Admin)</h4>
-      <ul style="font-size:7.7pt; margin-bottom:0;">
-        <li><strong>Solo CXC y RMA con Nº de Serie:</strong> Cada parte CXC (no máquina externa) o RMA con S/N crea/actualiza automáticamente la ficha de su máquina (descartando Tareas, Instalaciones/Montajes y máquinas externas).</li>
-        <li><strong>Ficha 360° e Historial PDF:</strong> Muestra modelo, S/N, cliente, ubicación, notas permanentes, evolución de contadores B/N y Color, piezas sustituidas, acceso a <strong>+ Nueva CXC / + Nueva RMA</strong> y descarga de <strong>Historial PDF</strong> corporativo.</li>
+      <h4>Parque / Reparaciones CXC/RMA (<code>/equipment</code> · Tech/Admin)</h4>
+      <ul style="font-size:7.6pt; margin-bottom:0;">
+        <li><strong>Solo CXC y RMA con Nº de Serie:</strong> Cada parte CXC (no externa) o RMA con S/N crea/actualiza la ficha de su máquina (excluye Tareas, Instalaciones/Montajes y externas). Al teclear un S/N nuevo distinto al existente, siempre se crea una nueva ficha.</li>
+        <li><strong>Autocompletado y fusión 00 / 0 inicial:</strong> Detecta duplicados por variación de ceros (ej. <code>08000404100</code> ↔ <code>080004041</code>) para <strong>revisarlos y fusionarlos</strong> unificando partes CXC/RMA e <strong>Historial PDF</strong>.</li>
       </ul>
     </div>
     <div class="card">
@@ -374,8 +374,8 @@
         <td>Si eres Coordinador o Admin, ve a <strong>Tareas → pestaña Papelera</strong>, localiza la tarjeta y pulsa el botón centrado <strong>↻ Restaurar</strong> en su franja inferior.</td>
       </tr>
       <tr>
-        <td><strong>Quiero ver el parque completo de máquinas por Nº de Serie</strong></td>
-        <td>Entra en <strong>Gestión → Equipos (<code>/equipment</code>)</strong> (visible en Tech y Admin). Verás solo las máquinas con S/N de partes CXC (no externas) y RMA, con su Ficha 360°, evolución de copias e <strong>Historial PDF</strong>.</td>
+        <td><strong>Quiero ver el parque completo de máquinas o fusionar S/N con/sin 00</strong></td>
+        <td>Entra en <strong>Gestión → Parque / Reparaciones (<code>/equipment</code>)</strong> (Tech y Admin). Verás solo máquinas con S/N de CXC (no externas) y RMA, Ficha 360°, <strong>Historial PDF</strong> y <strong>Fusionar duplicados</strong> si alguien anotó o quitó los <code>00</code> finales o el <code>0</code> inicial.</td>
       </tr>
       <tr>
         <td><strong>Un Coordinador no recibe avisos Push o de correo</strong></td>

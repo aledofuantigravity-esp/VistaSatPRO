@@ -58,6 +58,32 @@ export interface EquipmentDirectoryRow {
   customerName: string;
 }
 
+export type SerialZeroVariationReason =
+  | 'exact'
+  | 'trailing_zeros'
+  | 'leading_zeros'
+  | 'zeros_variation';
+
+export type SerialMatchReason =
+  | SerialZeroVariationReason
+  | 'prefix'
+  | 'contains'
+  | 'model';
+
+export interface EquipmentSerialSuggestion {
+  equipment: Equipment;
+  score: number;
+  isSameCustomer: boolean;
+  reason: SerialMatchReason;
+  reasonLabel: string;
+}
+
+export interface DuplicateEquipmentGroup {
+  rootKey: string;
+  equipments: Equipment[];
+  reasonLabel: string;
+}
+
 /**
  * Normaliza un Nº de Serie ignorando espacios, guiones, puntos o barras
  * para agrupar el historial completo de un mismo equipo.
@@ -68,6 +94,298 @@ export function normalizeSerialNumber(sn?: string | null): string {
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
+}
+
+const MIN_ZERO_VARIATION_ROOT_LEN = 6;
+
+function stripTrailingDoubleZero(norm: string): string {
+  if (norm.endsWith('00') && norm.length - 2 >= MIN_ZERO_VARIATION_ROOT_LEN) {
+    return norm.slice(0, -2);
+  }
+  return norm;
+}
+
+function stripLeadingZeros(norm: string): string {
+  const stripped = norm.replace(/^0+/, '');
+  return stripped.length >= MIN_ZERO_VARIATION_ROOT_LEN ? stripped : norm;
+}
+
+/**
+ * Raíz canónica de un Nº de Serie para detectar variaciones habituales de tecleo
+ * (`00` finales y ceros iniciales), protegiendo códigos cortos para evitar falsos positivos.
+ */
+export function getSerialCanonicalRoot(sn?: string | null): string {
+  const norm = normalizeSerialNumber(sn);
+  if (!norm) return '';
+  return stripLeadingZeros(stripTrailingDoubleZero(norm));
+}
+
+/**
+ * Comprueba si dos números de serie corresponden probablemente a la misma máquina
+ * (coincidencia exacta o variación de `00` finales y/o `0` iniciales).
+ */
+export function areSerialsLikelySameMachine(
+  snA?: string | null,
+  snB?: string | null
+): { match: boolean; reason: SerialZeroVariationReason | null } {
+  const normA = normalizeSerialNumber(snA);
+  const normB = normalizeSerialNumber(snB);
+  if (normA.length < 3 || normB.length < 3) {
+    return { match: false, reason: null };
+  }
+  if (normA === normB) {
+    return { match: true, reason: 'exact' };
+  }
+  if (
+    normA.length < MIN_ZERO_VARIATION_ROOT_LEN ||
+    normB.length < MIN_ZERO_VARIATION_ROOT_LEN
+  ) {
+    return { match: false, reason: null };
+  }
+
+  const trailingA = stripTrailingDoubleZero(normA);
+  const trailingB = stripTrailingDoubleZero(normB);
+  if (trailingA === trailingB && trailingA.length >= MIN_ZERO_VARIATION_ROOT_LEN) {
+    return { match: true, reason: 'trailing_zeros' };
+  }
+
+  const leadingA = stripLeadingZeros(normA);
+  const leadingB = stripLeadingZeros(normB);
+  if (leadingA === leadingB && leadingA.length >= MIN_ZERO_VARIATION_ROOT_LEN) {
+    return { match: true, reason: 'leading_zeros' };
+  }
+
+  const rootA = getSerialCanonicalRoot(normA);
+  const rootB = getSerialCanonicalRoot(normB);
+  if (rootA === rootB && rootA.length >= MIN_ZERO_VARIATION_ROOT_LEN) {
+    return { match: true, reason: 'zeros_variation' };
+  }
+
+  return { match: false, reason: null };
+}
+
+function getZeroReasonLabel(reason: SerialZeroVariationReason): string {
+  switch (reason) {
+    case 'exact':
+      return 'Coincidencia exacta';
+    case 'trailing_zeros':
+      return 'Coincide con/sin 00';
+    case 'leading_zeros':
+      return 'Coincide sin 0 inicial';
+    case 'zeros_variation':
+      return 'Coincide (variación de ceros)';
+  }
+}
+
+/**
+ * Sugiere equipos registrados en Parque / Reparaciones mientras el técnico teclea el Nº de Serie,
+ * priorizando los equipos del cliente del parte y reconociendo variaciones de `00` / `0` inicial.
+ */
+export function suggestEquipmentsBySerial(
+  equipments: readonly Equipment[],
+  query: string,
+  options?: { preferredCustomerId?: string | null; limit?: number }
+): EquipmentSerialSuggestion[] {
+  const preferredCustomerId = options?.preferredCustomerId || null;
+  const limit = options?.limit ?? 8;
+  const normQuery = normalizeSerialNumber(query);
+  const queryRoot = getSerialCanonicalRoot(query);
+  const textQuery = normalizeSearchText(query);
+
+  if (!normQuery && !textQuery) {
+    if (!preferredCustomerId) return [];
+    return equipments
+      .filter((eq) => eq.customer_id === preferredCustomerId && eq.status !== 'retired')
+      .sort((a, b) => a.model.localeCompare(b.model, 'es'))
+      .slice(0, limit)
+      .map((equipment) => ({
+        equipment,
+        score: 800,
+        isSameCustomer: true,
+        reason: 'prefix' as const,
+        reasonLabel: 'Equipo de este cliente',
+      }));
+  }
+
+  if (normQuery.length < 2 && textQuery.length < 3) return [];
+
+  const results: EquipmentSerialSuggestion[] = [];
+
+  for (const eq of equipments) {
+    const isSameCustomer = Boolean(
+      preferredCustomerId && eq.customer_id === preferredCustomerId
+    );
+    const eqNorm = eq.normalized_serial || normalizeSerialNumber(eq.serial_number);
+    const eqRoot = getSerialCanonicalRoot(eqNorm);
+
+    let baseScore = 0;
+    let reason: SerialMatchReason | null = null;
+    let reasonLabel = '';
+
+    const zeroMatch =
+      normQuery.length >= 3
+        ? areSerialsLikelySameMachine(normQuery, eqNorm)
+        : { match: false, reason: null };
+
+    if (zeroMatch.match && zeroMatch.reason) {
+      reason = zeroMatch.reason;
+      reasonLabel = getZeroReasonLabel(zeroMatch.reason);
+      baseScore =
+        zeroMatch.reason === 'exact'
+          ? 1000
+          : zeroMatch.reason === 'trailing_zeros'
+          ? 920
+          : zeroMatch.reason === 'leading_zeros'
+          ? 900
+          : 880;
+    } else if (
+      normQuery.length >= 2 &&
+      (eqNorm.startsWith(normQuery) ||
+        (queryRoot.length >= 3 && eqRoot.startsWith(queryRoot)))
+    ) {
+      reason = 'prefix';
+      reasonLabel = 'Empieza por…';
+      baseScore = 720;
+    } else if (
+      normQuery.length >= 2 &&
+      (eqNorm.includes(normQuery) ||
+        (normQuery.length >= 5 &&
+          eqRoot.length >= MIN_ZERO_VARIATION_ROOT_LEN &&
+          normQuery.includes(eqRoot)))
+    ) {
+      reason = 'contains';
+      reasonLabel = 'Coincidencia parcial';
+      baseScore = 560;
+    } else if (
+      textQuery.length >= 3 &&
+      (normalizeSearchText(eq.model).includes(textQuery) ||
+        normalizeSearchText(eq.customer?.name).includes(textQuery))
+    ) {
+      reason = 'model';
+      reasonLabel = 'Por modelo / cliente';
+      baseScore = 320;
+    }
+
+    if (!reason || baseScore === 0) continue;
+
+    // Excluir equipos retirados en coincidencias débiles si no son exactos/ceros
+    if (eq.status === 'retired' && baseScore < 880) continue;
+
+    const score =
+      baseScore + (isSameCustomer ? 150 : 0) - (eq.status === 'retired' ? 50 : 0);
+
+    results.push({
+      equipment: eq,
+      score,
+      isSameCustomer,
+      reason,
+      reasonLabel,
+    });
+  }
+
+  return results
+    .sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.equipment.model.localeCompare(b.equipment.model, 'es');
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Devuelve coincidencias no exactas causadas por variaciones de `00` finales o `0` iniciales
+ * para mostrar un aviso no bloqueante mientras se introduce manualmente un S/N.
+ */
+export function findSerialZeroVariationMatches(
+  equipments: readonly Equipment[],
+  serialInput: string,
+  preferredCustomerId?: string | null
+): EquipmentSerialSuggestion[] {
+  const normInput = normalizeSerialNumber(serialInput);
+  if (normInput.length < MIN_ZERO_VARIATION_ROOT_LEN) return [];
+
+  const matches: EquipmentSerialSuggestion[] = [];
+  for (const eq of equipments) {
+    const check = areSerialsLikelySameMachine(normInput, eq.serial_number);
+    if (!check.match || !check.reason) continue;
+    if (check.reason === 'exact') {
+      // Ya corresponde exactamente a una ficha existente
+      return [];
+    }
+    const isSameCustomer = Boolean(
+      preferredCustomerId && eq.customer_id === preferredCustomerId
+    );
+    const baseScore =
+      check.reason === 'trailing_zeros'
+        ? 920
+        : check.reason === 'leading_zeros'
+        ? 900
+        : 880;
+    matches.push({
+      equipment: eq,
+      score: baseScore + (isSameCustomer ? 150 : 0),
+      isSameCustomer,
+      reason: check.reason,
+      reasonLabel: getZeroReasonLabel(check.reason),
+    });
+  }
+
+  return matches.sort((a, b) => b.score - a.score);
+}
+
+/**
+ * Detecta grupos de equipos en Parque / Reparaciones cuyo Nº de Serie comparte la misma
+ * raíz canónica (variaciones de `00` finales y/o `0` iniciales) para revisarlos y fusionarlos.
+ */
+export function findPotentialDuplicateEquipments(
+  equipments: readonly Equipment[]
+): DuplicateEquipmentGroup[] {
+  const buckets = new Map<string, Equipment[]>();
+
+  for (const eq of equipments) {
+    const root = getSerialCanonicalRoot(eq.serial_number);
+    if (root.length < MIN_ZERO_VARIATION_ROOT_LEN) continue;
+    const list = buckets.get(root) || [];
+    list.push(eq);
+    buckets.set(root, list);
+  }
+
+  const groups: DuplicateEquipmentGroup[] = [];
+  for (const [rootKey, list] of buckets.entries()) {
+    if (list.length < 2) continue;
+
+    // Ordenar colocando primero el mejor candidato a principal
+    const sorted = [...list].sort((a, b) => {
+      const scoreEquip = (e: Equipment) =>
+        (e.status === 'active' ? 100 : e.status === 'workshop' ? 50 : 0) +
+        (e.customer_id ? 30 : 0) +
+        (e.model && e.model !== 'Equipo sin modelo' ? 20 : 0) +
+        Math.min(20, normalizeSerialNumber(e.serial_number).length);
+      return scoreEquip(b) - scoreEquip(a);
+    });
+
+    const reasons = new Set<SerialZeroVariationReason>();
+    for (let i = 0; i < sorted.length; i += 1) {
+      for (let j = i + 1; j < sorted.length; j += 1) {
+        const res = areSerialsLikelySameMachine(
+          sorted[i].serial_number,
+          sorted[j].serial_number
+        );
+        if (res.match && res.reason && res.reason !== 'exact') {
+          reasons.add(res.reason);
+        }
+      }
+    }
+
+    let reasonLabel = 'Variación de ceros (00 / 0 inicial)';
+    if (reasons.size === 1) {
+      if (reasons.has('trailing_zeros')) reasonLabel = 'Variación de 00 finales';
+      else if (reasons.has('leading_zeros')) reasonLabel = 'Variación de 0 inicial';
+    }
+
+    groups.push({ rootKey, equipments: sorted, reasonLabel });
+  }
+
+  return groups;
 }
 
 /**
@@ -274,6 +592,12 @@ export function searchEquipmentRows(
 
   return rows.filter((row) => {
     const eq = row.equipment;
+    const eqRoot = getSerialCanonicalRoot(eq.serial_number).toLowerCase();
+    const queryRoot =
+      compactQuery.length >= MIN_ZERO_VARIATION_ROOT_LEN
+        ? getSerialCanonicalRoot(compactQuery).toLowerCase()
+        : '';
+
     const hay = [
       normalizeSearchText(eq.model),
       normalizeSearchText(eq.serial_number),
@@ -286,14 +610,23 @@ export function searchEquipmentRows(
       .filter(Boolean)
       .join(' ');
 
-    return tokens.every((tok) => {
-      if (hay.includes(tok)) return true;
-      const compactTok = tok.replace(/[^a-z0-9]/g, '');
-      return (
-        compactTok.length >= 2 &&
-        normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactTok)
-      );
-    }) || (compactQuery.length >= 3 && normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactQuery));
+    return (
+      tokens.every((tok) => {
+        if (hay.includes(tok)) return true;
+        const compactTok = tok.replace(/[^a-z0-9]/g, '');
+        if (compactTok.length < 2) return false;
+        if (normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactTok)) {
+          return true;
+        }
+        return (
+          compactTok.length >= MIN_ZERO_VARIATION_ROOT_LEN &&
+          eqRoot === getSerialCanonicalRoot(compactTok).toLowerCase()
+        );
+      }) ||
+      (compactQuery.length >= 3 &&
+        normalizeSerialNumber(eq.serial_number).toLowerCase().includes(compactQuery)) ||
+      (queryRoot.length >= MIN_ZERO_VARIATION_ROOT_LEN && eqRoot === queryRoot)
+    );
   });
 }
 

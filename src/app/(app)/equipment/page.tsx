@@ -10,6 +10,7 @@ import {
   ExternalLink,
   FileDown,
   Gauge,
+  GitMerge,
   MapPin,
   Package,
   Pencil,
@@ -31,12 +32,15 @@ import {
   listCustomers,
   listEquipments,
   listTasks,
+  mergeEquipments,
   updateEquipment,
 } from '@/lib/data-service';
 import { getEffectiveDepartmentScope, resolveDepartment } from '@/lib/departments';
 import {
+  areSerialsLikelySameMachine,
   buildEquipmentDirectoryRows,
   buildEquipmentsCsv,
+  findPotentialDuplicateEquipments,
   searchEquipmentRows,
   sortEquipmentRows,
   type EquipmentDirectoryRow,
@@ -126,6 +130,15 @@ function EquipmentContent() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Modal Fusionar Equipos Duplicados
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [mergePrimaryId, setMergePrimaryId] = useState('');
+  const [mergeDuplicateIds, setMergeDuplicateIds] = useState<string[]>([]);
+  const [mergeFilterQuery, setMergeFilterQuery] = useState('');
+  const [mergeUpdateTasks, setMergeUpdateTasks] = useState(true);
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+
   const profileId = profile?.id;
   const profileRole = profile?.role;
   const profileDepartment = profile?.department ?? null;
@@ -185,6 +198,54 @@ function EquipmentContent() {
     [equipments, tasks]
   );
 
+  const rowByEquipmentId = useMemo(() => {
+    const map = new Map<string, EquipmentDirectoryRow>();
+    for (const r of allRows) map.set(r.equipment.id, r);
+    return map;
+  }, [allRows]);
+
+  const duplicateGroups = useMemo(
+    () => findPotentialDuplicateEquipments(equipments),
+    [equipments]
+  );
+
+  const mergePrimaryEquipment = useMemo(
+    () => equipments.find((e) => e.id === mergePrimaryId) || null,
+    [equipments, mergePrimaryId]
+  );
+
+  const mergeCandidateDuplicates = useMemo(() => {
+    if (!mergePrimaryEquipment) return [];
+    const q = mergeFilterQuery.trim().toLowerCase();
+    const candidates = equipments
+      .filter((e) => e.id !== mergePrimaryEquipment.id)
+      .filter((e) => {
+        if (!q) return true;
+        return (
+          e.serial_number.toLowerCase().includes(q) ||
+          e.model.toLowerCase().includes(q) ||
+          (e.customer?.name || '').toLowerCase().includes(q)
+        );
+      });
+
+    return candidates.sort((a, b) => {
+      const aMatch = areSerialsLikelySameMachine(
+        mergePrimaryEquipment.serial_number,
+        a.serial_number
+      ).match
+        ? 1
+        : 0;
+      const bMatch = areSerialsLikelySameMachine(
+        mergePrimaryEquipment.serial_number,
+        b.serial_number
+      ).match
+        ? 1
+        : 0;
+      if (bMatch !== aMatch) return bMatch - aMatch;
+      return a.model.localeCompare(b.model, 'es');
+    });
+  }, [equipments, mergePrimaryEquipment, mergeFilterQuery]);
+
   const filteredRows = useMemo(() => {
     const base = allRows.filter((row) => {
       if (statusFilter !== 'all' && row.equipment.status !== statusFilter) return false;
@@ -235,7 +296,7 @@ function EquipmentContent() {
       <div className="p-4 sm:p-6 max-w-3xl mx-auto">
         <div className="bg-white border border-border rounded-md shadow-card p-6 space-y-3">
           <div className="flex items-center gap-2 text-navy font-bold text-base">
-            <Printer size={20} className="text-magenta" /> Parque de Equipos (Solo División Tech)
+            <Printer size={20} className="text-magenta" /> Parque / Reparaciones (Solo División Tech)
           </div>
           <p className="text-sm text-dark-grey leading-relaxed">
             La gestión de equipos por Nº de Serie aplica únicamente a incidencias{' '}
@@ -346,6 +407,65 @@ function EquipmentContent() {
     }
   };
 
+  const openMergeModal = (groupIndex?: number) => {
+    if (!isCoord) return;
+    setMergeFilterQuery('');
+    setMergeUpdateTasks(true);
+    setMergeError(null);
+
+    if (typeof groupIndex === 'number' && duplicateGroups[groupIndex]) {
+      const grp = duplicateGroups[groupIndex];
+      setMergePrimaryId(grp.equipments[0].id);
+      setMergeDuplicateIds(grp.equipments.slice(1).map((e) => e.id));
+    } else if (equipments.length >= 2) {
+      const fallbackGroup = duplicateGroups[0];
+      if (fallbackGroup) {
+        setMergePrimaryId(fallbackGroup.equipments[0].id);
+        setMergeDuplicateIds(fallbackGroup.equipments.slice(1).map((e) => e.id));
+      } else {
+        setMergePrimaryId(equipments[0].id);
+        setMergeDuplicateIds([]);
+      }
+    }
+    setShowMergeModal(true);
+  };
+
+  const handleConfirmMerge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isCoord || !mergePrimaryEquipment || mergeDuplicateIds.length === 0) return;
+    const duplicates = equipments.filter((eq) => mergeDuplicateIds.includes(eq.id));
+    if (duplicates.length === 0) {
+      setMergeError('Selecciona al menos un equipo duplicado para fusionar.');
+      return;
+    }
+
+    setMerging(true);
+    setMergeError(null);
+    try {
+      const res = await mergeEquipments(mergePrimaryEquipment, duplicates, {
+        updateTasks: mergeUpdateTasks,
+      });
+      setShowMergeModal(false);
+      if (selectedEquipmentId && mergeDuplicateIds.includes(selectedEquipmentId)) {
+        setSelectedEquipmentId(mergePrimaryEquipment.id);
+      }
+      showTempMsg(
+        `${res.deletedCount} ficha${res.deletedCount === 1 ? '' : 's'} fusionada${res.deletedCount === 1 ? '' : 's'} en S/N ${mergePrimaryEquipment.serial_number}${
+          res.updatedTasksCount > 0
+            ? ` · ${res.updatedTasksCount} parte${res.updatedTasksCount === 1 ? '' : 's'} actualizado${res.updatedTasksCount === 1 ? '' : 's'}`
+            : ''
+        }.`
+      );
+      await load(true);
+    } catch (err) {
+      setMergeError(
+        err instanceof Error ? err.message : 'No se pudieron fusionar los equipos.'
+      );
+    } finally {
+      setMerging(false);
+    }
+  };
+
   const handleExportCsv = () => {
     const csv = buildEquipmentsCsv(filteredRows);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -405,7 +525,7 @@ function EquipmentContent() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
-            <Printer size={22} className="text-navy" /> Equipos (CXC y RMA)
+            <Printer size={22} className="text-navy" /> Parque / Reparaciones
           </h1>
           <p className="text-xs text-mid-grey mt-0.5">
             {filteredRows.length} de {allRows.length} equipo{allRows.length === 1 ? '' : 's'} con Nº de Serie · Excluye máquinas externas, Tareas e Instalaciones
@@ -418,11 +538,49 @@ function EquipmentContent() {
               <Download size={15} /> Exportar CSV
             </Button>
           )}
+          {isCoord && equipments.length >= 2 && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => openMergeModal()}
+            >
+              <GitMerge size={15} /> Fusionar duplicados
+            </Button>
+          )}
           <Button type="button" variant="accent" size="sm" onClick={openNewEquipmentModal}>
             <Plus size={16} /> Nuevo Equipo
           </Button>
         </div>
       </div>
+
+      {/* Aviso proactivo de posibles duplicados por variación de ceros (00 / 0 inicial) */}
+      {isCoord && duplicateGroups.length > 0 && (
+        <div className="p-3.5 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 rounded-xs text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={16} className="text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <strong className="block">
+                {duplicateGroups.length === 1
+                  ? 'Detectado 1 posible equipo duplicado por variación de ceros (00 / 0 inicial)'
+                  : `Detectados ${duplicateGroups.length} grupos de posibles equipos duplicados por variación de ceros`}
+              </strong>
+              <p className="text-[11px] text-amber-900/90 mt-0.5">
+                Ej.: {duplicateGroups[0].equipments.map((e) => `S/N ${e.serial_number}`).join(' ↔ ')} ({duplicateGroups[0].reasonLabel})
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => openMergeModal(0)}
+            className="flex-shrink-0 !border-amber-500 !text-amber-950 hover:!bg-amber-100"
+          >
+            <GitMerge size={14} /> Revisar y fusionar
+          </Button>
+        </div>
+      )}
 
       {/* Buscador y filtros */}
       <div className="bg-white rounded-md border border-border/60 shadow-card p-3.5 space-y-3">
@@ -1123,6 +1281,200 @@ function EquipmentContent() {
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>
                   Guardar equipo
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL FUSIONAR EQUIPOS DUPLICADOS ─────────────────────────────────── */}
+      {showMergeModal && isCoord && (
+        <div
+          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !merging && setShowMergeModal(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-4 flex items-center justify-between border-b-4 border-magenta">
+              <h2 className="text-base font-bold flex items-center gap-2">
+                <GitMerge size={18} className="text-magenta" /> Fusionar Equipos Duplicados
+              </h2>
+              <button
+                type="button"
+                disabled={merging}
+                onClick={() => setShowMergeModal(false)}
+                aria-label="Cerrar fusión de equipos"
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmMerge} className="p-5 space-y-4 overflow-y-auto">
+              {mergeError && (
+                <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
+                  {mergeError}
+                </p>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  1. Equipo principal que se conservará *
+                </label>
+                <select
+                  value={mergePrimaryId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setMergePrimaryId(nextId);
+                    const grp = duplicateGroups.find((g) =>
+                      g.equipments.some((eq) => eq.id === nextId)
+                    );
+                    if (grp) {
+                      setMergeDuplicateIds(
+                        grp.equipments.filter((eq) => eq.id !== nextId).map((eq) => eq.id)
+                      );
+                    } else {
+                      setMergeDuplicateIds([]);
+                    }
+                  }}
+                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  {equipments.map((eq) => {
+                    const row = rowByEquipmentId.get(eq.id);
+                    const total = row?.history.totalTasks ?? 0;
+                    const cust = row?.customerName || 'Sin cliente';
+                    return (
+                      <option key={eq.id} value={eq.id}>
+                        S/N {eq.serial_number} · {eq.model} · {cust} ({total} parte{total === 1 ? '' : 's'})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  2. Fichas duplicadas a absorber y eliminar *
+                </label>
+                <input
+                  type="search"
+                  value={mergeFilterQuery}
+                  onChange={(e) => setMergeFilterQuery(e.target.value)}
+                  placeholder="Filtrar candidatos por Nº de Serie, modelo o cliente..."
+                  className="w-full px-3 py-2 mb-2 bg-bg-input border border-border text-xs text-charcoal"
+                />
+                <div className="max-h-52 overflow-y-auto border border-border divide-y divide-border/60 rounded-xs bg-off-white/40">
+                  {mergeCandidateDuplicates.length === 0 ? (
+                    <p className="p-3 text-xs text-mid-grey">
+                      No hay otros equipos que coincidan con el filtro.
+                    </p>
+                  ) : (
+                    mergeCandidateDuplicates.map((cand) => {
+                      const checked = mergeDuplicateIds.includes(cand.id);
+                      const candRow = rowByEquipmentId.get(cand.id);
+                      const candTasks = candRow?.history.totalTasks ?? 0;
+                      const zeroRes = mergePrimaryEquipment
+                        ? areSerialsLikelySameMachine(
+                            mergePrimaryEquipment.serial_number,
+                            cand.serial_number
+                          )
+                        : { match: false, reason: null };
+                      const isZeroSuspect =
+                        zeroRes.match && zeroRes.reason && zeroRes.reason !== 'exact';
+
+                      return (
+                        <label
+                          key={cand.id}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-magenta/10'
+                              : isZeroSuspect
+                              ? 'bg-amber-50 hover:bg-amber-100/70'
+                              : 'hover:bg-white'
+                          }`}
+                        >
+                          <span className="flex items-start gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setMergeDuplicateIds((prev) =>
+                                  prev.includes(cand.id)
+                                    ? prev.filter((id) => id !== cand.id)
+                                    : [...prev, cand.id]
+                                )
+                              }
+                              className="accent-magenta w-4 h-4 mt-0.5 flex-shrink-0"
+                            />
+                            <span className="min-w-0">
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <strong className="text-navy">S/N {cand.serial_number}</strong>
+                                {isZeroSuspect && (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-200/80 text-amber-950 rounded-xs">
+                                    Posible duplicado (00 / 0)
+                                  </span>
+                                )}
+                              </span>
+                              <span className="block text-[11px] text-dark-grey truncate">
+                                {cand.model} · {candRow?.customerName || 'Sin cliente'}
+                              </span>
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-mid-grey flex-shrink-0 tabular-nums">
+                            {candTasks} parte{candTasks === 1 ? '' : 's'}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 bg-navy/5 border border-navy/20 rounded-xs text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mergeUpdateTasks}
+                  onChange={(e) => setMergeUpdateTasks(e.target.checked)}
+                  className="mt-0.5 accent-navy w-4 h-4"
+                />
+                <span>
+                  <strong className="text-navy block">
+                    Actualizar también el Nº de Serie en los partes CXC y RMA existentes
+                  </strong>
+                  <span className="text-[11px] text-mid-grey">
+                    Recomendado: sustituye el Nº de Serie antiguo por «{mergePrimaryEquipment?.serial_number || 'el principal'}» en los partes activos para unificar todo su historial y contadores.
+                  </span>
+                </span>
+              </label>
+
+              {mergePrimaryEquipment && mergeDuplicateIds.length > 0 && (
+                <div className="p-2.5 bg-off-white border border-border rounded-xs text-[11px] text-charcoal">
+                  Se eliminarán <strong>{mergeDuplicateIds.length}</strong> ficha
+                  {mergeDuplicateIds.length === 1 ? '' : 's'} duplicada
+                  {mergeDuplicateIds.length === 1 ? '' : 's'} y se unificará toda la
+                  información en <strong>S/N {mergePrimaryEquipment.serial_number}</strong> ({mergePrimaryEquipment.model}).
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={merging}
+                  onClick={() => setShowMergeModal(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isLoading={merging}
+                  disabled={!mergePrimaryEquipment || mergeDuplicateIds.length === 0}
+                >
+                  <GitMerge size={15} /> Fusionar ({mergeDuplicateIds.length})
                 </Button>
               </div>
             </form>

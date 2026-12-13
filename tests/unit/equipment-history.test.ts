@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  areSerialsLikelySameMachine,
   buildEquipmentDirectoryRows,
   buildEquipmentHistory,
   buildEquipmentsCsv,
+  findPotentialDuplicateEquipments,
+  findSerialZeroVariationMatches,
+  getSerialCanonicalRoot,
   isEquipmentTrackedTask,
   normalizeSerialNumber,
   searchEquipmentRows,
   sortEquipmentRows,
+  suggestEquipmentsBySerial,
 } from '@/lib/equipment-history';
 import { generateEquipmentHistoryPdfDoc } from '@/lib/equipment-pdf';
 import { extractPdfText } from './helpers/pdf-text';
@@ -263,5 +268,164 @@ describe('equipment-history', () => {
     const extracted = await extractPdfText(bytes);
     expect(extracted).toContain('Sharp MX-4051');
     expect(extracted).toContain('08000404100');
+    expect(extracted).toContain('Parque / Reparaciones');
+  });
+
+  it('detecta variaciones de 00 finales y 0 iniciales sin falsos positivos cortos', () => {
+    expect(getSerialCanonicalRoot('08000404100')).toBe('80004041');
+    expect(getSerialCanonicalRoot('080004041')).toBe('80004041');
+    expect(getSerialCanonicalRoot('8000404100')).toBe('80004041');
+
+    expect(areSerialsLikelySameMachine('08000404100', '08000404100')).toEqual({
+      match: true,
+      reason: 'exact',
+    });
+    expect(areSerialsLikelySameMachine('08000404100', '080004041')).toEqual({
+      match: true,
+      reason: 'trailing_zeros',
+    });
+    expect(areSerialsLikelySameMachine('08000404100', '8000404100')).toEqual({
+      match: true,
+      reason: 'leading_zeros',
+    });
+    expect(areSerialsLikelySameMachine('08000404100', '80004041')).toEqual({
+      match: true,
+      reason: 'zeros_variation',
+    });
+
+    // Seguridad en seriales cortos
+    expect(areSerialsLikelySameMachine('100', '1')).toEqual({
+      match: false,
+      reason: null,
+    });
+    expect(areSerialsLikelySameMachine('00123', '123')).toEqual({
+      match: false,
+      reason: null,
+    });
+  });
+
+  it('sugiere equipos por S/N priorizando cliente, encuentra variantes 00/0 y agrupa duplicados', () => {
+    const custA = {
+      id: 'c-a',
+      name: 'Clínica Norte',
+      tax_id: null,
+      address: null,
+      city: 'Huelva',
+      postal_code: null,
+      country: 'ES',
+      contact_name: null,
+      contact_phone: null,
+      contact_email: null,
+      notes: null,
+      is_active: true,
+      created_by: null,
+      created_at: '2026-10-01T00:00:00Z',
+      updated_at: '2026-10-01T00:00:00Z',
+    };
+    const custB = { ...custA, id: 'c-b', name: 'Asesoría Sur' };
+
+    const equipments: Equipment[] = [
+      {
+        id: 'eq-main',
+        serial_number: '08000404100',
+        normalized_serial: '08000404100',
+        model: 'Sharp MX-4051',
+        customer_id: 'c-a',
+        department: 'tech',
+        location: null,
+        notes: null,
+        status: 'active',
+        created_by: null,
+        created_at: '2026-11-01T00:00:00Z',
+        updated_at: '2026-11-01T00:00:00Z',
+        customer: custA,
+      },
+      {
+        id: 'eq-dup-00',
+        serial_number: '080004041',
+        normalized_serial: '080004041',
+        model: 'Sharp MX-4051',
+        customer_id: 'c-a',
+        department: 'tech',
+        location: null,
+        notes: null,
+        status: 'active',
+        created_by: null,
+        created_at: '2026-11-05T00:00:00Z',
+        updated_at: '2026-11-05T00:00:00Z',
+        customer: custA,
+      },
+      {
+        id: 'eq-dup-lead',
+        serial_number: '8000404100',
+        normalized_serial: '8000404100',
+        model: 'Equipo sin modelo',
+        customer_id: null,
+        department: 'tech',
+        location: null,
+        notes: null,
+        status: 'active',
+        created_by: null,
+        created_at: '2026-11-06T00:00:00Z',
+        updated_at: '2026-11-06T00:00:00Z',
+        customer: undefined,
+      },
+      {
+        id: 'eq-other',
+        serial_number: '4501295700',
+        normalized_serial: '4501295700',
+        model: 'Sharp MX-2314N',
+        customer_id: 'c-b',
+        department: 'tech',
+        location: null,
+        notes: null,
+        status: 'active',
+        created_by: null,
+        created_at: '2026-11-02T00:00:00Z',
+        updated_at: '2026-11-02T00:00:00Z',
+        customer: custB,
+      },
+    ];
+
+    // Vacío con preferredCustomerId devuelve máquinas del cliente
+    const emptyCustB = suggestEquipmentsBySerial(equipments, '', {
+      preferredCustomerId: 'c-b',
+    });
+    expect(emptyCustB.map((s) => s.equipment.id)).toEqual(['eq-other']);
+
+    // Al teclear 080004041 coincide exacto con eq-dup-00 y por variación 00 con eq-main
+    const sug = suggestEquipmentsBySerial(equipments, '080004041', {
+      preferredCustomerId: 'c-a',
+    });
+    expect(sug[0].equipment.id).toBe('eq-dup-00');
+    expect(sug[0].reason).toBe('exact');
+    expect(sug.some((s) => s.equipment.id === 'eq-main' && s.reason === 'trailing_zeros')).toBe(
+      true
+    );
+
+    // Si teclea un valor no exacto (ej. quitando a propósito la coincidencia exacta del catálogo)
+    const onlyMain = [equipments[0], equipments[3]];
+    const warnings = findSerialZeroVariationMatches(onlyMain, '080004041', 'c-a');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].equipment.id).toBe('eq-main');
+    expect(warnings[0].reason).toBe('trailing_zeros');
+
+    // Si ya es exacto en el catálogo, no molesta con banner de variación
+    expect(findSerialZeroVariationMatches(onlyMain, '08000404100', 'c-a')).toEqual([]);
+
+    // Detección de grupos duplicados en Parque / Reparaciones
+    const dupGroups = findPotentialDuplicateEquipments(equipments);
+    expect(dupGroups).toHaveLength(1);
+    expect(dupGroups[0].equipments[0].id).toBe('eq-main');
+    expect(dupGroups[0].equipments.map((e) => e.id).sort()).toEqual([
+      'eq-dup-00',
+      'eq-dup-lead',
+      'eq-main',
+    ]);
+
+    // Buscador del directorio encuentra variaciones de ceros aunque se busque sin 00
+    const rows = buildEquipmentDirectoryRows(equipments, []);
+    const found = searchEquipmentRows(rows, '45012957');
+    expect(found.map((r) => r.equipment.id)).toEqual(['eq-other']);
   });
 });

@@ -25,6 +25,10 @@ import {
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
+import {
+  SerialNumberAutocomplete,
+  SerialZeroVariationNotice,
+} from '@/components/tasks/SerialNumberAutocomplete';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 
 const EquipmentHistoryModal = dynamic(
@@ -1297,15 +1301,34 @@ function NewTaskContent() {
                     <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
                       Nº de Serie
                     </label>
-                    <input
-                      type="text"
+                    <SerialNumberAutocomplete
                       value={equipmentSn}
-                      onChange={(e) => setEquipmentSn(e.target.value)}
-                      placeholder="Opcional"
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                      onChange={setEquipmentSn}
+                      equipments={equipments}
+                      customerId={customerId || null}
+                      onSelectEquipment={(eq) => {
+                        setEquipmentSn(eq.serial_number);
+                        if (eq.model && eq.model !== 'Equipo sin modelo') {
+                          setEquipmentRef(eq.model);
+                        }
+                      }}
+                      placeholder="Opcional (escribe para buscar existentes)"
+                      hideVariationWarning
                     />
                   </div>
                 </div>
+
+                <SerialZeroVariationNotice
+                  equipments={equipments}
+                  value={equipmentSn}
+                  customerId={customerId || null}
+                  onSelectEquipment={(eq) => {
+                    setEquipmentSn(eq.serial_number);
+                    if (eq.model && eq.model !== 'Equipo sin modelo') {
+                      setEquipmentRef(eq.model);
+                    }
+                  }}
+                />
 
                 {serialHistoryBanner}
 
@@ -1379,19 +1402,46 @@ function NewTaskContent() {
                         ? 'Nº de Serie (opcional · máquina externa)'
                         : 'Nº de Serie (obligatorio al cerrar)'}
                     </label>
-                    <input
-                      type="text"
-                      value={equipmentSn}
-                      onChange={(e) => setEquipmentSn(e.target.value)}
-                      placeholder={
-                        isExternalMachine
-                          ? 'Opcional (máquina externa)'
-                          : 'Ej. SN-CXC-90412 (opcional al crear)'
-                      }
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                    />
+                    {isExternalMachine ? (
+                      <input
+                        type="text"
+                        value={equipmentSn}
+                        onChange={(e) => setEquipmentSn(e.target.value)}
+                        placeholder="Opcional (máquina externa)"
+                        className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                      />
+                    ) : (
+                      <SerialNumberAutocomplete
+                        value={equipmentSn}
+                        onChange={setEquipmentSn}
+                        equipments={equipments}
+                        customerId={customerId || null}
+                        onSelectEquipment={(eq) => {
+                          setEquipmentSn(eq.serial_number);
+                          if (eq.model && eq.model !== 'Equipo sin modelo') {
+                            setEquipmentRef(eq.model);
+                          }
+                        }}
+                        placeholder="Ej. 08000404100 (opcional al crear)"
+                        hideVariationWarning
+                      />
+                    )}
                   </div>
                 </div>
+
+                {!isExternalMachine && (
+                  <SerialZeroVariationNotice
+                    equipments={equipments}
+                    value={equipmentSn}
+                    customerId={customerId || null}
+                    onSelectEquipment={(eq) => {
+                      setEquipmentSn(eq.serial_number);
+                      if (eq.model && eq.model !== 'Equipo sin modelo') {
+                        setEquipmentRef(eq.model);
+                      }
+                    }}
+                  />
+                )}
 
                 {serialHistoryBanner}
 

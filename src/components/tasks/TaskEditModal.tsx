@@ -6,8 +6,13 @@ import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import {
+  SerialNumberAutocomplete,
+  SerialZeroVariationNotice,
+} from '@/components/tasks/SerialNumberAutocomplete';
+import {
   ensureEquipmentFromTask,
   listCustomers,
+  listEquipments,
   updateTaskFields,
 } from '@/lib/data-service';
 import {
@@ -34,6 +39,7 @@ import {
   TASK_PRIORITY_META,
   type Customer,
   type Department,
+  type Equipment,
   type Profile,
   type Task,
   type TaskPriority,
@@ -61,9 +67,11 @@ export function TaskEditModal({
 }: TaskEditModalProps) {
   const isAdmin = profile.role === 'admin';
   const cachedCustomers = useAppCache((s) => s.customers);
+  const cachedEquipments = useAppCache((s) => s.equipments);
   const [customers, setCustomers] = useState<Customer[]>(() =>
     cachedCustomers.filter((c) => c.is_active)
   );
+  const [equipments, setEquipments] = useState<Equipment[]>(cachedEquipments);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -100,7 +108,7 @@ export function TaskEditModal({
     () => normalizeOptionalTime(task.scheduled_time) || ''
   );
 
-  // Cargar clientes bajo demanda únicamente al abrir el modal de edición
+  // Cargar clientes y equipos bajo demanda al abrir el modal de edición
   useEffect(() => {
     let active = true;
     void listCustomers()
@@ -108,10 +116,17 @@ export function TaskEditModal({
         if (active) setCustomers(list.filter((c) => c.is_active));
       })
       .catch(() => undefined);
+    if (taskType === 'cxc_incident' || taskType === 'rma_incident') {
+      void listEquipments()
+        .then((res) => {
+          if (active) setEquipments(res.equipments);
+        })
+        .catch(() => undefined);
+    }
     return () => {
       active = false;
     };
-  }, []);
+  }, [taskType]);
 
   const customerOptions =
     customers.length > 0
@@ -408,20 +423,59 @@ export function TaskEditModal({
                     : '(obligatorio al cerrar)'
                   : ''}
               </label>
-              <input
-                type="text"
-                required={
-                  taskType === 'cxc_incident' &&
-                  task.status === 'completed' &&
-                  !editExternalMachine
-                }
-                value={editEquipmentSn}
-                onChange={(e) => setEditEquipmentSn(e.target.value)}
-                placeholder="Ej. SN-12345"
-                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              />
+              {(taskType === 'cxc_incident' && !editExternalMachine) ||
+              taskType === 'rma_incident' ? (
+                <SerialNumberAutocomplete
+                  value={editEquipmentSn}
+                  onChange={setEditEquipmentSn}
+                  equipments={equipments}
+                  customerId={editCustomerId || null}
+                  required={
+                    taskType === 'cxc_incident' &&
+                    task.status === 'completed' &&
+                    !editExternalMachine
+                  }
+                  onSelectEquipment={(eq) => {
+                    setEditEquipmentSn(eq.serial_number);
+                    if (eq.model && eq.model !== 'Equipo sin modelo') {
+                      setEditEquipmentRef(eq.model);
+                    }
+                  }}
+                  placeholder="Ej. 08000404100"
+                  inputClassName="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  hideVariationWarning
+                />
+              ) : (
+                <input
+                  type="text"
+                  required={
+                    taskType === 'cxc_incident' &&
+                    task.status === 'completed' &&
+                    !editExternalMachine
+                  }
+                  value={editEquipmentSn}
+                  onChange={(e) => setEditEquipmentSn(e.target.value)}
+                  placeholder="Ej. SN-12345"
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+              )}
             </div>
           </div>
+
+          {((taskType === 'cxc_incident' && !editExternalMachine) ||
+            taskType === 'rma_incident') && (
+            <SerialZeroVariationNotice
+              equipments={equipments}
+              value={editEquipmentSn}
+              customerId={editCustomerId || null}
+              onSelectEquipment={(eq) => {
+                setEditEquipmentSn(eq.serial_number);
+                if (eq.model && eq.model !== 'Equipo sin modelo') {
+                  setEditEquipmentRef(eq.model);
+                }
+              }}
+            />
+          )}
 
           {taskType === 'cxc_incident' && (
             <label

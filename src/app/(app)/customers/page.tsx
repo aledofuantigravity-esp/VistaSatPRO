@@ -1196,7 +1196,7 @@ function CustomersContent() {
               {effectiveScope !== 'project' && customerEquipments.length > 0 && (
                 <div className="space-y-1.5 pt-1 border-t border-border/70">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
-                    <Printer size={13} className="text-magenta" /> Equipos Registrados ({customerEquipments.length})
+                    <Printer size={13} className="text-magenta" /> Parque / Reparaciones ({customerEquipments.length})
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
                     {customerEquipments.map((eq) => (

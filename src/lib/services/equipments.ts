@@ -318,3 +318,155 @@ export async function ensureEquipmentFromTask(input: {
     return null;
   }
 }
+
+/**
+ * Fusiona uno o varios equipos duplicados dentro de un equipo principal en `public.equipments`,
+ * conservando notas/cliente/ubicación faltantes y reasignando opcionalmente los partes CXC/RMA.
+ */
+export async function mergeEquipments(
+  primaryEquipment: Equipment,
+  duplicateEquipments: readonly Equipment[],
+  options: { updateTasks: boolean }
+): Promise<{ deletedCount: number; updatedTasksCount: number }> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+
+  const validDuplicates = duplicateEquipments.filter(
+    (d) => d.id !== primaryEquipment.id
+  );
+  if (validDuplicates.length === 0) {
+    throw new Error('Selecciona al menos un equipo duplicado para fusionar.');
+  }
+
+  const dupNormSet = new Set(
+    validDuplicates
+      .map((d) => d.normalized_serial || normalizeSerialNumber(d.serial_number))
+      .filter(Boolean)
+  );
+  const dupIds = validDuplicates.map((d) => d.id);
+
+  // Combinar metadatos útiles faltantes hacia el equipo principal
+  const bestModel =
+    primaryEquipment.model && primaryEquipment.model !== 'Equipo sin modelo'
+      ? primaryEquipment.model
+      : validDuplicates.find(
+          (d) => d.model && d.model !== 'Equipo sin modelo'
+        )?.model || primaryEquipment.model;
+
+  const bestCustomerId =
+    primaryEquipment.customer_id ||
+    validDuplicates.find((d) => Boolean(d.customer_id))?.customer_id ||
+    null;
+
+  const bestLocation =
+    primaryEquipment.location?.trim() ||
+    validDuplicates.find((d) => Boolean(d.location?.trim()))?.location?.trim() ||
+    null;
+
+  const noteBlocks: string[] = [];
+  const pushUniqueNote = (raw?: string | null) => {
+    const clean = raw?.trim();
+    if (!clean) return;
+    if (!noteBlocks.some((b) => b === clean || b.includes(clean))) {
+      noteBlocks.push(clean);
+    }
+  };
+  pushUniqueNote(primaryEquipment.notes);
+  for (const dup of validDuplicates) {
+    pushUniqueNote(dup.notes);
+  }
+  const mergedNotes = noteBlocks.length > 0 ? noteBlocks.join('\n---\n') : null;
+
+  let updatedTasksCount = 0;
+  if (options.updateTasks && dupNormSet.size > 0) {
+    const { data: candidateTasks, error: tasksErr } = await supabase
+      .from('tasks')
+      .select('id, task_type, is_external_machine, equipment_sn, equipment_ref')
+      .in('task_type', ['cxc_incident', 'rma_incident'])
+      .is('deleted_at', null)
+      .not('equipment_sn', 'is', null);
+
+    if (tasksErr) throw new Error(tasksErr.message);
+
+    const nowIso = new Date().toISOString();
+    for (const row of (candidateTasks || []) as Array<{
+      id: string;
+      task_type: string;
+      is_external_machine?: boolean | null;
+      equipment_sn?: string | null;
+      equipment_ref?: string | null;
+    }>) {
+      if (row.task_type === 'cxc_incident' && Boolean(row.is_external_machine)) {
+        continue;
+      }
+      const normSn = normalizeSerialNumber(row.equipment_sn);
+      if (!dupNormSet.has(normSn)) continue;
+
+      const taskPatch: Record<string, unknown> = {
+        equipment_sn: primaryEquipment.serial_number,
+        updated_at: nowIso,
+      };
+      if (!row.equipment_ref?.trim() && bestModel && bestModel !== 'Equipo sin modelo') {
+        taskPatch.equipment_ref = bestModel;
+      }
+
+      const { error: updTaskErr } = await supabase
+        .from('tasks')
+        .update(taskPatch)
+        .eq('id', row.id);
+      if (updTaskErr) throw new Error(updTaskErr.message);
+      updatedTasksCount += 1;
+    }
+
+    if (updatedTasksCount > 0) {
+      useAppCache.getState().invalidateTasks();
+    }
+  }
+
+  let latestPrimary = primaryEquipment;
+  const primaryPatch: Record<string, unknown> = {};
+  if (bestModel !== primaryEquipment.model) primaryPatch.model = bestModel;
+  if (bestCustomerId !== (primaryEquipment.customer_id || null)) {
+    primaryPatch.customer_id = bestCustomerId;
+  }
+  if (bestLocation !== (primaryEquipment.location?.trim() || null)) {
+    primaryPatch.location = bestLocation;
+  }
+  if (mergedNotes !== (primaryEquipment.notes?.trim() || null)) {
+    primaryPatch.notes = mergedNotes;
+  }
+
+  if (Object.keys(primaryPatch).length > 0) {
+    primaryPatch.updated_at = new Date().toISOString();
+    const { data: updatedPrimary, error: updEqErr } = await supabase
+      .from('equipments')
+      .update(primaryPatch)
+      .eq('id', primaryEquipment.id)
+      .select(EQUIPMENT_SELECT)
+      .single();
+
+    if (updEqErr) throw new Error(updEqErr.message);
+    if (updatedPrimary) {
+      latestPrimary = updatedPrimary as Equipment;
+    }
+  }
+
+  const { error: delErr } = await supabase
+    .from('equipments')
+    .delete()
+    .in('id', dupIds);
+
+  if (delErr) throw new Error(delErr.message);
+
+  const dupIdSet = new Set(dupIds);
+  const nextCache = useAppCache
+    .getState()
+    .equipments.filter((e) => !dupIdSet.has(e.id))
+    .map((e) => (e.id === latestPrimary.id ? latestPrimary : e))
+    .sort((a, b) => a.model.localeCompare(b.model, 'es'));
+
+  useAppCache.getState().setEquipments(nextCache);
+  return { deletedCount: dupIds.length, updatedTasksCount };
+}

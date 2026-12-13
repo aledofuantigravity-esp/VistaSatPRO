@@ -178,7 +178,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       title: 'Gestión',
       items: [
         { href: '/customers', label: 'Clientes', icon: Building2, show: true },
-        { href: '/equipment', label: 'Equipos', icon: Printer, show: canSeeEquipments },
+        { href: '/equipment', label: 'Parque / Reparaciones', icon: Printer, show: canSeeEquipments },
         { href: '/parts', label: 'Productos / Servicios', icon: Package, show: true },
         { href: '/users', label: 'Usuarios y Roles', icon: Users, show: isCoord },
         { href: '/reports', label: 'Informes', icon: BarChart3, show: isCoord },
@@ -209,7 +209,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const moreLinks = [
     { href: '/calendar', label: 'Calendario', icon: CalendarDays, show: isCoord },
     { href: '/customers', label: 'Clientes', icon: Building2, show: true },
-    { href: '/equipment', label: 'Equipos', icon: Printer, show: canSeeEquipments },
+    { href: '/equipment', label: 'Parque / Reparaciones', icon: Printer, show: canSeeEquipments },
     { href: '/parts', label: 'Productos / Servicios', icon: Package, show: true },
     { href: '/notifications', label: 'Notificaciones', icon: Bell, badge: unreadCount, show: true },
     { href: '/reports', label: 'Informes', icon: BarChart3, show: isCoord },
@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/installations')) return instVocab.plural;
     if (pathname.startsWith('/calendar')) return 'Calendario operativo';
     if (pathname.startsWith('/customers')) return 'Directorio de clientes';
-    if (pathname.startsWith('/equipment')) return 'Parque de equipos';
+    if (pathname.startsWith('/equipment')) return 'Parque / Reparaciones';
     if (pathname.startsWith('/parts')) return 'Productos / Servicios';
     if (pathname.startsWith('/users')) return 'Usuarios y roles';
     if (pathname.startsWith('/reports')) return 'Informes operativos';

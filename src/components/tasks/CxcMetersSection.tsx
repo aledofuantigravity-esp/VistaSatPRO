@@ -1,10 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Gauge, History, Save } from 'lucide-react';
+import {
+  SerialNumberAutocomplete,
+  SerialZeroVariationNotice,
+} from '@/components/tasks/SerialNumberAutocomplete';
 import { Button } from '@/components/ui/Button';
-import { ensureEquipmentFromTask, updateTaskFields } from '@/lib/data-service';
-import type { Profile, Task } from '@/types/database';
+import {
+  ensureEquipmentFromTask,
+  listEquipments,
+  updateTaskFields,
+} from '@/lib/data-service';
+import { useAppCache } from '@/store/app-cache';
+import type { Equipment, Profile, Task } from '@/types/database';
 
 interface CxcMetersSectionProps {
   task: Task;
@@ -25,6 +34,12 @@ export function CxcMetersSection({
   equipmentHistoryCount,
   onOpenEquipmentHistory,
 }: CxcMetersSectionProps) {
+  const cachedEquipments = useAppCache((s) => s.equipments);
+  const [equipments, setEquipments] = useState<Equipment[]>(cachedEquipments);
+  const [selectedEquipmentModel, setSelectedEquipmentModel] = useState<{
+    sn: string;
+    model: string;
+  } | null>(null);
   const [serialInput, setSerialInput] = useState(task.equipment_sn || '');
   const [bwInput, setBwInput] = useState(
     task.meter_bw != null ? String(task.meter_bw) : ''
@@ -36,6 +51,19 @@ export function CxcMetersSection({
     Boolean(task.is_external_machine)
   );
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isDeleted || externalMachine) return;
+    let active = true;
+    void listEquipments()
+      .then((res) => {
+        if (active) setEquipments(res.equipments);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isDeleted, externalMachine]);
 
   const isSavedExternal = Boolean(task.is_external_machine);
   const missingSerial = !isSavedExternal && !task.equipment_sn?.trim();
@@ -50,14 +78,29 @@ export function CxcMetersSection({
       const nextBw = bwInput.trim() === '' ? null : Math.max(0, parseInt(bwInput, 10) || 0);
       const nextColor =
         colorInput.trim() === '' ? null : Math.max(0, parseInt(colorInput, 10) || 0);
+      const inferredModel =
+        !externalMachine &&
+        !task.equipment_ref?.trim() &&
+        nextSn &&
+        selectedEquipmentModel &&
+        selectedEquipmentModel.sn === nextSn &&
+        selectedEquipmentModel.model !== 'Equipo sin modelo'
+          ? selectedEquipmentModel.model
+          : undefined;
+
+      const patch: Parameters<typeof updateTaskFields>[1] = {
+        equipment_sn: nextSn,
+        meter_bw: nextBw,
+        meter_color: nextColor,
+        is_external_machine: externalMachine,
+      };
+      if (inferredModel) {
+        patch.equipment_ref = inferredModel;
+      }
+
       const res = await updateTaskFields(
         task.id,
-        {
-          equipment_sn: nextSn,
-          meter_bw: nextBw,
-          meter_color: nextColor,
-          is_external_machine: externalMachine,
-        },
+        patch,
         currentUser
       );
       if (res.offlineQueued) {
@@ -68,7 +111,7 @@ export function CxcMetersSection({
             taskType: 'cxc_incident',
             isExternalMachine: false,
             serialNumber: nextSn,
-            model: task.equipment_ref,
+            model: inferredModel || task.equipment_ref,
             customerId: task.customer_id,
             createdBy: currentUser.id,
           });
@@ -167,16 +210,40 @@ export function CxcMetersSection({
                 ? 'Nº de Serie (opcional · externa)'
                 : 'Nº de Serie * (para cerrar)'}
             </label>
-            <input
-              type="text"
-              disabled={isDeleted}
-              value={serialInput}
-              onChange={(e) => setSerialInput(e.target.value)}
-              placeholder={
-                externalMachine ? 'Opcional (máquina externa)' : 'Ej. SN-CXC-90412'
-              }
-              className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
-            />
+            {externalMachine || isDeleted ? (
+              <input
+                type="text"
+                disabled={isDeleted}
+                value={serialInput}
+                onChange={(e) => setSerialInput(e.target.value)}
+                placeholder={
+                  externalMachine ? 'Opcional (máquina externa)' : 'Ej. 08000404100'
+                }
+                className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
+              />
+            ) : (
+              <SerialNumberAutocomplete
+                value={serialInput}
+                onChange={(nextVal) => {
+                  setSerialInput(nextVal);
+                  setSelectedEquipmentModel(null);
+                }}
+                equipments={equipments}
+                customerId={task.customer_id}
+                onSelectEquipment={(eq) => {
+                  setSerialInput(eq.serial_number);
+                  if (eq.model && eq.model !== 'Equipo sin modelo') {
+                    setSelectedEquipmentModel({
+                      sn: eq.serial_number,
+                      model: eq.model,
+                    });
+                  }
+                }}
+                placeholder="Ej. 08000404100"
+                inputClassName="w-full px-3 py-2.5 bg-bg-input border border-border text-sm font-bold text-charcoal disabled:opacity-60"
+                hideVariationWarning
+              />
+            )}
           </div>
           <div>
             <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -212,6 +279,23 @@ export function CxcMetersSection({
             </Button>
           )}
         </div>
+
+        {!externalMachine && !isDeleted && (
+          <SerialZeroVariationNotice
+            equipments={equipments}
+            value={serialInput}
+            customerId={task.customer_id}
+            onSelectEquipment={(eq) => {
+              setSerialInput(eq.serial_number);
+              if (eq.model && eq.model !== 'Equipo sin modelo') {
+                setSelectedEquipmentModel({
+                  sn: eq.serial_number,
+                  model: eq.model,
+                });
+              }
+            }}
+          />
+        )}
 
         {!externalMachine && missingCopies && task.status !== 'completed' && !isDeleted && (
           <p className="text-[11px] text-mid-grey bg-off-white border border-border/70 px-2.5 py-1.5 rounded-xs">
