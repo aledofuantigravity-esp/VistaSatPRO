@@ -1251,6 +1251,9 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         <SignaturePadModal
           isOpen={showSignatureModal}
           initialSignerName={task.signer_name || task.site_contact_name || ''}
+          taskCode={task.code}
+          customerName={task.customer?.name || undefined}
+          summaryText={task.resolution?.trim() || task.problem_desc?.trim() || undefined}
           onClose={() => setShowSignatureModal(false)}
           onSave={handleSaveSignature}
         />

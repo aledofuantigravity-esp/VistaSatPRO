@@ -68,16 +68,27 @@ export function TaskClosureSection({
       </h2>
 
       {signatureUrl && (
-        <div className="p-3 bg-off-white border border-border inline-block">
-          <p className="text-xs font-bold text-dark-grey mb-1">
-            Firmado por: {task.signer_name || 'Cliente'}
-          </p>
+        <div className="p-3 bg-off-white border border-border rounded-sm w-full sm:w-auto sm:inline-block space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs font-bold text-dark-grey">
+              Firmado por: {task.signer_name || 'Cliente'}
+            </p>
+            {!isDeleted && (
+              <button
+                type="button"
+                onClick={onOpenSignature}
+                className="sm:hidden inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-navy bg-white border border-border rounded-xs hover:border-navy"
+              >
+                <PenTool size={11} /> Actualizar
+              </button>
+            )}
+          </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={signatureUrl}
             alt="Firma cliente"
             onError={() => void handleSignatureError()}
-            className="h-24 bg-white border border-border p-1"
+            className="max-h-24 w-auto max-w-full bg-white border border-border p-1.5 mx-auto sm:mx-0"
           />
         </div>
       )}
