@@ -15,7 +15,39 @@ export interface EquipmentMeterPoint {
   meterColor: number | null;
   total: number | null;
   deltaTotal: number | null;
+  intervalDays: number | null;
+  monthlyRateTotal: number | null;
   status: string;
+}
+
+export type CxcMeterValidationKind =
+  | 'lower_than_previous'
+  | 'suspicious_high_jump';
+
+export interface CxcMeterFieldValidation {
+  field: 'bw' | 'color';
+  kind: CxcMeterValidationKind;
+  enteredValue: number;
+  previousValue: number;
+  previousCode: string;
+  previousDateIso: string;
+  suggestedValue?: number;
+  message: string;
+}
+
+export interface CxcMeterReferencePoint {
+  value: number;
+  code: string;
+  dateIso: string;
+}
+
+export interface CxcMeterValidationResult {
+  warnings: CxcMeterFieldValidation[];
+  latestReference: {
+    bw: CxcMeterReferencePoint | null;
+    color: CxcMeterReferencePoint | null;
+    total: CxcMeterReferencePoint | null;
+  };
 }
 
 export interface EquipmentMaterialHistoryEntry {
@@ -37,6 +69,11 @@ export interface EquipmentHistorySummary {
   completedTasks: number;
   recentIncidents60d: number;
   isRecurrent: boolean;
+  estimatedMonthlyCopies: number | null;
+  estimatedMonthlyBw: number | null;
+  estimatedMonthlyColor: number | null;
+  meterSpanDays: number | null;
+  hasNegativeMeterDelta: boolean;
   tasks: Task[];
   meterHistory: EquipmentMeterPoint[];
   materialsHistory: EquipmentMaterialHistoryEntry[];
@@ -403,10 +440,44 @@ export function isEquipmentTrackedTask(
   return normalizeSerialNumber(task.equipment_sn).length >= 3;
 }
 
+const AVG_DAYS_PER_MONTH = 30.4375;
+const MIN_MONTHLY_ESTIMATE_DAYS = 7;
+const MIN_INTERVAL_RATE_DAYS = 5;
+const SUSPICIOUS_SINGLE_JUMP_COPIES = 150_000;
+
+function computeMonthlyRate(
+  delta: number | null,
+  elapsedDays: number | null,
+  minDays: number
+): number | null {
+  if (delta === null || elapsedDays === null) return null;
+  if (delta < 0 || elapsedDays < minDays) return null;
+  return Math.round((delta / elapsedDays) * AVG_DAYS_PER_MONTH);
+}
+
+function estimateChannelMonthlyRate(
+  pointsAsc: readonly EquipmentMeterPoint[],
+  pickValue: (pt: EquipmentMeterPoint) => number | null
+): number | null {
+  let first: { val: number; ms: number; taskId: string } | null = null;
+  let last: { val: number; ms: number; taskId: string } | null = null;
+  for (const pt of pointsAsc) {
+    const val = pickValue(pt);
+    const ms = Date.parse(pt.dateIso);
+    if (val === null || Number.isNaN(ms)) continue;
+    if (!first) first = { val, ms, taskId: pt.taskId };
+    last = { val, ms, taskId: pt.taskId };
+  }
+  if (!first || !last || first.taskId === last.taskId) return null;
+  const elapsedDays = (last.ms - first.ms) / 86_400_000;
+  return computeMonthlyRate(last.val - first.val, elapsedDays, MIN_MONTHLY_ESTIMATE_DAYS);
+}
+
 /**
  * Construye el historial operativo completo de un equipo por su Nº de Serie
  * (estrictamente CXC no externas y RMA): partes asociados, evolución de
- * contadores CXC con variación entre visitas, piezas sustituidas e indicador de reincidencia.
+ * contadores CXC con variación entre visitas, media mensual estimada,
+ * piezas sustituidas e indicador de reincidencia.
  */
 export function buildEquipmentHistory(
   serial: string,
@@ -425,6 +496,11 @@ export function buildEquipmentHistory(
       completedTasks: 0,
       recentIncidents60d: 0,
       isRecurrent: false,
+      estimatedMonthlyCopies: null,
+      estimatedMonthlyBw: null,
+      estimatedMonthlyColor: null,
+      meterSpanDays: null,
+      hasNegativeMeterDelta: false,
       tasks: [],
       meterHistory: [],
       materialsHistory: [],
@@ -455,32 +531,72 @@ export function buildEquipmentHistory(
   }
 
   const chronologicalAsc = [...matchingTasks].sort((a, b) =>
-    (a.created_at || '').localeCompare(b.created_at || '')
+    (a.completed_at || a.created_at || '').localeCompare(b.completed_at || b.created_at || '')
   );
 
   const meterHistoryAsc: EquipmentMeterPoint[] = [];
   let prevTotal: number | null = null;
+  let prevMs: number | null = null;
+  let hasNegativeMeterDelta = false;
   for (const t of chronologicalAsc) {
     const bw = typeof t.meter_bw === 'number' && Number.isFinite(t.meter_bw) ? t.meter_bw : null;
     const color =
       typeof t.meter_color === 'number' && Number.isFinite(t.meter_color) ? t.meter_color : null;
     if (bw === null && color === null) continue;
     const total = (bw ?? 0) + (color ?? 0);
+    const dateIso = t.completed_at || t.created_at;
+    const curMs = Date.parse(dateIso);
+    const intervalDays =
+      prevMs !== null && !Number.isNaN(curMs)
+        ? Math.max(0, Math.round((curMs - prevMs) / 86_400_000))
+        : null;
+    const exactIntervalDays =
+      prevMs !== null && !Number.isNaN(curMs) ? (curMs - prevMs) / 86_400_000 : null;
     const deltaTotal = prevTotal !== null ? total - prevTotal : null;
+    if (deltaTotal !== null && deltaTotal < 0) {
+      hasNegativeMeterDelta = true;
+    }
+    const monthlyRateTotal = computeMonthlyRate(
+      deltaTotal,
+      exactIntervalDays,
+      MIN_INTERVAL_RATE_DAYS
+    );
     prevTotal = total;
+    if (!Number.isNaN(curMs)) prevMs = curMs;
     meterHistoryAsc.push({
       taskId: t.id,
       code: t.code,
-      dateIso: t.completed_at || t.created_at,
+      dateIso,
       meterBw: bw,
       meterColor: color,
       total,
       deltaTotal,
+      intervalDays,
+      monthlyRateTotal,
       status: normalizeTaskStatus(t.status),
     });
   }
 
   const meterHistory = [...meterHistoryAsc].reverse();
+
+  let meterSpanDays: number | null = null;
+  if (meterHistoryAsc.length >= 2) {
+    const firstMs = Date.parse(meterHistoryAsc[0].dateIso);
+    const lastMs = Date.parse(meterHistoryAsc[meterHistoryAsc.length - 1].dateIso);
+    if (!Number.isNaN(firstMs) && !Number.isNaN(lastMs) && lastMs >= firstMs) {
+      meterSpanDays = Math.round((lastMs - firstMs) / 86_400_000);
+    }
+  }
+
+  const estimatedMonthlyCopies = hasNegativeMeterDelta
+    ? null
+    : estimateChannelMonthlyRate(meterHistoryAsc, (pt) => pt.total);
+  const estimatedMonthlyBw = hasNegativeMeterDelta
+    ? null
+    : estimateChannelMonthlyRate(meterHistoryAsc, (pt) => pt.meterBw);
+  const estimatedMonthlyColor = hasNegativeMeterDelta
+    ? null
+    : estimateChannelMonthlyRate(meterHistoryAsc, (pt) => pt.meterColor);
 
   const materialsHistory: EquipmentMaterialHistoryEntry[] = [];
   for (const t of matchingTasks) {
@@ -517,9 +633,139 @@ export function buildEquipmentHistory(
     completedTasks,
     recentIncidents60d,
     isRecurrent: recentIncidents60d >= 2,
+    estimatedMonthlyCopies,
+    estimatedMonthlyBw,
+    estimatedMonthlyColor,
+    meterSpanDays,
+    hasNegativeMeterDelta,
     tasks: matchingTasks,
     meterHistory,
     materialsHistory,
+  };
+}
+
+function parseNonNegativeMeterInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.round(parsed);
+}
+
+function formatMeterDateShortEs(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  });
+}
+
+function findLatestChannelRef(
+  sortedDesc: readonly EquipmentMeterPoint[],
+  pick: (pt: EquipmentMeterPoint) => number | null
+): CxcMeterReferencePoint | null {
+  for (const pt of sortedDesc) {
+    const val = pick(pt);
+    if (val !== null) {
+      return { value: val, code: pt.code, dateIso: pt.dateIso };
+    }
+  }
+  return null;
+}
+
+function validateSingleMeterChannel(
+  field: 'bw' | 'color',
+  label: string,
+  enteredValue: number | null,
+  previous: CxcMeterReferencePoint | null
+): CxcMeterFieldValidation | null {
+  if (enteredValue === null || !previous) return null;
+  const dateHint = formatMeterDateShortEs(previous.dateIso);
+  const whenStr = dateHint ? `${previous.code} · ${dateHint}` : previous.code;
+
+  if (enteredValue < previous.value) {
+    const timesTen = enteredValue * 10;
+    const isLikelyMissingDigit =
+      enteredValue > 0 &&
+      timesTen >= previous.value &&
+      timesTen <= Math.max(previous.value * 1.5, previous.value + 50_000);
+
+    return {
+      field,
+      kind: 'lower_than_previous',
+      enteredValue,
+      previousValue: previous.value,
+      previousCode: previous.code,
+      previousDateIso: previous.dateIso,
+      suggestedValue: isLikelyMissingDigit ? timesTen : undefined,
+      message: `El contador ${label} (${enteredValue.toLocaleString('es-ES')}) es inferior al último registrado (${previous.value.toLocaleString('es-ES')} en ${whenStr}). ¿Falta un dígito o hubo reinicio?`,
+    };
+  }
+
+  const delta = enteredValue - previous.value;
+  if (previous.value > 0 && delta >= SUSPICIOUS_SINGLE_JUMP_COPIES) {
+    return {
+      field,
+      kind: 'suspicious_high_jump',
+      enteredValue,
+      previousValue: previous.value,
+      previousCode: previous.code,
+      previousDateIso: previous.dateIso,
+      message: `Incremento muy elevado en ${label} (+${delta.toLocaleString('es-ES')} copias respecto a ${previous.value.toLocaleString('es-ES')} en ${whenStr}). Comprueba que no sobre ningún dígito.`,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Valida de forma no bloqueante las lecturas CXC introducidas comparándolas
+ * con el historial registrado para evitar errores de dedo (dígitos omitidos o sobrantes).
+ */
+export function validateCxcMeterReadings(
+  meterHistory: readonly EquipmentMeterPoint[],
+  input: {
+    bwInput: string;
+    colorInput: string;
+    isExternalMachine?: boolean;
+    excludeTaskId?: string;
+  }
+): CxcMeterValidationResult {
+  if (input.isExternalMachine) {
+    return {
+      warnings: [],
+      latestReference: { bw: null, color: null, total: null },
+    };
+  }
+
+  const relevantDesc = [...meterHistory]
+    .filter((pt) => pt.taskId !== input.excludeTaskId)
+    .sort((a, b) => (b.dateIso || '').localeCompare(a.dateIso || ''));
+
+  const latestBw = findLatestChannelRef(relevantDesc, (pt) => pt.meterBw);
+  const latestColor = findLatestChannelRef(relevantDesc, (pt) => pt.meterColor);
+  const latestTotal = findLatestChannelRef(relevantDesc, (pt) => pt.total);
+
+  const bwVal = parseNonNegativeMeterInput(input.bwInput);
+  const colorVal = parseNonNegativeMeterInput(input.colorInput);
+
+  const warnings: CxcMeterFieldValidation[] = [];
+  const bwWarning = validateSingleMeterChannel('bw', 'B/N', bwVal, latestBw);
+  if (bwWarning) warnings.push(bwWarning);
+
+  const colorWarning = validateSingleMeterChannel('color', 'Color', colorVal, latestColor);
+  if (colorWarning) warnings.push(colorWarning);
+
+  return {
+    warnings,
+    latestReference: {
+      bw: latestBw,
+      color: latestColor,
+      total: latestTotal,
+    },
   };
 }
 
@@ -684,6 +930,7 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
     'CXC',
     'RMA',
     'Último Contador Total',
+    'Media Mensual Est.',
     'Notas Técnicas',
   ];
 
@@ -699,6 +946,11 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
       escapeCsvCell(row.cxcCount),
       escapeCsvCell(row.rmaCount),
       escapeCsvCell(row.latestMeterTotal != null ? row.latestMeterTotal : ''),
+      escapeCsvCell(
+        row.history.estimatedMonthlyCopies != null
+          ? row.history.estimatedMonthlyCopies
+          : ''
+      ),
       escapeCsvCell(row.equipment.notes),
     ].join(';')
   );

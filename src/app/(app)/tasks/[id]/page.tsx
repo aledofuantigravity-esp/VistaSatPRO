@@ -990,6 +990,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     onChanged={() => load(true)}
                     onFeedback={showTempMessage}
                     equipmentHistoryCount={equipmentSummary?.totalTasks}
+                    meterHistory={equipmentSummary?.meterHistory}
                     onOpenEquipmentHistory={(sn) => setHistoryModalSerial(sn)}
                   />
                 </MobileCollapsibleSection>

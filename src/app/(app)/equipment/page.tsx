@@ -833,10 +833,19 @@ function EquipmentContent() {
                       </span>
                     )}
                   </div>
-                  <div className="text-mid-grey font-semibold tabular-nums">
-                    {latestMeter
-                      ? `Últ. contador: ${formatNum(latestMeter.total)}`
-                      : `Act.: ${formatDateShort(row.lastActivityAt)}`}
+                  <div className="text-mid-grey font-semibold tabular-nums text-right">
+                    {latestMeter ? (
+                      <>
+                        <span>Últ. contador: {formatNum(latestMeter.total)}</span>
+                        {row.history.estimatedMonthlyCopies != null && (
+                          <span className="block text-[10px] text-petrol font-bold">
+                            ~{formatNum(row.history.estimatedMonthlyCopies)} copias/mes
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      `Act.: ${formatDateShort(row.lastActivityAt)}`
+                    )}
                   </div>
                 </div>
               </div>
@@ -988,8 +997,8 @@ function EquipmentContent() {
                 </div>
               )}
 
-              {/* 4 Mini-KPIs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {/* 5 Mini-KPIs */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <div className="bg-white border border-border rounded-sm p-3">
                   <span className="text-[10px] font-bold uppercase text-mid-grey block">
                     Incidencias CXC/RMA
@@ -1015,6 +1024,38 @@ function EquipmentContent() {
                   </span>
                 </div>
                 <div className="bg-white border border-border rounded-sm p-3">
+                  <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                    Media Mensual Est.
+                  </span>
+                  <span className="text-lg font-extrabold text-petrol tabular-nums">
+                    {selectedRow.history.estimatedMonthlyCopies != null
+                      ? `${formatNum(selectedRow.history.estimatedMonthlyCopies)}/mes`
+                      : '—'}
+                  </span>
+                  {selectedRow.history.estimatedMonthlyCopies != null &&
+                  (selectedRow.history.estimatedMonthlyBw != null ||
+                    selectedRow.history.estimatedMonthlyColor != null) ? (
+                    <span className="text-[10px] text-mid-grey block mt-0.5 tabular-nums">
+                      {[
+                        selectedRow.history.estimatedMonthlyBw != null
+                          ? `B/N ${formatNum(selectedRow.history.estimatedMonthlyBw)}`
+                          : null,
+                        selectedRow.history.estimatedMonthlyColor != null
+                          ? `Col ${formatNum(selectedRow.history.estimatedMonthlyColor)}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  ) : selectedRow.history.meterHistory.length >= 2 ? (
+                    <span className="text-[10px] text-mid-grey block mt-0.5">
+                      {selectedRow.history.hasNegativeMeterDelta
+                        ? 'Reinicio de contador'
+                        : 'Requiere ≥ 7 días'}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="col-span-2 sm:col-span-1 bg-white border border-border rounded-sm p-3">
                   <span className="text-[10px] font-bold uppercase text-mid-grey block">
                     Piezas Sustituidas
                   </span>
@@ -1043,6 +1084,7 @@ function EquipmentContent() {
                           <th className="py-2 px-3 text-right">Color</th>
                           <th className="py-2 px-3 text-right">Total</th>
                           <th className="py-2 px-3 text-right">Variación</th>
+                          <th className="py-2 px-3 text-right">Ritmo/mes</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60 tabular-nums">
@@ -1077,6 +1119,11 @@ function EquipmentContent() {
                                   {pt.deltaTotal.toLocaleString('es-ES')}
                                 </span>
                               )}
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-petrol">
+                              {pt.monthlyRateTotal != null
+                                ? `${pt.monthlyRateTotal.toLocaleString('es-ES')}/m`
+                                : '—'}
                             </td>
                           </tr>
                         ))}

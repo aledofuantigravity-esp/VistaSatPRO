@@ -25,6 +25,7 @@ import {
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
+import { CxcMeterValidationBanner } from '@/components/tasks/CxcMeterValidationBanner';
 import {
   SerialNumberAutocomplete,
   SerialZeroVariationNotice,
@@ -51,7 +52,11 @@ import {
   listTasksBySerialNumber,
   uploadTaskAttachment,
 } from '@/lib/data-service';
-import { buildEquipmentHistory, normalizeSerialNumber } from '@/lib/equipment-history';
+import {
+  buildEquipmentHistory,
+  normalizeSerialNumber,
+  validateCxcMeterReadings,
+} from '@/lib/equipment-history';
 import { searchPartsCatalog } from '@/lib/parts-catalog-helpers';
 import {
   DEPARTMENT_META,
@@ -325,6 +330,17 @@ function NewTaskContent() {
     if (matched.length === 0) return null;
     return buildEquipmentHistory(equipmentSn, matched);
   }, [equipmentSn, serialKey, serialHistoryMatches, trackSerialHere]);
+
+  const cxcMeterValidation = useMemo(() => {
+    if (taskType !== 'cxc_incident') {
+      return validateCxcMeterReadings([], { bwInput: '', colorInput: '' });
+    }
+    return validateCxcMeterReadings(serialHistorySummary?.meterHistory ?? [], {
+      bwInput: meterBw,
+      colorInput: meterColor,
+      isExternalMachine,
+    });
+  }, [taskType, serialHistorySummary, meterBw, meterColor, isExternalMachine]);
 
   const customerRegisteredEquipments = useMemo(() => {
     if (!customerId || !trackSerialHere) return [];
@@ -1478,6 +1494,15 @@ function NewTaskContent() {
                       />
                     </div>
                   </div>
+                  {!isExternalMachine && (
+                    <CxcMeterValidationBanner
+                      validation={cxcMeterValidation}
+                      onApplySuggestion={(field, val) => {
+                        if (field === 'bw') setMeterBw(String(val));
+                        else setMeterColor(String(val));
+                      }}
+                    />
+                  )}
                   {!isExternalMachine && (
                     <p className="text-[11px] text-mid-grey">
                       Se recomienda añadir el nº de copias (B/N o Color).

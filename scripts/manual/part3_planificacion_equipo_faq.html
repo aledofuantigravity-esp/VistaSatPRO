@@ -93,7 +93,7 @@
     <div class="card">
       <h4>Gestión avanzada en la pantalla <code>/parts</code></h4>
       <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li><strong>Conteo de usos y ordenación:</strong> Cada ficha muestra en cuántos partes activos se ha usado (<em>Usado en X partes</em>) y permite ordenar por <em>Nombre A–Z</em> o <em>Más usados</em>, además de exportar todo a <strong>Exportar CSV</strong>.</li>
+        <li><strong>Ficha 360° de Producto / Servicio y conteo de usos:</strong> Pulsa sobre cualquier tarjeta en <code>/parts</code> para abrir su historial completo (unidades usadas, fechas, clientes, enlaces a cada parte y exportación individual en <strong>PDF</strong> o <strong>CSV</strong>).</li>
         <li><strong>Fusionar duplicados (Coord./Admin):</strong> El botón <strong>Fusionar duplicados</strong> permite unir variantes escritas de forma distinta en un producto principal, actualizando automáticamente los partes históricos que los usaban.</li>
         <li><strong>Nota:</strong> Editar nombre/coste en catálogo no modifica los textos de partes ya cerrados salvo que uses la fusión con actualización.</li>
       </ul>
@@ -136,6 +136,10 @@
         <td><strong>PDF Informe para Cliente</strong></td>
         <td>Presentación ejecutiva limpia y corporativa enfocada en el resumen del servicio prestado, sin datos internos sensibles ni métricas privadas de plantilla.</td>
       </tr>
+      <tr>
+        <td><strong>Backup Global Completo (.json)</strong></td>
+        <td><strong>Solo Administradores</strong> (en <code>/reports</code> y en <code>/profile</code>): descarga en 1 clic todos los partes (incluyendo Papelera), clientes, Parque / Reparaciones, catálogo de productos y usuarios.</td>
+      </tr>
     </tbody>
   </table>
 </section>
@@ -166,7 +170,7 @@
       <h4>Parque / Reparaciones CXC/RMA (<code>/equipment</code> · Tech/Admin)</h4>
       <ul style="font-size:7.6pt; margin-bottom:0;">
         <li><strong>Solo CXC y RMA con Nº de Serie:</strong> Cada parte CXC (no externa) o RMA con S/N crea/actualiza la ficha de su máquina (excluye Tareas, Instalaciones/Montajes y externas). Al teclear un S/N nuevo distinto al existente, siempre se crea una nueva ficha.</li>
-        <li><strong>Autocompletado y fusión 00 / 0 inicial:</strong> Detecta duplicados por variación de ceros (ej. <code>08000404100</code> ↔ <code>080004041</code>) para <strong>revisarlos y fusionarlos</strong> unificando partes CXC/RMA e <strong>Historial PDF</strong>.</li>
+        <li><strong>Media mensual, autocompletado y fusión 00 / 0:</strong> Calcula la <strong>media mensual estimada de copias</strong> entre lecturas (visitas con ≥ 7 días), detecta duplicados por variación de ceros (ej. <code>08000404100</code> ↔ <code>080004041</code>) para <strong>fusionarlos</strong> y genera <strong>Historial PDF</strong>.</li>
       </ul>
     </div>
     <div class="card">
@@ -380,6 +384,14 @@
       <tr>
         <td><strong>Un Coordinador no recibe avisos Push o de correo</strong></td>
         <td>Comprueba en <strong>Mi Perfil</strong> (o en <strong>Usuarios y Roles → Notificaciones y Push</strong>) que tiene activadas las notificaciones Push y los tipos de parte de su departamento en este dispositivo.</td>
+      </tr>
+      <tr>
+        <td><strong>Necesito el PDF de todas las máquinas de un cliente o revisar una lectura CXC sospechosa</strong></td>
+        <td>En <strong>Clientes (<code>/customers</code>)</strong>, si el cliente tiene equipos asignados en Parque / Reparaciones, verás el botón <strong>Historial PDF de Parque</strong> junto a su lista de máquinas. Al introducir copias en un parte CXC, si aparece un aviso ámbar por ser menor al contador previo, verifica si faltó un cero (o ignora el aviso si hubo cambio de placa/reinicio).</td>
+      </tr>
+      <tr>
+        <td><strong>Quiero ver qué producto o pieza se usa más y en qué partes concretos</strong></td>
+        <td>En <strong>Productos / Servicios (<code>/parts</code>)</strong> pulsa directamente sobre cualquier producto para abrir su <strong>Ficha 360°</strong> con unidades acumuladas, clientes, fechas y descarga en PDF/CSV. Si eres Admin, en <em>Informes</em> o <em>Mi Perfil</em> puedes descargar un <strong>Backup Global (.json)</strong>.</td>
       </tr>
       <tr>
         <td><strong>No encuentro un albarán o nº de serie antiguo</strong></td>

@@ -12,6 +12,7 @@ import {
   searchEquipmentRows,
   sortEquipmentRows,
   suggestEquipmentsBySerial,
+  validateCxcMeterReadings,
 } from '@/lib/equipment-history';
 import { generateEquipmentHistoryPdfDoc } from '@/lib/equipment-pdf';
 import { extractPdfText } from './helpers/pdf-text';
@@ -427,5 +428,149 @@ describe('equipment-history', () => {
     const rows = buildEquipmentDirectoryRows(equipments, []);
     const found = searchEquipmentRows(rows, '45012957');
     expect(found.map((r) => r.equipment.id)).toEqual(['eq-other']);
+  });
+
+  it('calcula media mensual estimada con mínimo 7 días y bloquea cálculos en reinicios negativos', () => {
+    const tasks30d: Task[] = [
+      makeTask({
+        id: 'm1',
+        code: 'VS-2026-0100',
+        equipment_sn: 'SN-RATE-1',
+        meter_bw: 10000,
+        meter_color: 2000,
+        created_at: '2026-11-01T10:00:00.000Z',
+        completed_at: '2026-11-01T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'm2',
+        code: 'VS-2026-0120',
+        equipment_sn: 'SN-RATE-1',
+        meter_bw: 13000,
+        meter_color: 2600,
+        created_at: '2026-12-01T10:00:00.000Z',
+        completed_at: '2026-12-01T10:00:00.000Z',
+      }),
+    ];
+
+    const rateSummary = buildEquipmentHistory('SN-RATE-1', tasks30d);
+    expect(rateSummary.meterSpanDays).toBe(30);
+    // (3600 / 30) * 30.4375 = 3652.5 -> 3653
+    expect(rateSummary.estimatedMonthlyCopies).toBe(3653);
+    expect(rateSummary.estimatedMonthlyBw).toBe(3044);
+    expect(rateSummary.estimatedMonthlyColor).toBe(609);
+    expect(rateSummary.hasNegativeMeterDelta).toBe(false);
+    expect(rateSummary.meterHistory[0].monthlyRateTotal).toBe(3653);
+
+    // Visitas con solo 2 días de diferencia -> no extrapolan media mensual
+    const shortTasks: Task[] = [
+      makeTask({
+        id: 's1',
+        code: 'VS-2026-0200',
+        equipment_sn: 'SN-SHORT',
+        meter_bw: 1000,
+        meter_color: 0,
+        created_at: '2026-12-10T10:00:00.000Z',
+        completed_at: '2026-12-10T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 's2',
+        code: 'VS-2026-0201',
+        equipment_sn: 'SN-SHORT',
+        meter_bw: 1300,
+        meter_color: 0,
+        created_at: '2026-12-12T10:00:00.000Z',
+        completed_at: '2026-12-12T10:00:00.000Z',
+      }),
+    ];
+    const shortSummary = buildEquipmentHistory('SN-SHORT', shortTasks);
+    expect(shortSummary.estimatedMonthlyCopies).toBeNull();
+    expect(shortSummary.meterHistory[0].monthlyRateTotal).toBeNull();
+
+    // Reinicio negativo
+    const resetTasks: Task[] = [
+      makeTask({
+        id: 'r1',
+        code: 'VS-2026-0300',
+        equipment_sn: 'SN-RESET',
+        meter_bw: 50000,
+        created_at: '2026-11-01T10:00:00.000Z',
+        completed_at: '2026-11-01T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'r2',
+        code: 'VS-2026-0301',
+        equipment_sn: 'SN-RESET',
+        meter_bw: 1200,
+        created_at: '2026-12-01T10:00:00.000Z',
+        completed_at: '2026-12-01T10:00:00.000Z',
+      }),
+    ];
+    const resetSummary = buildEquipmentHistory('SN-RESET', resetTasks);
+    expect(resetSummary.hasNegativeMeterDelta).toBe(true);
+    expect(resetSummary.estimatedMonthlyCopies).toBeNull();
+  });
+
+  it('valida lecturas CXC contra errores de dedo sin bloquear máquina externa ni el propio parte', () => {
+    const history = buildEquipmentHistory('SN-VAL', [
+      makeTask({
+        id: 'v1',
+        code: 'VS-2026-0400',
+        equipment_sn: 'SN-VAL',
+        meter_bw: 45200,
+        meter_color: 12000,
+        created_at: '2026-11-01T10:00:00.000Z',
+        completed_at: '2026-11-01T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'v2',
+        code: 'VS-2026-0410',
+        equipment_sn: 'SN-VAL',
+        meter_bw: 46500,
+        meter_color: 12500,
+        created_at: '2026-12-01T10:00:00.000Z',
+        completed_at: '2026-12-01T10:00:00.000Z',
+      }),
+    ]).meterHistory;
+
+    // Error de cero faltante: 4650 frente a 46500
+    const missingZero = validateCxcMeterReadings(history, {
+      bwInput: '4650',
+      colorInput: '12600',
+    });
+    expect(missingZero.warnings).toHaveLength(1);
+    expect(missingZero.warnings[0]).toMatchObject({
+      field: 'bw',
+      kind: 'lower_than_previous',
+      previousValue: 46500,
+      suggestedValue: 46500,
+    });
+
+    // Salto exagerado (dígito sobrante)
+    const highJump = validateCxcMeterReadings(history, {
+      bwInput: '465000',
+      colorInput: '12600',
+    });
+    expect(highJump.warnings).toHaveLength(1);
+    expect(highJump.warnings[0]).toMatchObject({
+      field: 'bw',
+      kind: 'suspicious_high_jump',
+    });
+
+    // Excluye el propio parte al editar v2 con valor correcto respecto a v1 (45200)
+    const editingV2 = validateCxcMeterReadings(history, {
+      bwInput: '45800',
+      colorInput: '12200',
+      excludeTaskId: 'v2',
+    });
+    expect(editingV2.warnings).toEqual([]);
+    expect(editingV2.latestReference.bw?.value).toBe(45200);
+
+    // Máquina externa desactiva las advertencias
+    const ext = validateCxcMeterReadings(history, {
+      bwInput: '10',
+      colorInput: '5',
+      isExternalMachine: true,
+    });
+    expect(ext.warnings).toEqual([]);
   });
 });

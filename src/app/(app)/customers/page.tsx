@@ -114,6 +114,7 @@ function CustomersContent() {
   const [historyTypeFilter, setHistoryTypeFilter] = useState<TaskType | 'all'>('all');
   const [copiedField, setCopiedField] = useState<'tax' | 'address' | null>(null);
   const [exportingHistoryPdf, setExportingHistoryPdf] = useState(false);
+  const [exportingParkPdf, setExportingParkPdf] = useState(false);
 
   // Modal crear / editar
   const [editing, setEditing] = useState<Customer | null>(null);
@@ -488,6 +489,30 @@ function CustomersContent() {
       });
     } finally {
       setExportingHistoryPdf(false);
+    }
+  };
+
+  const handleExportParkPdf = async () => {
+    if (
+      !selectedCustomer ||
+      !profile ||
+      effectiveScope === 'project' ||
+      customerEquipments.length === 0
+    ) {
+      return;
+    }
+    setExportingParkPdf(true);
+    try {
+      const { downloadCustomerParkPdf } = await import('@/lib/customer-park-pdf');
+      downloadCustomerParkPdf({
+        customer: selectedCustomer,
+        equipments: customerEquipments,
+        tasks: scopedSelectedCustomerTasks,
+        viewer: profile,
+        departmentScope: effectiveScope,
+      });
+    } finally {
+      setExportingParkPdf(false);
     }
   };
 
@@ -1228,10 +1253,23 @@ function CustomersContent() {
 
               {/* Equipos CXC / RMA del cliente */}
               {effectiveScope !== 'project' && customerEquipments.length > 0 && (
-                <div className="space-y-1.5 pt-1 border-t border-border/70">
-                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
-                    <Printer size={13} className="text-magenta" /> Parque / Reparaciones ({customerEquipments.length})
-                  </h3>
+                <div className="space-y-2 pt-1 border-t border-border/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                      <Printer size={13} className="text-magenta" /> Parque / Reparaciones ({customerEquipments.length})
+                    </h3>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      isLoading={exportingParkPdf}
+                      onClick={handleExportParkPdf}
+                      title="Descargar Historial PDF del Parque de máquinas de este cliente"
+                      className="whitespace-nowrap !px-2.5 !py-1 !min-h-[30px] !text-[11px] !gap-1.5"
+                    >
+                      <FileDown size={13} /> Historial PDF de Parque
+                    </Button>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {customerEquipments.map((eq) => (
                       <Link

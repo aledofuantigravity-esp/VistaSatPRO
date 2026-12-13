@@ -139,7 +139,7 @@ export function EquipmentHistoryModal({
           ) : (
             <>
               {/* Mini KPIs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <div className="bg-white border border-border rounded-sm p-3">
                   <span className="text-[10px] font-bold uppercase text-mid-grey block">
                     Intervenciones
@@ -165,6 +165,24 @@ export function EquipmentHistoryModal({
                   </span>
                 </div>
                 <div className="bg-white border border-border rounded-sm p-3">
+                  <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                    Media Mensual Est.
+                  </span>
+                  <span className="text-lg font-extrabold text-petrol tabular-nums">
+                    {summary.estimatedMonthlyCopies != null
+                      ? `${formatNum(summary.estimatedMonthlyCopies)}/mes`
+                      : '—'}
+                  </span>
+                  {summary.estimatedMonthlyCopies == null &&
+                    summary.meterHistory.length >= 2 && (
+                      <span className="text-[10px] text-mid-grey block mt-0.5">
+                        {summary.hasNegativeMeterDelta
+                          ? 'Reinicio de contador'
+                          : 'Requiere ≥ 7 días'}
+                      </span>
+                    )}
+                </div>
+                <div className="col-span-2 sm:col-span-1 bg-white border border-border rounded-sm p-3">
                   <span className="text-[10px] font-bold uppercase text-mid-grey block">
                     Piezas Sustituidas
                   </span>
@@ -193,6 +211,7 @@ export function EquipmentHistoryModal({
                           <th className="py-2 px-3 text-right">Color</th>
                           <th className="py-2 px-3 text-right">Total</th>
                           <th className="py-2 px-3 text-right">Variación</th>
+                          <th className="py-2 px-3 text-right">Ritmo/mes</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60 tabular-nums">
@@ -231,6 +250,11 @@ export function EquipmentHistoryModal({
                                   {pt.deltaTotal.toLocaleString('es-ES')}
                                 </span>
                               )}
+                            </td>
+                            <td className="py-2 px-3 text-right font-semibold text-petrol">
+                              {pt.monthlyRateTotal != null
+                                ? `${pt.monthlyRateTotal.toLocaleString('es-ES')}/m`
+                                : '—'}
                             </td>
                           </tr>
                         ))}

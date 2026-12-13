@@ -218,9 +218,9 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
 
   y += boxHeight + 5;
 
-  // ── 3. 4 Mini-KPIs ────────────────────────────────────────────────────────
+  // ── 3. 5 Mini-KPIs ────────────────────────────────────────────────────────
   const latestMeter = history.meterHistory[0] ?? null;
-  const kpiWidth = (CW - 9) / 4;
+  const kpiWidth = (CW - 12) / 5;
   const kpis = [
     {
       label: 'INCIDENCIAS',
@@ -228,17 +228,25 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       accent: COLOR.NAVY,
     },
     {
-      label: 'ABIERTAS / CERRADAS',
+      label: 'ABIERTAS / CERR.',
       value: `${history.openTasks} / ${history.completedTasks}`,
       accent: COLOR.MAGENTA,
     },
     {
-      label: 'ÚLTIMO CONTADOR',
+      label: 'ÚLT. CONTADOR',
       value: latestMeter ? formatNumber(latestMeter.total) : 'Sin lectura',
       accent: COLOR.PETROL,
     },
     {
-      label: 'PIEZAS SUSTITUIDAS',
+      label: 'MEDIA MENSUAL',
+      value:
+        history.estimatedMonthlyCopies != null
+          ? `${formatNumber(history.estimatedMonthlyCopies)}/m`
+          : '—',
+      accent: COLOR.PETROL,
+    },
+    {
+      label: 'PIEZAS SUST.',
       value: String(history.materialsHistory.length),
       accent: COLOR.NAVY_DARK,
     },
@@ -254,14 +262,14 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
     doc.rect(kx, y, kpiWidth, 1.3, 'F');
 
     doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6.1);
     setText(COLOR.MID_GREY);
-    doc.text(sanitizePdfText(k.label), kx + 3, y + 5.5);
+    doc.text(sanitizePdfText(k.label), kx + 2.5, y + 5.5);
 
     doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(10);
+    doc.setFontSize(9.2);
     setText(COLOR.NAVY_DARK);
-    doc.text(sanitizePdfText(k.value), kx + 3, y + 12.2);
+    doc.text(sanitizePdfText(k.value), kx + 2.5, y + 12.2);
   });
 
   y += 22;
@@ -274,14 +282,15 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       setFill(COLOR.NAVY);
       doc.rect(M, y, CW, 6.5, 'F');
       doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(7.2);
+      doc.setFontSize(7.1);
       setText(COLOR.WHITE);
       doc.text('FECHA', M + 3, y + 4.4);
-      doc.text('PARTE', M + 28, y + 4.4);
-      doc.text('COPIAS B/N', M + 74, y + 4.4, { align: 'right' });
-      doc.text('COPIAS COLOR', M + 108, y + 4.4, { align: 'right' });
-      doc.text('TOTAL', M + 140, y + 4.4, { align: 'right' });
-      doc.text('VARIACIÓN', M + CW - 3, y + 4.4, { align: 'right' });
+      doc.text('PARTE', M + 25, y + 4.4);
+      doc.text('B/N', M + 72, y + 4.4, { align: 'right' });
+      doc.text('COLOR', M + 98, y + 4.4, { align: 'right' });
+      doc.text('TOTAL', M + 125, y + 4.4, { align: 'right' });
+      doc.text('VARIACIÓN', M + 153, y + 4.4, { align: 'right' });
+      doc.text('RITMO/MES', M + CW - 3, y + 4.4, { align: 'right' });
       y += 6.5;
     };
 
@@ -300,35 +309,46 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       doc.line(M, y + 6.2, pageWidth - M, y + 6.2);
 
       doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(7.4);
+      doc.setFontSize(7.2);
       setText(COLOR.DARK_GREY);
       doc.text(formatDateShort(pt.dateIso), M + 3, y + 4.2);
 
       doc.setFont(PDF_FONT, 'bold');
       setText(COLOR.NAVY_DARK);
-      doc.text(sanitizePdfText(pt.code), M + 28, y + 4.2);
+      doc.text(sanitizePdfText(pt.code), M + 25, y + 4.2);
 
       doc.setFont(PDF_FONT, 'normal');
       setText(COLOR.CHARCOAL);
-      doc.text(formatNumber(pt.meterBw), M + 74, y + 4.2, { align: 'right' });
-      doc.text(formatNumber(pt.meterColor), M + 108, y + 4.2, { align: 'right' });
+      doc.text(formatNumber(pt.meterBw), M + 72, y + 4.2, { align: 'right' });
+      doc.text(formatNumber(pt.meterColor), M + 98, y + 4.2, { align: 'right' });
 
       doc.setFont(PDF_FONT, 'bold');
       setText(COLOR.NAVY);
-      doc.text(formatNumber(pt.total), M + 140, y + 4.2, { align: 'right' });
+      doc.text(formatNumber(pt.total), M + 125, y + 4.2, { align: 'right' });
 
       if (pt.deltaTotal === null) {
         setText(COLOR.MID_GREY);
-        doc.text('Inicial', M + CW - 3, y + 4.2, { align: 'right' });
+        doc.text('Inicial', M + 153, y + 4.2, { align: 'right' });
       } else {
         setText(pt.deltaTotal >= 0 ? COLOR.SUCCESS : COLOR.MAGENTA);
         doc.text(
           `${pt.deltaTotal >= 0 ? '+' : ''}${pt.deltaTotal.toLocaleString('es-ES')}`,
-          M + CW - 3,
+          M + 153,
           y + 4.2,
           { align: 'right' }
         );
       }
+
+      doc.setFont(PDF_FONT, 'normal');
+      setText(pt.monthlyRateTotal != null ? COLOR.PETROL : COLOR.MID_GREY);
+      doc.text(
+        pt.monthlyRateTotal != null
+          ? `${pt.monthlyRateTotal.toLocaleString('es-ES')}/m`
+          : '—',
+        M + CW - 3,
+        y + 4.2,
+        { align: 'right' }
+      );
 
       y += 6.2;
     });

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { BarChart3, Download, FileDown, Package, RotateCcw, Shield, Timer } from 'lucide-react';
+import { BarChart3, DatabaseBackup, Download, FileDown, Package, RotateCcw, Shield, Timer } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { useAuth } from '@/hooks/useAuth';
@@ -66,6 +66,8 @@ function ReportsContent() {
   const [showPdfModal, setShowPdfModal] = useState(false);
   const [generatingPdfVariant, setGeneratingPdfVariant] =
     useState<ReportPdfVariant | null>(null);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
 
   // Filtros avanzados (incluye filtro por Tipo de parte)
   const [dateFrom, setDateFrom] = useState('');
@@ -403,6 +405,25 @@ function ReportsContent() {
     }
   };
 
+  const handleExportAdminBackup = async () => {
+    if (profile.role !== 'admin') return;
+    setExportingBackup(true);
+    setBackupFeedback(null);
+    try {
+      const { exportAdminGlobalBackupJson } = await import('@/lib/admin-backup');
+      const { counts } = await exportAdminGlobalBackupJson(profile);
+      setBackupFeedback(
+        `Backup global descargado: ${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios.`
+      );
+    } catch (err) {
+      setBackupFeedback(
+        err instanceof Error ? err.message : 'No se pudo generar la copia de seguridad.'
+      );
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -419,6 +440,17 @@ function ReportsContent() {
           <Button variant="secondary" size="sm" onClick={exportFullPartsCsv}>
             <Download size={15} /> CSV Completo (Partes y Materiales)
           </Button>
+          {profile.role === 'admin' && (
+            <Button
+              variant="secondary"
+              size="sm"
+              isLoading={exportingBackup}
+              onClick={handleExportAdminBackup}
+              title="Descargar copia de seguridad global en JSON (solo Admin)"
+            >
+              <DatabaseBackup size={15} /> Backup Global (.json)
+            </Button>
+          )}
           <Button
             variant="accent"
             size="sm"
@@ -429,6 +461,19 @@ function ReportsContent() {
           </Button>
         </div>
       </div>
+
+      {backupFeedback && (
+        <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-charcoal flex items-center justify-between gap-2 rounded-xs">
+          <span>{backupFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setBackupFeedback(null)}
+            className="text-navy font-bold hover:underline flex-shrink-0"
+          >
+            Ocultar
+          </button>
+        </div>
+      )}
 
       {showPdfModal && (
         <ReportPdfModal

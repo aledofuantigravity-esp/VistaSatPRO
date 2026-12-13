@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Gauge, History, Save } from 'lucide-react';
+import { CxcMeterValidationBanner } from '@/components/tasks/CxcMeterValidationBanner';
 import {
   SerialNumberAutocomplete,
   SerialZeroVariationNotice,
@@ -10,8 +11,15 @@ import { Button } from '@/components/ui/Button';
 import {
   ensureEquipmentFromTask,
   listEquipments,
+  listTasksBySerialNumber,
   updateTaskFields,
 } from '@/lib/data-service';
+import {
+  buildEquipmentHistory,
+  normalizeSerialNumber,
+  validateCxcMeterReadings,
+  type EquipmentMeterPoint,
+} from '@/lib/equipment-history';
 import { useAppCache } from '@/store/app-cache';
 import type { Equipment, Profile, Task } from '@/types/database';
 
@@ -22,6 +30,7 @@ interface CxcMetersSectionProps {
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
   equipmentHistoryCount?: number;
+  meterHistory?: EquipmentMeterPoint[];
   onOpenEquipmentHistory?: (serial: string) => void;
 }
 
@@ -32,6 +41,7 @@ export function CxcMetersSection({
   onChanged,
   onFeedback,
   equipmentHistoryCount,
+  meterHistory,
   onOpenEquipmentHistory,
 }: CxcMetersSectionProps) {
   const cachedEquipments = useAppCache((s) => s.equipments);
@@ -50,7 +60,65 @@ export function CxcMetersSection({
   const [externalMachine, setExternalMachine] = useState(
     Boolean(task.is_external_machine)
   );
+  const [typedSerialMeterHistory, setTypedSerialMeterHistory] = useState<
+    EquipmentMeterPoint[]
+  >([]);
   const [saving, setSaving] = useState(false);
+
+  const normalizedInputSn = normalizeSerialNumber(serialInput);
+  const normalizedSavedSn = normalizeSerialNumber(task.equipment_sn);
+  const usingDifferentTypedSerial =
+    normalizedInputSn.length >= 3 && normalizedInputSn !== normalizedSavedSn;
+
+  useEffect(() => {
+    if (isDeleted || externalMachine || !usingDifferentTypedSerial) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void listTasksBySerialNumber(serialInput, currentUser)
+        .then((res) => {
+          if (!active) return;
+          setTypedSerialMeterHistory(
+            buildEquipmentHistory(serialInput, res).meterHistory
+          );
+        })
+        .catch(() => {
+          if (active) setTypedSerialMeterHistory([]);
+        });
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [
+    isDeleted,
+    externalMachine,
+    usingDifferentTypedSerial,
+    serialInput,
+    currentUser,
+  ]);
+
+  const effectiveMeterHistory = useMemo(() => {
+    if (externalMachine || normalizedInputSn.length < 3) return [];
+    if (usingDifferentTypedSerial) return typedSerialMeterHistory;
+    return meterHistory ?? [];
+  }, [
+    externalMachine,
+    normalizedInputSn,
+    usingDifferentTypedSerial,
+    typedSerialMeterHistory,
+    meterHistory,
+  ]);
+
+  const meterValidation = useMemo(
+    () =>
+      validateCxcMeterReadings(effectiveMeterHistory, {
+        bwInput,
+        colorInput,
+        isExternalMachine: externalMachine,
+        excludeTaskId: task.id,
+      }),
+    [effectiveMeterHistory, bwInput, colorInput, externalMachine, task.id]
+  );
 
   useEffect(() => {
     if (isDeleted || externalMachine) return;
@@ -287,6 +355,16 @@ export function CxcMetersSection({
             </Button>
           )}
         </div>
+
+        {!externalMachine && !isDeleted && (
+          <CxcMeterValidationBanner
+            validation={meterValidation}
+            onApplySuggestion={(field, val) => {
+              if (field === 'bw') setBwInput(String(val));
+              else setColorInput(String(val));
+            }}
+          />
+        )}
 
         {!externalMachine && !isDeleted && (
           <SerialZeroVariationNotice

@@ -93,7 +93,7 @@
     <ul style="font-size:7.75pt; margin-bottom:0;">
       <li><strong>Barra compacta de 4 acciones en línea:</strong> Justo bajo el contacto tienes en una única fila <span class="ui-btn ui-btn-mag">+ Nueva tarea</span>, <span class="ui-btn">Historial PDF</span> (genera el informe corporativo A4 con el historial visible), <span class="ui-btn ui-btn-out">Editar ficha</span> y <strong>Desactivar / Reactivar</strong>.</li>
       <li><strong>WhatsApp en 1 toque:</strong> Para móviles/fijos españoles de 9 dígitos añade automáticamente <code>+34</code> al abrir <code>wa.me</code>. Además puedes copiar CIF o dirección en un clic.</li>
-      <li><strong>Historial filtrado y equipos registrados:</strong> Combina pestaña (<em>Todos / Abiertos / Cerrados</em>), tipo y buscador interno; en división <em>Tech</em> muestra también los <strong>Equipos CXC/RMA registrados</strong> del cliente para saltar a su ficha en 1 clic.</li>
+      <li><strong>Historial filtrado y Parque de Máquinas del cliente:</strong> Combina pestaña (<em>Todos / Abiertos / Cerrados</em>), tipo y buscador interno; en división <em>Tech</em> (o vista Global) si el cliente tiene equipos CXC/RMA registrados aparece el bloque <strong>Parque / Reparaciones</strong> con el botón contextual <span class="ui-btn">Historial PDF de Parque</span> para descargar su dossier completo de máquinas, contadores y media mensual.</li>
     </ul>
   </div>
 
@@ -371,10 +371,11 @@
   </figure>
 
   <div class="card">
-    <h4>Reglas CXC y Ficha / Historial por Nº de Serie</h4>
+    <h4>Reglas CXC, Validación Inteligente y Media Mensual por S/N</h4>
     <ul style="font-size:7.8pt; margin-bottom:0;">
       <li><strong>CXC normal vs. Máquina externa:</strong> Sin check, el <strong>Nº de Serie</strong> es obligatorio al cerrar (copias recomendadas). Con <strong>☑ Máquina externa</strong> marcado (y guardado), queda exento de S/N y copias en ficha y PDF.</li>
-      <li><strong>Historial completo del equipo por S/N:</strong> En cualquier parte con Nº de Serie aparece el botón <strong>Historial equipo</strong> (resaltado si es <em>Reincidente</em>: ≥ 2 incidencias RMA/CXC en 60 días). Al abrirlo muestra KPIs, <strong>evolución de contadores B/N y Color</strong> con variación entre visitas, <strong>piezas sustituidas anteriormente</strong> y acceso a cada parte previo.</li>
+      <li><strong>Validación inteligente contra errores de dedo:</strong> Al introducir Copias B/N o Color, el sistema compara con la última lectura guardada para ese S/N y muestra un aviso ámbar <em>no bloqueante</em> si el número es inferior (por si faltó un cero, con botón rápido <em>Usar…</em>) o si el salto es inusualmente alto.</li>
+      <li><strong>Historial del equipo y media mensual estimada:</strong> El botón <strong>Historial equipo</strong> (resaltado si es <em>Reincidente</em>: ≥ 2 incidencias en 60 días) muestra KPIs, <strong>media mensual estimada de copias</strong> (con mínimo 7 días entre lecturas), ritmo por visita, variación B/N–Color y piezas sustituidas.</li>
     </ul>
   </div>
 
@@ -406,7 +407,7 @@
     <div class="card">
       <h4>Firma Digital, PDF Dual y Auditoría</h4>
       <ul style="font-size:7.75pt; margin-bottom:0;">
-        <li><strong>Firma del cliente:</strong> Recoge firma táctil en pantalla junto al nombre del firmante.</li>
+        <li><strong>Firma digital del cliente (optimizada en Smartphone):</strong> Recoge firma táctil con nombre del firmante. En móvil permite abrir el <strong>lienzo amplio a pantalla completa</strong> (ideal en horizontal), incluye botón <strong>Deshacer trazo</strong> y realiza recorte automático limpio para el PDF.</li>
         <li><strong>Parte PDF (Interno vs. Cliente · estética Shop Vistalegre):</strong> Todos los PDFs (partes, informes, calendario e historial de cliente) utilizan tipografía oficial <em>Poppins</em> e identidad azul marino y magenta. Los Coord./Admin eligen versión <strong>Cliente</strong> o <strong>Interno</strong>; en CXC con check externo imprime <code>Nº DE SERIE (MÁQUINA EXTERNA)</code>.</li>
         <li><strong>Modificar datos (con buscador de cliente):</strong> Botón superior en la ficha (Coord./Admin) para editar cliente mediante buscador inteligente, equipo, fechas, departamento o check de Máquina externa.</li>
       </ul>

@@ -7,6 +7,7 @@ import {
   BellRing,
   BookOpen,
   Check,
+  DatabaseBackup,
   Download,
   ExternalLink,
   KeyRound,
@@ -43,7 +44,7 @@ import {
   type PushSubscriptionRecord,
 } from '@/types/database';
 
-const MANUAL_PDF_URL = '/docs/Manual_Usuario_VistaSatPRO.pdf?v=20261213-3';
+const MANUAL_PDF_URL = '/docs/Manual_Usuario_VistaSatPRO.pdf?v=20261213-4';
 
 export default function ProfilePage() {
   return <ProfileContent />;
@@ -105,6 +106,34 @@ function ProfileContentInner({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPass, setChangingPass] = useState(false);
   const [passMsg, setPassMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
+    null
+  );
+
+  const handleDownloadAdminBackup = async () => {
+    if (profile.role !== 'admin') return;
+    setExportingBackup(true);
+    setBackupFeedback(null);
+    try {
+      const { exportAdminGlobalBackupJson } = await import('@/lib/admin-backup');
+      const { filename, counts } = await exportAdminGlobalBackupJson(profile);
+      setBackupFeedback({
+        type: 'ok',
+        text: `Descargado ${filename} (${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios).`,
+      });
+    } catch (err) {
+      setBackupFeedback({
+        type: 'err',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'No se pudo descargar la copia de seguridad global.',
+      });
+    } finally {
+      setExportingBackup(false);
+    }
+  };
 
   const loadSubs = useCallback(async () => {
     await Promise.resolve();
@@ -605,6 +634,45 @@ function ProfileContentInner({
         )}
       </div>
 
+      {/* Copia de seguridad global (solo Administradores) */}
+      {profile.role === 'admin' && (
+        <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
+          <div className="flex items-center gap-2 border-b border-border pb-3">
+            <DatabaseBackup size={18} className="text-magenta" />
+            <div>
+              <h2 className="text-base font-bold text-charcoal">
+                Copia de Seguridad Global (Admin)
+              </h2>
+              <p className="text-xs text-mid-grey">
+                Descarga en 1 clic un respaldo completo en JSON con todos los partes (incluyendo Papelera), clientes, Parque / Reparaciones, catálogo de productos y usuarios.
+              </p>
+            </div>
+          </div>
+          {backupFeedback && (
+            <p
+              className={`text-xs px-3 py-2 border-l-4 rounded-xs ${
+                backupFeedback.type === 'ok'
+                  ? 'bg-emerald-50 border-success text-charcoal'
+                  : 'bg-red-50 border-danger text-danger'
+              }`}
+            >
+              {backupFeedback.text}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              isLoading={exportingBackup}
+              onClick={handleDownloadAdminBackup}
+            >
+              <DatabaseBackup size={14} /> Descargar Backup Completo (.json)
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Manual de Usuario oficial (PDF) */}
       <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
         <div className="flex items-center gap-2 border-b border-border pb-3">
@@ -612,7 +680,7 @@ function ProfileContentInner({
           <div>
             <h2 className="text-base font-bold text-charcoal">Manual de Usuario (PDF)</h2>
             <p className="text-xs text-mid-grey">
-              Guía práctica por roles y departamentos: cómo abrir partes, crear clientes, Máquina externa CXC, catálogo automático, calendario y dudas frecuentes.
+              Guía práctica por roles y departamentos: cómo abrir partes, crear clientes, validación CXC y media mensual, parque del cliente, buscador 360°, firma móvil, calendario y dudas frecuentes.
             </p>
           </div>
         </div>
