@@ -383,7 +383,7 @@ export function GlobalSearch({
       const deptLabel = DEPARTMENT_META[resolveDepartment(part.department)].label;
       rawEntries.push({
         key: `part-${part.id}`,
-        href: `/parts?q=${encodeURIComponent(part.ref || part.name)}`,
+        href: `/parts?selected=${encodeURIComponent(part.id)}`,
         group: 'Productos / Servicios',
         title: part.name,
         subtitle:

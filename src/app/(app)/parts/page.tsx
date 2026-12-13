@@ -1,19 +1,38 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowUpDown,
+  Building2,
+  Calendar,
   Download,
+  ExternalLink,
+  FileDown,
   GitMerge,
   Package,
   Pencil,
   Plus,
   Power,
+  Printer,
   Search,
+  SlidersHorizontal,
+  StickyNote,
   Trash2,
+  User,
+  Wrench,
   X,
 } from 'lucide-react';
+import { StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -28,25 +47,50 @@ import {
   createPartCatalogItem,
   deletePartCatalogItem,
   listPartsCatalog,
-  listPartsUsageCounts,
+  listPartsUsageStats,
+  listPartUsageHistory,
   mergeCatalogParts,
   updatePartCatalogItem,
 } from '@/lib/data-service';
+import { downloadPartHistoryPdf } from '@/lib/part-history-pdf';
 import {
   buildPartsCatalogCsv,
+  buildPartUsageCsv,
   searchPartsCatalog,
   sortPartsCatalog,
   type PartCatalogSortOption,
+  type PartUsageHistorySummary,
+  type PartUsageStat,
 } from '@/lib/parts-catalog-helpers';
+import { normalizeSearchText } from '@/lib/search-helpers';
 import { useAppCache } from '@/store/app-cache';
 import type { Department, PartCatalogItem } from '@/types/database';
 
+function formatDateShort(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  });
+}
+
 export default function PartsCatalogPage() {
-  return <PartsCatalogContent />;
+  return (
+    <Suspense fallback={null}>
+      <PartsCatalogContent />
+    </Suspense>
+  );
 }
 
 function PartsCatalogContent() {
   const { profile } = useAuth();
+  const searchParams = useSearchParams();
+  const selectedParam = searchParams.get('selected');
+  const queryParam = searchParams.get('q');
+
   const cachedParts = useAppCache((s) => s.partsCatalog);
   const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
   const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
@@ -62,8 +106,33 @@ function PartsCatalogContent() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
   const [sortBy, setSortBy] = useState<PartCatalogSortOption>('name_asc');
-  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [usageStats, setUsageStats] = useState<Record<string, PartUsageStat>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const usageCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const [id, st] of Object.entries(usageStats)) {
+      map[id] = st.taskCount;
+    }
+    return map;
+  }, [usageStats]);
+
+  const activeSecondaryFiltersCount =
+    (categoryFilter !== 'all' ? 1 : 0) +
+    (statusFilter !== 'active' ? 1 : 0) +
+    (sortBy !== 'name_asc' ? 1 : 0);
+
+  // Ficha 360° de Producto / Servicio
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [detailSummary, setDetailSummary] = useState<PartUsageHistorySummary | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailStateFilter, setDetailStateFilter] = useState<'all' | 'open' | 'closed'>('all');
+  const [detailSourceFilter, setDetailSourceFilter] = useState<
+    'all' | 'material' | 'installation_product'
+  >('all');
+  const [detailSearch, setDetailSearch] = useState('');
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   // Modal creación / edición
   const [showModal, setShowModal] = useState(false);
@@ -95,10 +164,10 @@ function PartsCatalogContent() {
       setParts(res.parts);
       setMigrationPending(Boolean(res.migrationPending));
       if (res.parts.length > 0 && !res.migrationPending) {
-        const counts = await listPartsUsageCounts(res.parts);
-        setUsageCounts(counts);
+        const stats = await listPartsUsageStats(res.parts);
+        setUsageStats(stats);
       } else {
-        setUsageCounts({});
+        setUsageStats({});
       }
     } finally {
       setLoading(false);
@@ -111,12 +180,117 @@ function PartsCatalogContent() {
   }, [load]);
 
   useEffect(() => {
-    const initialQ = new URLSearchParams(window.location.search).get('q');
-    if (initialQ) {
-      const t = setTimeout(() => setSearch(initialQ), 0);
-      return () => clearTimeout(t);
+    if (!queryParam) return;
+    const t = setTimeout(() => setSearch(queryParam), 0);
+    return () => clearTimeout(t);
+  }, [queryParam]);
+
+  useEffect(() => {
+    if (!selectedParam) return;
+    const t = setTimeout(() => {
+      setDetailStateFilter('all');
+      setDetailSourceFilter('all');
+      setDetailSearch('');
+      setSelectedPartId(selectedParam);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [selectedParam]);
+
+  const selectedPart = useMemo(
+    () => (selectedPartId ? parts.find((p) => p.id === selectedPartId) || null : null),
+    [parts, selectedPartId]
+  );
+
+  const viewerId = profile?.id;
+  const viewerRole = profile?.role;
+  const viewerDept = profile?.department ?? null;
+
+  useEffect(() => {
+    if (!selectedPart) {
+      const clearT = setTimeout(() => {
+        setDetailSummary(null);
+        setLoadingDetail(false);
+      }, 0);
+      return () => clearTimeout(clearT);
+    }
+
+    let cancelled = false;
+    const startT = setTimeout(() => {
+      setLoadingDetail(true);
+      const viewerArg =
+        viewerId && viewerRole
+          ? { id: viewerId, role: viewerRole, department: viewerDept }
+          : undefined;
+      void listPartUsageHistory(selectedPart, viewerArg)
+        .then((summary) => {
+          if (!cancelled) setDetailSummary(summary);
+        })
+        .catch(() => {
+          if (!cancelled) setDetailSummary(null);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingDetail(false);
+        });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(startT);
+    };
+  }, [selectedPart, viewerId, viewerRole, viewerDept]);
+
+  const closePartDetail = useCallback(() => {
+    setSelectedPartId(null);
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('selected')
+    ) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('selected');
+      window.history.replaceState(null, '', url.pathname + url.search);
     }
   }, []);
+
+  const filteredDetailEntries = useMemo(() => {
+    if (!detailSummary) return [];
+    const normQ = normalizeSearchText(detailSearch);
+    return detailSummary.entries.filter((entry) => {
+      if (
+        detailStateFilter === 'open' &&
+        (entry.taskStatus === 'completed' || entry.taskStatus === 'cancelled')
+      ) {
+        return false;
+      }
+      if (
+        detailStateFilter === 'closed' &&
+        entry.taskStatus !== 'completed' &&
+        entry.taskStatus !== 'cancelled'
+      ) {
+        return false;
+      }
+      if (detailSourceFilter !== 'all' && entry.source !== detailSourceFilter) {
+        return false;
+      }
+      if (normQ) {
+        const hay = normalizeSearchText(
+          [
+            entry.taskCode,
+            entry.customerName,
+            entry.customerCity,
+            entry.technicianName,
+            entry.equipmentRef,
+            entry.equipmentSn,
+            entry.crmDeliveryNote,
+            entry.problemDesc,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        );
+        if (!hay.includes(normQ)) return false;
+      }
+      return true;
+    });
+  }, [detailSummary, detailStateFilter, detailSourceFilter, detailSearch]);
 
   const scopedParts = useMemo(
     () => filterPartsByDepartmentScope(parts, effectiveScope),
@@ -297,6 +471,46 @@ function PartsCatalogContent() {
     }
   };
 
+  const openPartDetail = (p: PartCatalogItem) => {
+    setDetailStateFilter('all');
+    setDetailSourceFilter('all');
+    setDetailSearch('');
+    setSelectedPartId(p.id);
+  };
+
+  const handleExportPartUsageCsv = (part: PartCatalogItem, summary: PartUsageHistorySummary) => {
+    const csv = buildPartUsageCsv(part, summary);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const slug = (part.ref || part.name)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 32);
+    a.download = `VistaSatPRO_producto_${slug || 'detalle'}_${new Date()
+      .toISOString()
+      .slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportPartHistoryPdf = (part: PartCatalogItem, summary: PartUsageHistorySummary) => {
+    setExportingPdf(true);
+    try {
+      downloadPartHistoryPdf({
+        part,
+        summary,
+        viewer: profile,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const handleExportCsv = () => {
     const csv = buildPartsCatalogCsv(filtered, usageCounts);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -399,55 +613,78 @@ function PartsCatalogContent() {
         </div>
       </div>
 
-      {/* Buscador y filtros */}
+      {/* Buscador y filtros (plegables en Smartphone, idénticos en PC) */}
       <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-        <div className="relative sm:col-span-2">
-          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar producto o servicio por nombre, referencia o categoría..."
-            className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal"
-          />
-        </div>
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
-          aria-label="Filtrar por categoría"
-        >
-          <option value="all">Todas las categorías</option>
-          {categories.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
-          className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
-          aria-label="Filtrar por estado"
-        >
-          <option value="active">Solo activos</option>
-          <option value="inactive">Inactivos</option>
-          <option value="all">Todos</option>
-        </select>
-        <div className="relative">
-          <ArrowUpDown
-            size={14}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
-          />
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as PartCatalogSortOption)}
-            className="w-full pl-8 pr-3 py-2.5 bg-white border border-border text-sm text-charcoal"
-            aria-label="Ordenar catálogo"
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <div className="relative flex-1 min-w-0">
+            <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar producto o servicio por nombre, referencia o categoría..."
+              className="w-full pl-10 pr-3 py-2.5 bg-white border border-border text-charcoal"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            aria-expanded={mobileFiltersOpen}
+            className={`sm:hidden inline-flex items-center gap-1.5 px-3 py-2.5 border text-xs font-bold rounded-xs flex-shrink-0 transition-colors ${
+              mobileFiltersOpen || activeSecondaryFiltersCount > 0
+                ? 'bg-navy text-white border-navy'
+                : 'bg-white text-charcoal border-border'
+            }`}
           >
-            <option value="name_asc">Orden: Nombre A–Z</option>
-            <option value="usage_desc">Orden: Más usados</option>
+            <SlidersHorizontal size={14} />
+            <span>Filtros</span>
+            {activeSecondaryFiltersCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-magenta text-white leading-none tabular-nums">
+                {activeSecondaryFiltersCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div className={mobileFiltersOpen ? 'contents' : 'hidden sm:contents'}>
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
+            aria-label="Filtrar por categoría"
+          >
+            <option value="all">Todas las categorías</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
           </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
+            className="px-3 py-2.5 bg-white border border-border text-sm text-charcoal"
+            aria-label="Filtrar por estado"
+          >
+            <option value="active">Solo activos</option>
+            <option value="inactive">Inactivos</option>
+            <option value="all">Todos</option>
+          </select>
+          <div className="relative">
+            <ArrowUpDown
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
+            />
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as PartCatalogSortOption)}
+              className="w-full pl-8 pr-3 py-2.5 bg-white border border-border text-sm text-charcoal"
+              aria-label="Ordenar catálogo"
+            >
+              <option value="name_asc">Orden: Nombre A–Z</option>
+              <option value="usage_desc">Orden: Más usados</option>
+            </select>
+          </div>
         </div>
       </div>
 
@@ -468,11 +705,23 @@ function PartsCatalogContent() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filtered.map((p) => {
             const deptMeta = DEPARTMENT_META[resolveDepartment(p.department)];
+            const stat = usageStats[p.id];
+            const partsCount = stat?.taskCount ?? 0;
+            const totalUnits = stat?.totalUnits ?? 0;
             return (
               <div
                 key={p.id}
-                className={`bg-white rounded-md shadow-card p-4 border-l-4 flex flex-col justify-between gap-3 ${
-                  p.is_active ? 'border-navy' : 'border-light-grey opacity-65'
+                role="button"
+                tabIndex={0}
+                onClick={() => openPartDetail(p)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openPartDetail(p);
+                  }
+                }}
+                className={`bg-white rounded-md shadow-card p-4 border border-border/60 border-l-4 flex flex-col justify-between gap-3 cursor-pointer hover:border-navy/50 transition-all ${
+                  p.is_active ? 'border-l-navy' : 'border-l-light-grey opacity-65'
                 }`}
               >
                 <div className="space-y-1.5">
@@ -511,17 +760,22 @@ function PartsCatalogContent() {
                     </span>
                     <span
                       className={`px-2 py-0.5 text-[11px] font-bold rounded-xs tabular-nums ${
-                        (usageCounts[p.id] ?? 0) > 0
+                        partsCount > 0
                           ? 'bg-navy/10 text-navy'
                           : 'bg-off-white text-mid-grey'
                       }`}
                     >
-                      Usado en {usageCounts[p.id] ?? 0} parte{(usageCounts[p.id] ?? 0) === 1 ? '' : 's'}
+                      {partsCount > 0
+                        ? `Usado en ${partsCount} parte${partsCount === 1 ? '' : 's'} · ${totalUnits} ud${totalUnits === 1 ? '' : 's'}.`
+                        : 'Sin usos registrados'}
                     </span>
                   </div>
 
                   {isCoord && (
-                    <div className="flex items-center gap-3">
+                    <div
+                      className="flex items-center gap-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() => openEdit(p)}
@@ -692,6 +946,447 @@ function PartsCatalogContent() {
           </div>
         </div>
       )}
+
+      {/* ── MODAL FICHA 360° PRODUCTO / SERVICIO ──────────────────────────────── */}
+      {selectedPart && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-5"
+          onClick={closePartDetail}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="part-360-title"
+        >
+          <div
+            className="w-full max-w-4xl max-h-[92vh] bg-white border border-border rounded-md shadow-elevated flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Cabecera azul corporativa */}
+            <div className="bg-navy text-white px-4 py-3.5 sm:px-5 sm:py-4 border-b-4 border-magenta flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="px-2 py-0.5 bg-white/15 text-white text-[10px] font-extrabold uppercase rounded-xs">
+                    {DEPARTMENT_META[resolveDepartment(selectedPart.department)].label}
+                  </span>
+                  {selectedPart.ref && (
+                    <span className="px-2 py-0.5 bg-white text-navy text-[10px] font-extrabold rounded-xs">
+                      Ref: {selectedPart.ref}
+                    </span>
+                  )}
+                  {selectedPart.category && (
+                    <span className="px-2 py-0.5 bg-magenta text-white text-[10px] font-bold uppercase rounded-xs">
+                      {selectedPart.category}
+                    </span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-xs ${
+                      selectedPart.is_active
+                        ? 'bg-success text-white'
+                        : 'bg-white/25 text-white'
+                    }`}
+                  >
+                    {selectedPart.is_active ? 'Activo' : 'Inactivo'}
+                  </span>
+                </div>
+                <h2 id="part-360-title" className="text-lg sm:text-xl font-extrabold mt-1">
+                  {selectedPart.name}
+                </h2>
+                <p className="text-xs text-white/80 mt-0.5">
+                  {[
+                    selectedPart.unit_cost != null
+                      ? `Coste orientativo: ${selectedPart.unit_cost.toFixed(2)} € / ud.`
+                      : 'Sin coste orientativo definido',
+                    detailSummary?.firstUsedAt
+                      ? `Primer uso: ${formatDateShort(detailSummary.firstUsedAt)}`
+                      : null,
+                    detailSummary?.lastUsedAt
+                      ? `Último uso: ${formatDateShort(detailSummary.lastUsedAt)}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePartDetail}
+                aria-label="Cerrar ficha de producto"
+                className="p-1.5 text-white/80 hover:text-white hover:bg-white/10 rounded-xs"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 sm:space-y-5 bg-bg-app">
+              {/* Barra de acciones */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  disabled={loadingDetail || !detailSummary}
+                  isLoading={exportingPdf}
+                  onClick={() =>
+                    detailSummary && handleExportPartHistoryPdf(selectedPart, detailSummary)
+                  }
+                  className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                >
+                  <FileDown size={13} /> Historial PDF
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={loadingDetail || !detailSummary || detailSummary.entries.length === 0}
+                  onClick={() =>
+                    detailSummary && handleExportPartUsageCsv(selectedPart, detailSummary)
+                  }
+                  className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                >
+                  <Download size={13} /> Exportar CSV
+                </Button>
+                {isCoord && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEdit(selectedPart)}
+                    className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                  >
+                    <Pencil size={13} /> Editar ficha
+                  </Button>
+                )}
+                {isCoord && (
+                  <Button
+                    type="button"
+                    variant={selectedPart.is_active ? 'danger' : 'primary'}
+                    size="sm"
+                    onClick={() => void handleToggleActive(selectedPart)}
+                    className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                  >
+                    <Power size={13} />
+                    {selectedPart.is_active ? 'Desactivar' : 'Reactivar'}
+                  </Button>
+                )}
+              </div>
+
+              {selectedPart.notes?.trim() && (
+                <div className="bg-white border border-border border-l-4 border-l-petrol rounded-sm p-3 text-xs text-charcoal flex items-start gap-2">
+                  <StickyNote size={15} className="text-petrol flex-shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block text-[11px] uppercase text-navy">
+                      Notas técnicas / compatibilidad
+                    </strong>
+                    <p className="mt-0.5 whitespace-pre-wrap">{selectedPart.notes}</p>
+                  </div>
+                </div>
+              )}
+
+              {loadingDetail && !detailSummary ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-20 bg-white border border-border rounded-sm animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : detailSummary ? (
+                <>
+                  {/* 4 Mini-KPIs */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="bg-white border border-border rounded-sm p-3">
+                      <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                        Unidades usadas
+                      </span>
+                      <span className="text-lg font-extrabold text-magenta tabular-nums">
+                        {detailSummary.totalUnits}
+                      </span>
+                      <span className="block text-[10px] text-mid-grey mt-0.5 tabular-nums">
+                        Repuestos: {detailSummary.materialUnits} · Instal.:{' '}
+                        {detailSummary.installationUnits}
+                      </span>
+                    </div>
+                    <div className="bg-white border border-border rounded-sm p-3">
+                      <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                        Partes (Ab. / Cerr.)
+                      </span>
+                      <span className="text-lg font-extrabold text-navy tabular-nums">
+                        {detailSummary.totalTasks}
+                      </span>
+                      <span className="block text-[10px] text-mid-grey mt-0.5 tabular-nums">
+                        {detailSummary.openTasks} abiertas · {detailSummary.completedTasks} cerradas
+                      </span>
+                    </div>
+                    <div className="bg-white border border-border rounded-sm p-3">
+                      <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                        Coste acumulado
+                      </span>
+                      <span className="text-lg font-extrabold text-charcoal tabular-nums">
+                        {detailSummary.totalEstimatedCost != null
+                          ? `${detailSummary.totalEstimatedCost.toFixed(2)} €`
+                          : '—'}
+                      </span>
+                      <span className="block text-[10px] text-mid-grey mt-0.5">
+                        {selectedPart.unit_cost != null
+                          ? `${selectedPart.unit_cost.toFixed(2)} € / ud.`
+                          : 'Sin tarifa base'}
+                      </span>
+                    </div>
+                    <div className="bg-white border border-border rounded-sm p-3">
+                      <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                        Último uso
+                      </span>
+                      <span className="text-lg font-extrabold text-navy tabular-nums">
+                        {formatDateShort(detailSummary.lastUsedAt)}
+                      </span>
+                      <span className="block text-[10px] text-mid-grey mt-0.5 tabular-nums">
+                        1º uso: {formatDateShort(detailSummary.firstUsedAt)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Top Clientes y Equipos asociados */}
+                  {(detailSummary.topCustomers.length > 0 ||
+                    detailSummary.topEquipments.length > 0) && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {detailSummary.topCustomers.length > 0 && (
+                        <section className="bg-white border border-border rounded-sm p-3 space-y-2">
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                            <Building2 size={13} className="text-magenta" /> Principales clientes
+                          </h3>
+                          <ul className="divide-y divide-border/60 text-xs">
+                            {detailSummary.topCustomers.map((c) => (
+                              <li
+                                key={`${c.customerId || c.customerName}`}
+                                className="py-1.5 flex items-center justify-between gap-2"
+                              >
+                                {c.customerId ? (
+                                  <Link
+                                    href={`/customers?selected=${encodeURIComponent(c.customerId)}`}
+                                    className="font-semibold text-navy hover:underline truncate"
+                                  >
+                                    {c.customerName}
+                                  </Link>
+                                ) : (
+                                  <span className="font-semibold text-charcoal truncate">
+                                    {c.customerName}
+                                  </span>
+                                )}
+                                <span className="text-[11px] font-bold text-dark-grey flex-shrink-0 tabular-nums">
+                                  {c.totalUnits} ud{c.totalUnits === 1 ? '' : 's'}. ({c.taskCount} parte
+                                  {c.taskCount === 1 ? '' : 's'})
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
+
+                      {detailSummary.topEquipments.length > 0 && (
+                        <section className="bg-white border border-border rounded-sm p-3 space-y-2">
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                            <Printer size={13} className="text-magenta" /> Equipos asociados
+                          </h3>
+                          <ul className="divide-y divide-border/60 text-xs">
+                            {detailSummary.topEquipments.map((eq, idx) => (
+                              <li
+                                key={`${eq.serialNumber || eq.model}-${idx}`}
+                                className="py-1.5 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-charcoal truncate">
+                                    {eq.model}
+                                  </p>
+                                  {eq.serialNumber && (
+                                    <Link
+                                      href={`/equipment?q=${encodeURIComponent(eq.serialNumber)}`}
+                                      className="text-[11px] font-bold text-navy hover:underline"
+                                    >
+                                      S/N {eq.serialNumber}
+                                    </Link>
+                                  )}
+                                </div>
+                                <span className="text-[11px] font-bold text-dark-grey flex-shrink-0 tabular-nums">
+                                  {eq.totalUnits} ud{eq.totalUnits === 1 ? '' : 's'}.
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Historial cronológico de partes */}
+                  <section className="bg-white border border-border rounded-sm overflow-hidden">
+                    <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+                        <Wrench size={14} className="text-magenta" /> Historial de usos en partes (
+                        {filteredDetailEntries.length}
+                        {filteredDetailEntries.length !== detailSummary.entries.length
+                          ? ` de ${detailSummary.entries.length}`
+                          : ''}
+                        )
+                      </h3>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                        <div className="inline-flex border border-border rounded-xs overflow-hidden bg-white">
+                          {(
+                            [
+                              { id: 'all', label: 'Todos' },
+                              { id: 'open', label: 'Abiertos' },
+                              { id: 'closed', label: 'Cerrados' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setDetailStateFilter(opt.id)}
+                              className={`px-2 py-1 ${
+                                detailStateFilter === opt.id
+                                  ? 'bg-navy text-white'
+                                  : 'text-dark-grey hover:bg-off-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="inline-flex border border-border rounded-xs overflow-hidden bg-white">
+                          {(
+                            [
+                              { id: 'all', label: 'Todo origen' },
+                              { id: 'material', label: 'Repuestos' },
+                              { id: 'installation_product', label: 'Instalación' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setDetailSourceFilter(opt.id)}
+                              className={`px-2 py-1 ${
+                                detailSourceFilter === opt.id
+                                  ? 'bg-magenta text-white'
+                                  : 'text-dark-grey hover:bg-off-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {detailSummary.entries.length > 0 && (
+                      <div className="p-2.5 border-b border-border/60 bg-white">
+                        <div className="relative">
+                          <Search
+                            size={14}
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mid-grey"
+                          />
+                          <input
+                            type="search"
+                            value={detailSearch}
+                            onChange={(e) => setDetailSearch(e.target.value)}
+                            placeholder="Filtrar usos por cliente, código de parte, S/N, técnico o albarán CRM..."
+                            className="w-full pl-8 pr-3 py-1.5 bg-bg-input border border-border text-xs text-charcoal rounded-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {filteredDetailEntries.length === 0 ? (
+                      <p className="p-4 text-xs text-mid-grey">
+                        {detailSummary.entries.length === 0
+                          ? 'Este producto o servicio todavía no aparece usado en ningún parte activo.'
+                          : 'Ningún uso coincide con los filtros seleccionados.'}
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-border/60">
+                        {filteredDetailEntries.map((entry) => (
+                          <div
+                            key={entry.id}
+                            className="p-3.5 space-y-1.5 hover:bg-off-white/40 transition-colors"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-extrabold text-navy">
+                                  {entry.taskCode}
+                                </span>
+                                <TaskTypeBadge
+                                  taskType={entry.taskType}
+                                  department={entry.department}
+                                />
+                                <StatusBadge status={entry.taskStatus} />
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-magenta/10 text-magenta rounded-xs tabular-nums">
+                                  ×{entry.qty} ud{entry.qty === 1 ? '' : 's'}.
+                                </span>
+                                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-off-white border border-border text-dark-grey rounded-xs">
+                                  {entry.source === 'installation_product'
+                                    ? 'Producto a instalar/montar'
+                                    : 'Repuesto / Material'}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2 text-[11px] text-mid-grey">
+                                <span className="inline-flex items-center gap-1 tabular-nums">
+                                  <Calendar size={11} />
+                                  {formatDateShort(entry.usedAt)}
+                                </span>
+                                <Link
+                                  href={`/tasks/${entry.taskId}`}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 border border-navy/30 text-navy font-bold hover:bg-navy hover:text-white rounded-xs transition-colors"
+                                >
+                                  Abrir <ExternalLink size={11} />
+                                </Link>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-dark-grey">
+                              <span className="inline-flex items-center gap-1 font-semibold text-charcoal">
+                                <Building2 size={12} className="text-navy" />
+                                {entry.customerName}
+                                {entry.customerCity ? ` (${entry.customerCity})` : ''}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px] text-mid-grey">
+                                <User size={11} />
+                                {entry.technicianName}
+                              </span>
+                              {(entry.equipmentRef || entry.equipmentSn) && (
+                                <span className="text-[11px] text-mid-grey">
+                                  Equipo: {[entry.equipmentRef, entry.equipmentSn ? `S/N ${entry.equipmentSn}` : null]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              )}
+                              {entry.crmDeliveryNote && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-petrol/10 text-petrol rounded-xs">
+                                  Albarán CRM: {entry.crmDeliveryNote}
+                                </span>
+                              )}
+                              {entry.estimatedCost != null && (
+                                <span className="text-[11px] font-bold text-navy tabular-nums">
+                                  ~{entry.estimatedCost.toFixed(2)} €
+                                </span>
+                              )}
+                            </div>
+
+                            {entry.problemDesc && (
+                              <p className="text-[11px] text-mid-grey line-clamp-1">
+                                {entry.problemDesc}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal Fusionar Duplicados */}
       {showMergeModal && (
         <div

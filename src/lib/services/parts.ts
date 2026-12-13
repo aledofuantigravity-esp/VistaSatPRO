@@ -1,8 +1,12 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveDepartment } from '@/lib/departments';
 import {
+  buildPartUsageHistory,
   computePartsUsageCounts,
+  computePartsUsageStats,
   normalizeCatalogPartKey,
+  type PartUsageHistorySummary,
+  type PartUsageStat,
 } from '@/lib/parts-catalog-helpers';
 import { useAppCache } from '@/store/app-cache';
 import type {
@@ -10,6 +14,7 @@ import type {
   InstallationProductItem,
   MaterialItem,
   PartCatalogItem,
+  Profile,
   Task,
 } from '@/types/database';
 import { isOnline } from './shared';
@@ -205,6 +210,106 @@ export async function deletePartCatalogItem(partId: string): Promise<void> {
   if (error) throw new Error(error.message);
   const current = useAppCache.getState().partsCatalog;
   useAppCache.getState().setPartsCatalog(current.filter((p) => p.id !== partId));
+}
+
+export async function listPartsUsageStats(
+  parts: readonly Pick<PartCatalogItem, 'id' | 'name' | 'department'>[]
+): Promise<Record<string, PartUsageStat>> {
+  if (parts.length === 0) return {};
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || !isOnline()) {
+    return computePartsUsageStats(parts, useAppCache.getState().tasks);
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('tasks')
+      .select(
+        'id, department, deleted_at, materials_used, installation_products, created_at, updated_at, completed_at'
+      )
+      .is('deleted_at', null);
+
+    if (error) {
+      return computePartsUsageStats(parts, useAppCache.getState().tasks);
+    }
+
+    return computePartsUsageStats(
+      parts,
+      (data || []) as Pick<
+        Task,
+        | 'id'
+        | 'department'
+        | 'deleted_at'
+        | 'materials_used'
+        | 'installation_products'
+        | 'created_at'
+        | 'updated_at'
+        | 'completed_at'
+      >[]
+    );
+  } catch {
+    return computePartsUsageStats(parts, useAppCache.getState().tasks);
+  }
+}
+
+/**
+ * Obtiene el historial detallado de usos (partes, fechas, cantidades, clientes, técnicos y S/N)
+ * de un producto/servicio concreto bajo demanda al abrir su Ficha 360°.
+ */
+export async function listPartUsageHistory(
+  part: PartCatalogItem,
+  viewer?: Pick<Profile, 'id' | 'role' | 'department'>
+): Promise<PartUsageHistorySummary> {
+  const targetDept = resolveDepartment(part.department);
+  const filterByViewer = (list: readonly Task[]) => {
+    if (viewer?.role === 'technician') {
+      return list.filter(
+        (t) => t.assigned_to === viewer.id || t.created_by === viewer.id
+      );
+    }
+    return [...list];
+  };
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || !isOnline()) {
+    return buildPartUsageHistory(
+      part,
+      filterByViewer(useAppCache.getState().tasks)
+    );
+  }
+
+  try {
+    let query = supabase
+      .from('tasks')
+      .select(
+        'id, code, department, task_type, status, customer_id, equipment_ref, equipment_sn, crm_delivery_note, problem_desc, materials_used, installation_products, created_at, updated_at, completed_at, deleted_at, assigned_to, created_by, customer:customers(id, name, city), assignee:profiles!tasks_assigned_to_fkey(id, full_name)'
+      )
+      .eq('department', targetDept)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false });
+
+    if (viewer?.role === 'technician') {
+      query = query.or(`assigned_to.eq.${viewer.id},created_by.eq.${viewer.id}`);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return buildPartUsageHistory(
+        part,
+        filterByViewer(useAppCache.getState().tasks)
+      );
+    }
+
+    return buildPartUsageHistory(
+      part,
+      filterByViewer((data || []) as unknown as Task[])
+    );
+  } catch {
+    return buildPartUsageHistory(
+      part,
+      filterByViewer(useAppCache.getState().tasks)
+    );
+  }
 }
 
 /**

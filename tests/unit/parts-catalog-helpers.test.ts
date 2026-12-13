@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildPartUsageCsv,
+  buildPartUsageHistory,
   buildPartsCatalogCsv,
   computePartsUsageCounts,
+  computePartsUsageStats,
   searchPartsCatalog,
   sortPartsCatalog,
 } from '@/lib/parts-catalog-helpers';
+import { generatePartHistoryPdfDoc } from '@/lib/part-history-pdf';
+import { extractPdfText } from './helpers/pdf-text';
 import {
   findMissingCatalogParts,
   normalizeCatalogPartKey,
 } from '@/lib/services/parts';
-import type { PartCatalogItem, Task } from '@/types/database';
+import type { PartCatalogItem, Profile, Task } from '@/types/database';
 
 function makePart(overrides: Partial<PartCatalogItem> & { id: string; name: string }): PartCatalogItem {
   return {
@@ -126,5 +131,127 @@ describe('Catálogo de Productos / Servicios · helpers de auto-registro y gesti
     expect(csv).toContain('"Nombre";"Referencia";"Categoría";"Departamento"');
     expect(csv).toContain('"\'=HYPERLINK(""bad"") Panel Interactivo"');
     expect(csv).toContain('"48.50";"Activo";"2"');
+
+    const stats = computePartsUsageStats(catalog, tasks);
+    expect(stats['p-3']).toMatchObject({ taskCount: 1, totalUnits: 2 });
+  });
+
+  it('construye la trazabilidad 360° completa del producto, exporta CSV y genera PDF corporativo en Poppins', async () => {
+    const part = makePart({
+      id: 'p-1',
+      name: 'Tambor Brother DR-2420',
+      ref: 'ORD-9180',
+      category: 'Consumibles',
+      unit_cost: 40,
+      notes: 'Válido para serie L2530DW',
+    });
+
+    const tasks = [
+      {
+        id: 't-open',
+        code: 'VS-2026-0041',
+        department: 'tech',
+        task_type: 'cxc_incident',
+        status: 'in_progress',
+        customer_id: 'c-1',
+        equipment_ref: 'Brother HL-2370DN',
+        equipment_sn: 'E78098-M1',
+        crm_delivery_note: 'ALB-501',
+        problem_desc: 'Sustitución tambor agotado',
+        materials_used: [{ id: 'm1', name: 'tambor brother dr-2420', qty: 2 }],
+        installation_products: [],
+        created_at: '2026-12-01T09:00:00Z',
+        updated_at: '2026-12-01T10:00:00Z',
+        completed_at: null,
+        deleted_at: null,
+        customer: { id: 'c-1', name: 'Clínica Norte', city: 'Huelva' },
+        assignee: { id: 'u-1', full_name: 'Felipe' },
+      },
+      {
+        id: 't-closed',
+        code: 'VS-2026-0055',
+        department: 'tech',
+        task_type: 'installation',
+        status: 'completed',
+        customer_id: 'c-2',
+        equipment_ref: 'Brother DCP-L2530DW',
+        equipment_sn: null,
+        crm_delivery_note: null,
+        problem_desc: 'Instalación inicial',
+        materials_used: [],
+        installation_products: [{ id: 'i1', name: 'Tambor Brother DR-2420', qty: 1 }],
+        created_at: '2026-12-10T09:00:00Z',
+        updated_at: '2026-12-10T12:00:00Z',
+        completed_at: '2026-12-10T12:00:00Z',
+        deleted_at: null,
+        customer: { id: 'c-2', name: 'Colegio Sur', city: 'Sevilla' },
+        assignee: { id: 'u-2', full_name: 'Ana' },
+      },
+      {
+        id: 't-deleted',
+        code: 'VS-2026-0099',
+        department: 'tech',
+        task_type: 'rma_incident',
+        status: 'pending',
+        materials_used: [{ id: 'm9', name: 'Tambor Brother DR-2420', qty: 9 }],
+        installation_products: [],
+        created_at: '2026-12-12T09:00:00Z',
+        updated_at: '2026-12-12T09:00:00Z',
+        deleted_at: '2026-12-12T10:00:00Z',
+      },
+      {
+        id: 't-other-dept',
+        code: 'VS-2026-0100',
+        department: 'project',
+        task_type: 'installation',
+        status: 'completed',
+        materials_used: [],
+        installation_products: [{ id: 'i9', name: 'Tambor Brother DR-2420', qty: 5 }],
+        created_at: '2026-12-12T09:00:00Z',
+        updated_at: '2026-12-12T09:00:00Z',
+        deleted_at: null,
+      },
+    ] as unknown as Task[];
+
+    const summary = buildPartUsageHistory(part, tasks);
+    expect(summary.totalTasks).toBe(2);
+    expect(summary.openTasks).toBe(1);
+    expect(summary.completedTasks).toBe(1);
+    expect(summary.totalUnits).toBe(3);
+    expect(summary.materialUnits).toBe(2);
+    expect(summary.installationUnits).toBe(1);
+    expect(summary.totalEstimatedCost).toBe(120);
+    expect(summary.firstUsedAt).toBe('2026-12-01T09:00:00Z');
+    expect(summary.lastUsedAt).toBe('2026-12-10T12:00:00Z');
+    expect(summary.topCustomers[0]).toMatchObject({
+      customerName: 'Clínica Norte',
+      totalUnits: 2,
+    });
+    expect(summary.entries.map((e) => e.taskCode)).toEqual([
+      'VS-2026-0055',
+      'VS-2026-0041',
+    ]);
+
+    const usageCsv = buildPartUsageCsv(part, summary);
+    expect(usageCsv.startsWith('\uFEFF')).toBe(true);
+    expect(usageCsv).toContain('VS-2026-0041');
+    expect(usageCsv).toContain('ALB-501');
+
+    const doc = generatePartHistoryPdfDoc({
+      part,
+      summary,
+      viewer: { full_name: 'Admin', role: 'admin', department: null } as Pick<
+        Profile,
+        'full_name' | 'role' | 'department'
+      >,
+      now: new Date('2026-12-13T15:00:00.000Z'),
+    });
+    const bytes = new Uint8Array(doc.output('arraybuffer'));
+    const rawPdf = new TextDecoder('latin1').decode(bytes);
+    expect(rawPdf).toContain('/BaseFont /Poppins');
+    const extracted = await extractPdfText(bytes);
+    expect(extracted).toContain('Tambor Brother DR-2420');
+    expect(extracted).toContain('VS-2026-0041');
+    expect(extracted).toContain('120.00');
   });
 });
