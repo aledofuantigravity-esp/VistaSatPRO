@@ -1,21 +1,20 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveDepartment } from '@/lib/departments';
+import {
+  computePartsUsageCounts,
+  normalizeCatalogPartKey,
+} from '@/lib/parts-catalog-helpers';
 import { useAppCache } from '@/store/app-cache';
-import type { Department, PartCatalogItem } from '@/types/database';
+import type {
+  Department,
+  InstallationProductItem,
+  MaterialItem,
+  PartCatalogItem,
+  Task,
+} from '@/types/database';
 import { isOnline } from './shared';
 
-/**
- * Normaliza el nombre de un producto o servicio para detectar duplicados
- * ignorando mayúsculas, tildes y espacios repetidos.
- */
-export function normalizeCatalogPartKey(name?: string | null): string {
-  return (name ?? '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-}
+export { normalizeCatalogPartKey };
 
 export interface CatalogPartDraftInput {
   name: string;
@@ -83,21 +82,31 @@ export async function listPartsCatalog(options?: {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return { parts: [] };
 
-    const { data, error } = await supabase
-      .from('parts_catalog')
-      .select('*')
-      .order('name', { ascending: true });
+    const PAGE_SIZE = 1000;
+    const allParts: PartCatalogItem[] = [];
 
-    if (error) {
-      if (error.code === '42P01' || error.code === 'PGRST205') {
-        return { parts: [], migrationPending: true };
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from('parts_catalog')
+        .select('*')
+        .order('name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205') {
+          return { parts: [], migrationPending: true };
+        }
+        throw new Error(error.message);
       }
-      throw new Error(error.message);
+
+      const batch = (data || []) as PartCatalogItem[];
+      allParts.push(...batch);
+      if (batch.length < PAGE_SIZE) break;
     }
 
-    const parts = (data || []) as PartCatalogItem[];
-    useAppCache.getState().setPartsCatalog(parts);
-    return { parts };
+    useAppCache.getState().setPartsCatalog(allParts);
+    return { parts: allParts };
   })().finally(() => {
     if (inFlightParts === run) inFlightParts = null;
   });
@@ -196,6 +205,146 @@ export async function deletePartCatalogItem(partId: string): Promise<void> {
   if (error) throw new Error(error.message);
   const current = useAppCache.getState().partsCatalog;
   useAppCache.getState().setPartsCatalog(current.filter((p) => p.id !== partId));
+}
+
+/**
+ * Obtiene el número de partes activos en los que aparece cada elemento del catálogo.
+ */
+export async function listPartsUsageCounts(
+  parts: readonly Pick<PartCatalogItem, 'id' | 'name' | 'department'>[]
+): Promise<Record<string, number>> {
+  if (parts.length === 0) return {};
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || !isOnline()) {
+    return computePartsUsageCounts(parts, useAppCache.getState().tasks);
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('tasks')
+      .select('id, department, deleted_at, materials_used, installation_products')
+      .is('deleted_at', null);
+
+    if (error) {
+      return computePartsUsageCounts(parts, useAppCache.getState().tasks);
+    }
+
+    return computePartsUsageCounts(
+      parts,
+      (data || []) as Pick<
+        Task,
+        'id' | 'department' | 'deleted_at' | 'materials_used' | 'installation_products'
+      >[]
+    );
+  } catch {
+    return computePartsUsageCounts(parts, useAppCache.getState().tasks);
+  }
+}
+
+/**
+ * Fusiona uno o varios productos duplicados del mismo departamento en un producto principal,
+ * actualizando opcionalmente los partes existentes antes de eliminar los duplicados.
+ */
+export async function mergeCatalogParts(
+  primaryPart: PartCatalogItem,
+  duplicateParts: readonly PartCatalogItem[],
+  options: { updateTasks: boolean }
+): Promise<{ deletedCount: number; updatedTasksCount: number }> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+
+  const targetDept = resolveDepartment(primaryPart.department);
+  const validDuplicates = duplicateParts.filter(
+    (d) => d.id !== primaryPart.id && resolveDepartment(d.department) === targetDept
+  );
+  if (validDuplicates.length === 0) {
+    throw new Error('Selecciona al menos un duplicado del mismo departamento para fusionar.');
+  }
+
+  const duplicateKeys = new Set(
+    validDuplicates.map((d) => normalizeCatalogPartKey(d.name)).filter(Boolean)
+  );
+  let updatedTasksCount = 0;
+
+  if (options.updateTasks && duplicateKeys.size > 0) {
+    const { data: deptTasks, error: tasksErr } = await supabase
+      .from('tasks')
+      .select('id, materials_used, installation_products')
+      .eq('department', targetDept)
+      .is('deleted_at', null);
+
+    if (tasksErr) throw new Error(tasksErr.message);
+
+    for (const row of (deptTasks || []) as Array<{
+      id: string;
+      materials_used?: MaterialItem[] | null;
+      installation_products?: InstallationProductItem[] | null;
+    }>) {
+      let changed = false;
+
+      const nextMaterials = Array.isArray(row.materials_used)
+        ? row.materials_used.map((m) => {
+            if (!duplicateKeys.has(normalizeCatalogPartKey(m?.name))) return m;
+            changed = true;
+            return {
+              ...m,
+              name: primaryPart.name,
+              ref: m.ref?.trim() ? m.ref : primaryPart.ref || undefined,
+            };
+          })
+        : undefined;
+
+      const nextProducts = Array.isArray(row.installation_products)
+        ? row.installation_products.map((p) => {
+            if (!duplicateKeys.has(normalizeCatalogPartKey(p?.name))) return p;
+            changed = true;
+            return {
+              ...p,
+              name: primaryPart.name,
+            };
+          })
+        : undefined;
+
+      if (!changed) continue;
+
+      const patch: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (nextMaterials) patch.materials_used = nextMaterials;
+      if (nextProducts) patch.installation_products = nextProducts;
+
+      const { error: updErr } = await supabase
+        .from('tasks')
+        .update(patch)
+        .eq('id', row.id);
+      if (updErr) throw new Error(updErr.message);
+      updatedTasksCount += 1;
+    }
+
+    if (updatedTasksCount > 0) {
+      useAppCache.getState().invalidateTasks();
+    }
+  }
+
+  const dupIds = validDuplicates.map((d) => d.id);
+  const { error: delErr } = await supabase
+    .from('parts_catalog')
+    .delete()
+    .in('id', dupIds);
+  if (delErr) throw new Error(delErr.message);
+
+  const dupIdSet = new Set(dupIds);
+  const current = useAppCache.getState().partsCatalog;
+  useAppCache
+    .getState()
+    .setPartsCatalog(current.filter((p) => !dupIdSet.has(p.id)));
+
+  return {
+    deletedCount: validDuplicates.length,
+    updatedTasksCount,
+  };
 }
 
 /**

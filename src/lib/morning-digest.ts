@@ -1,4 +1,8 @@
-import { isOpenTask } from '@/lib/dashboard-helpers';
+import {
+  DEFAULT_STALE_TASK_DAYS,
+  isOpenTask,
+  isTaskStale,
+} from '@/lib/dashboard-helpers';
 import {
   filterTasksByDepartmentScope,
   resolveDepartment,
@@ -27,6 +31,7 @@ export interface MorningDigestSummary {
   unscheduledInstallationsCount: number;
   urgentOpenCount: number;
   unassignedOpenCount: number;
+  staleOpenCount: number;
   title: string;
   body: string;
   targetUrl: string;
@@ -96,11 +101,13 @@ export function buildMorningDigestForRecipient(
   let unscheduledInstallationsCount = 0;
   let urgentOpenCount = 0;
   let unassignedOpenCount = 0;
+  let staleOpenCount = 0;
 
   for (const t of scopedOpenTasks) {
     const tt = resolveTaskType(t);
     if (t.priority === 'urgent') urgentOpenCount += 1;
     if (!t.assigned_to) unassignedOpenCount += 1;
+    if (isTaskStale(t, DEFAULT_STALE_TASK_DAYS, now)) staleOpenCount += 1;
 
     if (tt === 'installation') {
       const closedDates = getEffectiveInstallationScheduledDates(t);
@@ -205,6 +212,14 @@ export function buildMorningDigestForRecipient(
     segments.push(`${unassignedOpenCount} sin asignar`);
   }
 
+  if (staleOpenCount > 0) {
+    segments.push(
+      staleOpenCount === 1
+        ? `1 parte sin actividad (+${DEFAULT_STALE_TASK_DAYS}d)`
+        : `${staleOpenCount} partes sin actividad (+${DEFAULT_STALE_TASK_DAYS}d)`
+    );
+  }
+
   const rawBody =
     segments.length > 0
       ? segments.join(' · ')
@@ -228,6 +243,7 @@ export function buildMorningDigestForRecipient(
     unscheduledInstallationsCount,
     urgentOpenCount,
     unassignedOpenCount,
+    staleOpenCount,
     title,
     body,
     targetUrl,

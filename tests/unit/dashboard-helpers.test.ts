@@ -4,7 +4,10 @@ import {
   computeResolutionStatsByType,
   filterTasksByKpi,
   getScheduledInstallations,
+  getStaleOpenTasks,
+  getTaskInactivityDays,
   getUnscheduledInstallations,
+  isTaskStale,
   sortOpenTasksByPriorityAndAge,
 } from '@/lib/dashboard-helpers';
 import type { Task } from '@/types/database';
@@ -164,5 +167,51 @@ describe('dashboard-helpers', () => {
     const byType = computeResolutionStatsByType(weekendSpanTasks);
     expect(byType.global.avgHours).toBe(12);
     expect(byType.byType.find((b) => b.taskType === 'installation')?.avgHours).toBe(12);
+  });
+
+  it('detecta partes estancados (≥ 5 días) excluyendo instalaciones citadas en el futuro y partes cerrados', () => {
+    const now = new Date('2026-12-13T10:00:00.000Z');
+    const tasks: Task[] = [
+      makeTask({
+        id: 'stale-rma',
+        status: 'pending',
+        priority: 'high',
+        updated_at: '2026-12-06T09:00:00.000Z', // 7 días
+      }),
+      makeTask({
+        id: 'stale-unsched-inst',
+        task_type: 'installation',
+        status: 'pending',
+        scheduled_dates: [],
+        updated_at: '2026-12-07T09:00:00.000Z', // 6 días
+      }),
+      makeTask({
+        id: 'future-sched-inst',
+        task_type: 'installation',
+        status: 'pending',
+        scheduled_dates: ['2026-12-18'],
+        updated_at: '2026-12-01T09:00:00.000Z', // Citada a futuro -> no estancada
+      }),
+      makeTask({
+        id: 'fresh-cxc',
+        task_type: 'cxc_incident',
+        status: 'in_progress',
+        updated_at: '2026-12-11T09:00:00.000Z', // 2 días
+      }),
+      makeTask({
+        id: 'closed-old',
+        status: 'completed',
+        updated_at: '2026-11-01T09:00:00.000Z',
+      }),
+    ];
+
+    expect(getTaskInactivityDays(tasks[0], now)).toBe(7);
+    expect(isTaskStale(tasks[0], 5, now)).toBe(true);
+    expect(isTaskStale(tasks[2], 5, now)).toBe(false);
+    expect(isTaskStale(tasks[3], 5, now)).toBe(false);
+    expect(isTaskStale(tasks[4], 5, now)).toBe(false);
+
+    const stale = getStaleOpenTasks(tasks, { thresholdDays: 5, now });
+    expect(stale.map((t) => t.id)).toEqual(['stale-rma', 'stale-unsched-inst']);
   });
 });

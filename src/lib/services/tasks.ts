@@ -28,6 +28,7 @@ import {
   matchesDepartmentScope,
   resolveDepartment,
 } from '@/lib/departments';
+import { normalizeSerialNumber } from '@/lib/equipment-history';
 import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
   describeTaskFieldChanges,
@@ -1906,4 +1907,54 @@ export async function globalSearch(
     attachments: attachments.slice(0, 8),
     profiles,
   };
+}
+
+/**
+ * Obtiene todos los partes activos (no eliminados) asociados a un mismo Nº de Serie
+ * normalizado, respetando el departamento del usuario y con respaldo offline.
+ */
+export async function listTasksBySerialNumber(
+  serial: string,
+  viewer: Pick<Profile, 'id' | 'role' | 'department'>
+): Promise<Task[]> {
+  const targetKey = normalizeSerialNumber(serial);
+  if (targetKey.length < 3) return [];
+
+  const filterLocal = (source: readonly Task[]) =>
+    filterTasksByDepartmentScope(
+      source.filter(
+        (t) => !t.deleted_at && normalizeSerialNumber(t.equipment_sn) === targetKey
+      ),
+      viewer.role === 'admin' ? 'all' : resolveDepartment(viewer.department)
+    ).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase || !isOnline()) {
+    return filterLocal(useAppCache.getState().tasks);
+  }
+
+  try {
+    let query = supabase
+      .from('tasks')
+      .select(
+        'id, code, task_type, department, customer_id, equipment_ref, equipment_sn, problem_desc, resolution, resolution_notes, priority, status, assigned_to, materials_used, meter_bw, meter_color, is_external_machine, created_at, updated_at, completed_at, deleted_at, customer:customers(id, name, city), assignee:profiles!tasks_assigned_to_fkey(id, full_name)'
+      )
+      .is('deleted_at', null)
+      .not('equipment_sn', 'is', null)
+      .order('created_at', { ascending: false });
+
+    if (viewer.role !== 'admin') {
+      query = query.eq('department', resolveDepartment(viewer.department));
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return filterLocal(useAppCache.getState().tasks);
+    }
+
+    const raw = (data || []) as unknown as Task[];
+    return raw.filter((t) => normalizeSerialNumber(t.equipment_sn) === targetKey);
+  } catch {
+    return filterLocal(useAppCache.getState().tasks);
+  }
 }

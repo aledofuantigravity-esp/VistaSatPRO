@@ -29,8 +29,10 @@ import { TaskCard } from '@/components/ui/TaskCard';
 import { useAuth } from '@/hooks/useAuth';
 import { downloadCsv } from '@/lib/csv';
 import {
+  DEFAULT_STALE_TASK_DAYS,
   formatRelativeAge,
   isOpenTask,
+  isTaskStale,
   type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
 import { bulkUpdateTasks, listProfiles, listTasks, restoreTask } from '@/lib/data-service';
@@ -149,6 +151,7 @@ function TasksContent() {
   const [search, setSearch] = useState('');
   const [sortOption, setSortOption] = useState<TaskSortOption>('default');
   const [kpiPreset, setKpiPreset] = useState<DashboardKpiFilter | null>(null);
+  const [staleOnly, setStaleOnly] = useState(false);
 
   const [showFilters, setShowFilters] = useState(false);
   const [mobileFilterSheetOpen, setMobileFilterSheetOpen] = useState(false);
@@ -197,6 +200,7 @@ function TasksContent() {
       setStatusFilter(resolved.statusFilter);
       setSlaFilter(resolved.slaFilter);
       setKpiPreset(resolved.kpiPreset);
+      setStaleOnly(Boolean(resolved.staleOnly));
       setTypeFilter('all');
       setPriorityFilter('all');
       setCustomerFilter('all');
@@ -295,14 +299,16 @@ function TasksContent() {
     let inProgress = 0;
     let urgentHigh = 0;
     let overdue = 0;
+    let stale = 0;
     for (const t of partitioned.open) {
       const st = normalizeTaskStatus(t.status);
       if (st === 'pending') pending += 1;
       else if (st === 'in_progress') inProgress += 1;
       if (t.priority === 'urgent' || t.priority === 'high') urgentHigh += 1;
       if (getSlaStatus(t)?.state === 'overdue') overdue += 1;
+      if (isTaskStale(t)) stale += 1;
     }
-    return { pending, inProgress, urgentHigh, overdue };
+    return { pending, inProgress, urgentHigh, overdue, stale };
   }, [partitioned.open]);
 
   // Clientes presentes en la pestaña actual (ordenados alfabéticamente)
@@ -349,6 +355,7 @@ function TasksContent() {
           search: deferredSearch,
           sortOption,
           kpiPreset,
+          staleOnly,
         },
         isCoord
       ),
@@ -366,6 +373,7 @@ function TasksContent() {
       deferredSearch,
       sortOption,
       kpiPreset,
+      staleOnly,
       isCoord,
     ]
   );
@@ -439,12 +447,14 @@ function TasksContent() {
     (priorityFilter !== 'all' ? 1 : 0) +
     (customerFilter !== 'all' ? 1 : 0) +
     (tab === 'open' && slaFilter !== 'all' ? 1 : 0) +
+    (tab === 'open' && staleOnly ? 1 : 0) +
     (isCoord && techFilter !== 'all' ? 1 : 0) +
     (dateFrom || dateTo ? 1 : 0) +
     (sortOption !== 'default' ? 1 : 0);
 
   const hasActiveFilterCriteria =
     Boolean(kpiPreset) ||
+    (tab === 'open' && staleOnly) ||
     typeFilter !== 'all' ||
     (tab === 'open' && statusFilter !== 'all') ||
     advancedFilterCount > 0 ||
@@ -458,6 +468,7 @@ function TasksContent() {
   const handleSwitchTab = (nextTab: TaskListTab) => {
     setTab(nextTab);
     setKpiPreset(null);
+    setStaleOnly(false);
     setStatusFilter('all');
     setSlaFilter('all');
     setCustomerFilter('all');
@@ -467,6 +478,7 @@ function TasksContent() {
 
   const clearFilters = () => {
     setKpiPreset(null);
+    setStaleOnly(false);
     setTypeFilter('all');
     setStatusFilter('all');
     setPriorityFilter('all');
@@ -661,6 +673,16 @@ function TasksContent() {
       label: `Estado: ${TASK_STATUS_META[statusFilter].label}`,
       onRemove: () => {
         setStatusFilter('all');
+        resetPaginationAndSelection();
+      },
+    });
+  }
+  if (tab === 'open' && staleOnly) {
+    activeFilterChips.push({
+      id: 'stale',
+      label: `Sin movimiento (≥ ${DEFAULT_STALE_TASK_DAYS} días)`,
+      onRemove: () => {
+        setStaleOnly(false);
         resetPaginationAndSelection();
       },
     });
@@ -1180,6 +1202,22 @@ function TasksContent() {
             >
               SLA Vencido ({openQuickCounts.overdue})
             </button>
+            {openQuickCounts.stale > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStaleOnly((prev) => !prev);
+                  resetPaginationAndSelection();
+                }}
+                className={`px-2.5 py-1.5 text-xs font-bold rounded-full border transition-colors ${
+                  staleOnly
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-amber-800 border-amber-300 hover:border-amber-500'
+                }`}
+              >
+                Estancados ≥{DEFAULT_STALE_TASK_DAYS}d ({openQuickCounts.stale})
+              </button>
+            )}
           </>
         )}
       </div>
@@ -1928,6 +1966,22 @@ function TasksContent() {
                     >
                       Urgente / Alta ({openQuickCounts.urgentHigh})
                     </button>
+                    {openQuickCounts.stale > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStaleOnly((prev) => !prev);
+                          resetPaginationAndSelection();
+                        }}
+                        className={`px-3 py-1.5 rounded-full font-bold border ${
+                          staleOnly
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-amber-50 text-amber-800 border-amber-300'
+                        }`}
+                      >
+                        Estancados ≥{DEFAULT_STALE_TASK_DAYS}d ({openQuickCounts.stale})
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

@@ -179,7 +179,7 @@
         <ul style="margin:2px 0 0 0; font-size:7.9pt;">
           <li><strong>Departamento:</strong> Si eres Coordinador o Técnico queda fijado al tuyo. Si eres <strong>Admin</strong> eliges entre <span class="badge b-plum">Tech</span> y <span class="badge b-petrol">Project</span>.</li>
           <li><strong>Tipo de parte:</strong> En <strong>Tech</strong> eliges los 4 tipos; en <strong>Project</strong> solo están activos <em>Montaje</em> y <em>Tarea</em> (RMA y CXC aparecen con candado).</li>
-          <li><strong>Cliente y ubicación:</strong> Elige un cliente de la lista (rellena contacto y dirección solo) o déjalo sin seleccionar para darlo de alta al instante (si ya existe por CIF o nombre parecido te mostrará un aviso ámbar con <strong>Usar este cliente</strong>). Pulsa <span class="ui-btn">Siguiente</span>.</li>
+          <li><strong>Cliente y ubicación (Buscador Inteligente):</strong> Escribe en la caja <em>Cliente *</em> para buscar al instante por <strong>nombre, CIF, ciudad, dirección, contacto o teléfono</strong> (sin tildes ni mayúsculas). Al pulsar uno existente se muestra su tarjeta compacta y autorrellena dirección y contacto. Si el cliente es nuevo, basta escribir su nombre y seguir rellenando sus datos manuales (o pulsar <em>+ Crear nuevo cliente</em>): se dará de alta automáticamente al crear el parte (con aviso ámbar si detecta un CIF o nombre muy parecido y botón <strong>Usar este cliente</strong>). Pulsa <span class="ui-btn">Siguiente</span>.</li>
         </ul>
       </div>
     </div>
@@ -202,7 +202,7 @@
             </tr>
             <tr>
               <td><span class="badge b-magenta">Incidencia CXC</span></td>
-              <td>Check opcional <strong>«Máquina externa»</strong> (si lo marcas, no será obligatorio el Nº de Serie ni las copias), Equipo/Modelo, Nº de Serie (obligatorio al cerrar salvo máquina externa), Copias B/N y Color (recomendadas si no es externa) y <strong>Descripción *</strong>. <em>(Las piezas o productos se añaden dentro de la ficha una vez creado el parte).</em></td>
+              <td>Check opcional <strong>«Máquina externa»</strong> (exime de S/N y copias), Equipo/Modelo, Nº de Serie (al escribirlo avisa si la máquina ya tiene partes previos y deja ver su historial), Copias B/N y Color (recomendadas si no es externa) y <strong>Descripción *</strong>. <em>(Las piezas se añaden dentro de la ficha una vez creado el parte).</em></td>
             </tr>
             <tr>
               <td><span class="badge b-navy">Incidencia RMA</span></td>
@@ -275,7 +275,7 @@
         <li><strong>Cerradas:</strong> Partes completados con su fecha de cierre.</li>
         <li><strong>Canceladas:</strong> Trabajos anulados con trazabilidad.</li>
         <li><strong>Papelera (Coord./Admin):</strong> Partes borrados con motivo.</li>
-        <li><strong>Filtros y Vistas Guardadas:</strong> Combina tipo, estado, prioridad, cliente, técnico o rango de fechas y guarda la combinación en <em>Vistas guardadas</em> (persistente en tu navegador).</li>
+        <li><strong>Filtros, Estancados y Vistas Guardadas:</strong> Combina tipo, estado, prioridad, cliente, técnico, rango de fechas o el filtro rápido <strong>Estancados ≥5d</strong> (las tarjetas sin movimiento desde hace 5 o más días muestran la etiqueta ámbar <em>Sin mov. · Xd</em>) y guarda la combinación en <em>Vistas guardadas</em>.</li>
       </ul>
     </div>
     <div class="card">
@@ -371,17 +371,17 @@
   </figure>
 
   <div class="card">
-    <h4>Reglas de cierre en Incidencias CXC</h4>
+    <h4>Reglas CXC y Ficha / Historial por Nº de Serie</h4>
     <ul style="font-size:7.8pt; margin-bottom:0;">
-      <li><strong>CXC normal (check desmarcado):</strong> El <strong>Nº de Serie</strong> es <strong>obligatorio</strong> para cerrar el parte. Las <strong>Copias B/N y Color</strong> no bloquean el cierre, pero verás el mensaje discreto: <em>«Se recomienda añadir el nº de copias (B/N o Color) antes de cerrar el parte»</em>.</li>
-      <li><strong>Check «Máquina externa» marcado:</strong> Puedes activarlo al crear el parte, dentro de <em>Nº de Serie y Lectura de Copias (CXC)</em> o en <em>Modificar datos</em> y pulsar <strong>Guardar datos CXC</strong>. Exime por completo de rellenar Nº de Serie y copias al cerrar y muestra <span class="badge b-petrol">Máquina externa</span> en ficha y PDF.</li>
+      <li><strong>CXC normal vs. Máquina externa:</strong> Sin check, el <strong>Nº de Serie</strong> es obligatorio al cerrar (copias recomendadas). Con <strong>☑ Máquina externa</strong> marcado (y guardado), queda exento de S/N y copias en ficha y PDF.</li>
+      <li><strong>Historial completo del equipo por S/N:</strong> En cualquier parte con Nº de Serie aparece el botón <strong>Historial equipo</strong> (resaltado si es <em>Reincidente</em>: ≥ 2 incidencias RMA/CXC en 60 días). Al abrirlo muestra KPIs, <strong>evolución de contadores B/N y Color</strong> con variación entre visitas, <strong>piezas sustituidas anteriormente</strong> y acceso a cada parte previo.</li>
     </ul>
   </div>
 
   <h3 id="cap-07-cat"><span>7.3 Productos, Materiales y Auto-Registro en Catálogo</span></h3>
   <div class="callout callout-tip">
-    <span class="callout-title">Preselección inteligente y creación automática en Catálogo</span>
-    Tanto en <strong>Productos a instalar/montar</strong> (Instalaciones y Montajes) como en <strong>Piezas/Materiales</strong> (CXC y RMA), al escribir en la caja te aparecerán sugerencias del <em>Catálogo de Productos / Servicios</em> de tu departamento (en CXC también rellena la Referencia). Si escribes un producto o pieza nueva manualmente que no existía todavía, al guardar el parte <strong>se añade automáticamente al Catálogo</strong> (sin duplicar si cambian mayúsculas, tildes o espacios) para que la próxima vez ya salga preseleccionable, igual que ocurre con los clientes.
+    <span class="callout-title">Buscador sin tildes y creación automática en Catálogo</span>
+    Tanto en <strong>Productos a instalar/montar</strong> (Instalaciones y Montajes) como en <strong>Piezas/Materiales</strong> (CXC y RMA), el autocompletado busca sin tildes por nombre, referencia o categoría (y en CXC rellena la Referencia). Si escribes un producto o pieza nueva manualmente, al guardar el parte <strong>se añade automáticamente al Catálogo</strong> de tu departamento para futuros partes, igual que ocurre con los clientes.
   </div>
 
   <h3><span>7.4 Notas Editables, Cotejo de Mercancía, Documentos, Firma y PDF</span></h3>
@@ -407,8 +407,8 @@
       <h4>Firma Digital, PDF Dual y Auditoría</h4>
       <ul style="font-size:7.75pt; margin-bottom:0;">
         <li><strong>Firma del cliente:</strong> Recoge firma táctil en pantalla junto al nombre del firmante.</li>
-        <li><strong>Parte PDF (Interno vs. Cliente):</strong> Si estás en cuenta de Coordinador/Admin puedes generar versión <strong>Cliente</strong> (oculta precios o anotaciones internas si procede) o <strong>Interno</strong> completa. En CXC con check activado imprime <code>Nº DE SERIE (MÁQUINA EXTERNA)</code>.</li>
-        <li><strong>Modificar datos:</strong> Botón superior en la ficha (Coord./Admin) para editar cliente, equipo, fechas, departamento o check de Máquina externa.</li>
+        <li><strong>Parte PDF (Interno vs. Cliente · estética Shop Vistalegre):</strong> Todos los PDFs (partes, informes, calendario e historial de cliente) utilizan tipografía oficial <em>Poppins</em> e identidad azul marino y magenta. Los Coord./Admin eligen versión <strong>Cliente</strong> o <strong>Interno</strong>; en CXC con check externo imprime <code>Nº DE SERIE (MÁQUINA EXTERNA)</code>.</li>
+        <li><strong>Modificar datos (con buscador de cliente):</strong> Botón superior en la ficha (Coord./Admin) para editar cliente mediante buscador inteligente, equipo, fechas, departamento o check de Máquina externa.</li>
       </ul>
     </div>
   </div>

@@ -300,6 +300,30 @@ describe('task-list-helpers', () => {
     expect(resolveInitialStateFromSearchParams(new URLSearchParams('filter=unassigned')).tab).toBe(
       'open'
     );
+    expect(resolveInitialStateFromSearchParams(new URLSearchParams('stale=1'))).toEqual({
+      tab: 'open',
+      statusFilter: 'all',
+      slaFilter: 'all',
+      kpiPreset: null,
+      staleOnly: true,
+    });
+
+    const stalePart = partitionTasksByTab(
+      [
+        makeTask({
+          id: 't-stale',
+          updated_at: '2020-01-01T00:00:00.000Z',
+        }),
+        makeTask({
+          id: 't-fresh',
+          updated_at: new Date().toISOString(),
+        }),
+      ],
+      adminProfile
+    );
+    expect(
+      filterAndSortTasks(stalePart, defaultFilters({ staleOnly: true }), true).map((t) => t.id)
+    ).toEqual(['t-stale']);
 
     expect(mapLegacyTab('mine')).toBe('open');
     expect(mapLegacyTab('all')).toBe('open');

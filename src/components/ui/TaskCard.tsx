@@ -6,7 +6,11 @@ import { Calendar, Camera, Clock, MapPin, Phone, Wrench, ChevronRight } from 'lu
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
 import { UserAvatar } from './UserAvatar';
 import { prefetchTaskDetail } from '@/lib/data-service';
-import { formatRelativeAge } from '@/lib/dashboard-helpers';
+import {
+  formatRelativeAge,
+  getTaskInactivityDays,
+  isTaskStale,
+} from '@/lib/dashboard-helpers';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
 import {
   formatInstallationDatesSummary,
@@ -76,6 +80,8 @@ export const TaskCard = memo(function TaskCard({
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`
     : null;
   const sla = getSlaStatus(task);
+  const staleTask = dateContext === 'open' && isTaskStale(task);
+  const inactivityDays = staleTask ? getTaskInactivityDays(task) : 0;
   const taskType = resolveTaskType(task);
   const deptMeta = showDepartment
     ? DEPARTMENT_META[resolveDepartment(task.department)]
@@ -233,6 +239,14 @@ export const TaskCard = memo(function TaskCard({
               <span className="text-[11px] font-semibold text-mid-grey truncate tabular-nums">
                 {contextDateBadge}
               </span>
+              {staleTask && (
+                <span
+                  title={`Sin actividad registrada desde hace ${inactivityDays} días`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-bold bg-amber-50 border border-amber-300 text-amber-800 rounded-xs tabular-nums"
+                >
+                  <Clock size={10} /> Sin mov. · {inactivityDays}d
+                </span>
+              )}
             </div>
 
             <div

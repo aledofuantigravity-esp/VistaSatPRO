@@ -3,6 +3,9 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
+  Download,
+  GitMerge,
   Package,
   Pencil,
   Plus,
@@ -21,8 +24,20 @@ import {
   getScopeDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
-import { listPartsCatalog, createPartCatalogItem, deletePartCatalogItem, updatePartCatalogItem } from '@/lib/data-service';
-import { matchesAllTokens } from '@/lib/search-helpers';
+import {
+  createPartCatalogItem,
+  deletePartCatalogItem,
+  listPartsCatalog,
+  listPartsUsageCounts,
+  mergeCatalogParts,
+  updatePartCatalogItem,
+} from '@/lib/data-service';
+import {
+  buildPartsCatalogCsv,
+  searchPartsCatalog,
+  sortPartsCatalog,
+  type PartCatalogSortOption,
+} from '@/lib/parts-catalog-helpers';
 import { useAppCache } from '@/store/app-cache';
 import type { Department, PartCatalogItem } from '@/types/database';
 
@@ -46,6 +61,8 @@ function PartsCatalogContent() {
   const deferredSearch = useDeferredValue(search);
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
+  const [sortBy, setSortBy] = useState<PartCatalogSortOption>('name_asc');
+  const [usageCounts, setUsageCounts] = useState<Record<string, number>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Modal creación / edición
@@ -60,6 +77,15 @@ function PartsCatalogContent() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Modal fusión de duplicados
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [mergePrimaryId, setMergePrimaryId] = useState('');
+  const [mergeDuplicateIds, setMergeDuplicateIds] = useState<string[]>([]);
+  const [mergeFilterQuery, setMergeFilterQuery] = useState('');
+  const [mergeUpdateTasks, setMergeUpdateTasks] = useState(true);
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+
   const load = useCallback(async (silent = false) => {
     await Promise.resolve();
     const hasCached = useAppCache.getState().partsLoadedAt !== null;
@@ -68,6 +94,12 @@ function PartsCatalogContent() {
       const res = await listPartsCatalog({ force: silent });
       setParts(res.parts);
       setMigrationPending(Boolean(res.migrationPending));
+      if (res.parts.length > 0 && !res.migrationPending) {
+        const counts = await listPartsUsageCounts(res.parts);
+        setUsageCounts(counts);
+      } else {
+        setUsageCounts({});
+      }
     } finally {
       setLoading(false);
     }
@@ -100,19 +132,50 @@ function PartsCatalogContent() {
   }, [scopedParts]);
 
   const filtered = useMemo(() => {
-    return scopedParts.filter((p) => {
+    const base = scopedParts.filter((p) => {
       if (statusFilter === 'active' && !p.is_active) return false;
       if (statusFilter === 'inactive' && p.is_active) return false;
       if (categoryFilter !== 'all' && (p.category?.trim() || '') !== categoryFilter) {
         return false;
       }
-      if (deferredSearch.trim()) {
-        const hay = [p.name, p.ref, p.category, p.notes].filter(Boolean).join(' ');
-        if (!matchesAllTokens(hay, deferredSearch)) return false;
-      }
       return true;
     });
-  }, [scopedParts, statusFilter, categoryFilter, deferredSearch]);
+
+    if (deferredSearch.trim()) {
+      return searchPartsCatalog(base, deferredSearch, {
+        limit: base.length || 1,
+        usageCounts,
+      }).items;
+    }
+
+    return sortPartsCatalog(base, usageCounts, sortBy);
+  }, [scopedParts, statusFilter, categoryFilter, deferredSearch, usageCounts, sortBy]);
+
+  const canMergeDuplicates = useMemo(() => {
+    const countsByDept = { tech: 0, project: 0 };
+    for (const p of scopedParts) {
+      countsByDept[resolveDepartment(p.department)] += 1;
+    }
+    return countsByDept.tech >= 2 || countsByDept.project >= 2;
+  }, [scopedParts]);
+
+  const mergePrimaryPart = useMemo(
+    () => scopedParts.find((p) => p.id === mergePrimaryId) || null,
+    [scopedParts, mergePrimaryId]
+  );
+
+  const mergeCandidateDuplicates = useMemo(() => {
+    if (!mergePrimaryPart) return [];
+    const targetDept = resolveDepartment(mergePrimaryPart.department);
+    const sameDept = scopedParts.filter(
+      (p) => p.id !== mergePrimaryPart.id && resolveDepartment(p.department) === targetDept
+    );
+    if (!mergeFilterQuery.trim()) return sameDept;
+    return searchPartsCatalog(sameDept, mergeFilterQuery, {
+      limit: sameDept.length || 1,
+      usageCounts,
+    }).items;
+  }, [scopedParts, mergePrimaryPart, mergeFilterQuery, usageCounts]);
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -234,6 +297,62 @@ function PartsCatalogContent() {
     }
   };
 
+  const handleExportCsv = () => {
+    const csv = buildPartsCatalogCsv(filtered, usageCounts);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `VistaSatPRO_catalogo_productos_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const openMergeModal = () => {
+    if (!isCoord) return;
+    const defaultPrimary = filtered[0] || scopedParts[0] || null;
+    setMergePrimaryId(defaultPrimary?.id || '');
+    setMergeDuplicateIds([]);
+    setMergeFilterQuery('');
+    setMergeUpdateTasks(true);
+    setMergeError(null);
+    setShowMergeModal(true);
+  };
+
+  const handleConfirmMerge = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mergePrimaryPart) {
+      setMergeError('Selecciona el producto principal que se conservará.');
+      return;
+    }
+    const duplicateParts = scopedParts.filter((p) => mergeDuplicateIds.includes(p.id));
+    if (duplicateParts.length === 0) {
+      setMergeError('Marca al menos un elemento duplicado para fusionar.');
+      return;
+    }
+
+    setMerging(true);
+    setMergeError(null);
+    try {
+      const res = await mergeCatalogParts(mergePrimaryPart, duplicateParts, {
+        updateTasks: mergeUpdateTasks,
+      });
+      setShowMergeModal(false);
+      showTempMsg(
+        res.updatedTasksCount > 0
+          ? `Fusionado(s) ${res.deletedCount} duplicado(s) y actualizado(s) ${res.updatedTasksCount} parte(s).`
+          : `Fusionado(s) ${res.deletedCount} duplicado(s) en "${mergePrimaryPart.name}".`
+      );
+      await load(true);
+    } catch (err) {
+      setMergeError(
+        err instanceof Error ? err.message : 'No se pudieron fusionar los elementos.'
+      );
+    } finally {
+      setMerging(false);
+    }
+  };
+
   return (
     <div className="p-4 sm:p-6 space-y-4">
       {feedback && (
@@ -263,13 +382,25 @@ function PartsCatalogContent() {
             <strong>{getScopeDisplayLabel(effectiveScope)}</strong> · Autocompletado en partes RMA y CXC
           </p>
         </div>
-        <Button variant="accent" size="sm" onClick={openNew}>
-          <Plus size={16} /> Nuevo Producto / Servicio
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {filtered.length > 0 && (
+            <Button type="button" variant="secondary" size="sm" onClick={handleExportCsv}>
+              <Download size={15} /> Exportar CSV
+            </Button>
+          )}
+          {isCoord && canMergeDuplicates && (
+            <Button type="button" variant="secondary" size="sm" onClick={openMergeModal}>
+              <GitMerge size={15} /> Fusionar duplicados
+            </Button>
+          )}
+          <Button variant="accent" size="sm" onClick={openNew}>
+            <Plus size={16} /> Nuevo Producto / Servicio
+          </Button>
+        </div>
       </div>
 
       {/* Buscador y filtros */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
         <div className="relative sm:col-span-2">
           <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
           <input
@@ -303,6 +434,21 @@ function PartsCatalogContent() {
           <option value="inactive">Inactivos</option>
           <option value="all">Todos</option>
         </select>
+        <div className="relative">
+          <ArrowUpDown
+            size={14}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
+          />
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as PartCatalogSortOption)}
+            className="w-full pl-8 pr-3 py-2.5 bg-white border border-border text-sm text-charcoal"
+            aria-label="Ordenar catálogo"
+          >
+            <option value="name_asc">Orden: Nombre A–Z</option>
+            <option value="usage_desc">Orden: Más usados</option>
+          </select>
+        </div>
       </div>
 
       {loading ? (
@@ -358,10 +504,21 @@ function PartsCatalogContent() {
                   {p.notes && <p className="text-xs text-mid-grey">{p.notes}</p>}
                 </div>
 
-                <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                  <span className="font-bold text-dark-grey">
-                    {p.unit_cost != null ? `${p.unit_cost.toFixed(2)} €` : 'Sin coste orientativo'}
-                  </span>
+                <div className="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-dark-grey">
+                      {p.unit_cost != null ? `${p.unit_cost.toFixed(2)} €` : 'Sin coste orientativo'}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 text-[11px] font-bold rounded-xs tabular-nums ${
+                        (usageCounts[p.id] ?? 0) > 0
+                          ? 'bg-navy/10 text-navy'
+                          : 'bg-off-white text-mid-grey'
+                      }`}
+                    >
+                      Usado en {usageCounts[p.id] ?? 0} parte{(usageCounts[p.id] ?? 0) === 1 ? '' : 's'}
+                    </span>
+                  </div>
 
                   {isCoord && (
                     <div className="flex items-center gap-3">
@@ -529,6 +686,153 @@ function PartsCatalogContent() {
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>
                   Guardar
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Modal Fusionar Duplicados */}
+      {showMergeModal && (
+        <div
+          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !merging && setShowMergeModal(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-4 flex items-center justify-between border-b-4 border-magenta">
+              <h2 className="text-base font-bold flex items-center gap-2">
+                <GitMerge size={18} className="text-magenta" /> Fusionar Productos Duplicados
+              </h2>
+              <button
+                type="button"
+                disabled={merging}
+                onClick={() => setShowMergeModal(false)}
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmMerge} className="p-5 space-y-4 overflow-y-auto">
+              {mergeError && (
+                <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
+                  {mergeError}
+                </p>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  1. Producto principal que se conservará *
+                </label>
+                <select
+                  value={mergePrimaryId}
+                  onChange={(e) => {
+                    setMergePrimaryId(e.target.value);
+                    setMergeDuplicateIds([]);
+                  }}
+                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal"
+                >
+                  {scopedParts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                      {p.ref ? ` · Ref. ${p.ref}` : ''} (
+                      {DEPARTMENT_META[resolveDepartment(p.department)].label} ·{' '}
+                      {usageCounts[p.id] ?? 0} usos)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  2. Duplicados del mismo departamento a absorber y eliminar *
+                </label>
+                <input
+                  type="search"
+                  value={mergeFilterQuery}
+                  onChange={(e) => setMergeFilterQuery(e.target.value)}
+                  placeholder="Filtrar candidatos por nombre o referencia..."
+                  className="w-full px-3 py-2 mb-2 bg-bg-input border border-border text-xs text-charcoal"
+                />
+                <div className="max-h-48 overflow-y-auto border border-border divide-y divide-border/60 rounded-xs bg-off-white/40">
+                  {mergeCandidateDuplicates.length === 0 ? (
+                    <p className="p-3 text-xs text-mid-grey">
+                      No hay otros elementos en este departamento que coincidan.
+                    </p>
+                  ) : (
+                    mergeCandidateDuplicates.map((cand) => {
+                      const checked = mergeDuplicateIds.includes(cand.id);
+                      const uses = usageCounts[cand.id] ?? 0;
+                      return (
+                        <label
+                          key={cand.id}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer transition-colors ${
+                            checked ? 'bg-magenta/10' : 'hover:bg-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setMergeDuplicateIds((prev) =>
+                                  prev.includes(cand.id)
+                                    ? prev.filter((id) => id !== cand.id)
+                                    : [...prev, cand.id]
+                                )
+                              }
+                              className="accent-magenta w-4 h-4 flex-shrink-0"
+                            />
+                            <span className="font-semibold text-charcoal truncate">
+                              {cand.name}
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-mid-grey flex-shrink-0 tabular-nums">
+                            {uses} uso{uses === 1 ? '' : 's'}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3 bg-navy/5 border border-navy/20 rounded-xs text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={mergeUpdateTasks}
+                  onChange={(e) => setMergeUpdateTasks(e.target.checked)}
+                  className="mt-0.5 accent-navy w-4 h-4"
+                />
+                <span>
+                  <strong className="text-navy block">
+                    Actualizar también el nombre en los partes existentes
+                  </strong>
+                  <span className="text-[11px] text-mid-grey">
+                    Recomendado: sustituye el nombre antiguo por el del producto principal en los partes activos que usaban los duplicados.
+                  </span>
+                </span>
+              </label>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={merging}
+                  onClick={() => setShowMergeModal(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isLoading={merging}
+                  disabled={!mergePrimaryPart || mergeDuplicateIds.length === 0}
+                >
+                  <GitMerge size={15} /> Fusionar ({mergeDuplicateIds.length})
                 </Button>
               </div>
             </form>

@@ -91,11 +91,11 @@
       </ul>
     </div>
     <div class="card">
-      <h4>Gestión en la pantalla <code>/parts</code></h4>
+      <h4>Gestión avanzada en la pantalla <code>/parts</code></h4>
       <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li><strong>Todos los usuarios activos:</strong> Pueden buscar elementos por nombre, referencia o categoría y crear nuevas fichas con <span class="ui-btn ui-btn-mag">+ Añadir al catálogo</span>.</li>
-        <li><strong>Coordinadores y Admin:</strong> Pueden editar nombre, referencia, categoría, coste unitario, activar/desactivar o eliminar fichas obsoletas.</li>
-        <li><strong>Nota:</strong> Editar un registro del catálogo no altera históricamente los partes ya cerrados.</li>
+        <li><strong>Conteo de usos y ordenación:</strong> Cada ficha muestra en cuántos partes activos se ha usado (<em>Usado en X partes</em>) y permite ordenar por <em>Nombre A–Z</em> o <em>Más usados</em>, además de exportar todo a <strong>Exportar CSV</strong>.</li>
+        <li><strong>Fusionar duplicados (Coord./Admin):</strong> El botón <strong>Fusionar duplicados</strong> permite unir variantes escritas de forma distinta en un producto principal, actualizando automáticamente los partes históricos que los usaban.</li>
+        <li><strong>Nota:</strong> Editar nombre/coste en catálogo no modifica los textos de partes ya cerrados salvo que uses la fusión con actualización.</li>
       </ul>
     </div>
   </div>
@@ -114,7 +114,7 @@
   <h3><span>9.3 Formatos de Exportación en Informes (/reports)</span></h3>
   <div class="callout callout-info">
     <span class="callout-title">Solo Administradores y Coordinadores</span>
-    Filtra por rango de fechas, tipo de parte, estado, cliente o técnico (y en Admin, por ámbito Global / Tech / Project). Los cálculos de tiempo medio de respuesta y SLA se actualizan al instante en pantalla.
+    Filtra por rango de fechas, tipo de parte, estado, técnico, ámbito (Global / Tech / Project) o mediante el <strong>buscador inteligente de cliente</strong>. Todos los PDFs exportados aplican el estilo corporativo oficial con tipografía <em>Poppins</em>.
   </div>
   <table>
     <thead>
@@ -194,7 +194,7 @@
       <h4>Personalización por usuario y Resumen 08:00</h4>
       <ul style="font-size:7.8pt; margin-bottom:0;">
         <li>Cada Coordinador y Técnico puede ajustar sus <strong>preferencias detalladas de notificación</strong> (qué eventos y tipos de parte quiere recibir en app o Push) tanto en su perfil como desde la pestaña <em>Notificaciones y Push</em> de <code>/users</code>.</li>
-        <li><strong>Resumen Matutino Automático:</strong> Cada día laborable a las <strong>08:00 (hora peninsular)</strong> los Coordinadores y Técnicos reciben un resumen automático con sus partes pendientes, instalaciones/montajes citados hoy y avisos urgentes. Desde el panel se puede lanzar también un envío manual de prueba.</li>
+        <li><strong>Resumen Matutino Automático:</strong> Cada día laborable a las <strong>08:00 (hora peninsular)</strong> los Coordinadores y Técnicos reciben un resumen automático con sus partes pendientes, instalaciones/montajes citados hoy, avisos urgentes y recuento de partes estancados (+5 días sin movimiento).</li>
       </ul>
     </div>
   </div>
@@ -329,8 +329,16 @@
         <td>Abre el bloque <em>Nº de Serie y Lectura de Copias (CXC)</em> en la ficha, marca la casilla <strong>☑ Máquina externa</strong> y pulsa <strong>Guardar datos CXC</strong>. Después ya podrás cerrar indicando la resolución.</td>
       </tr>
       <tr>
-        <td><strong>El cliente no aparece en el desplegable al abrir una Nueva Tarea</strong></td>
-        <td>Deja el selector en <em>«Sin seleccionar (crear nuevo cliente manualmente)»</em> y escribe sus datos en el Paso 1. Se dará de alta automáticamente al crear el parte.</td>
+        <td><strong>El cliente no aparece al buscar en Nueva Tarea</strong></td>
+        <td>Escribe directamente el nombre de la empresa en el buscador <em>Cliente *</em> y sigue rellenando teléfono, contacto y dirección (o pulsa <strong>+ Crear nuevo cliente</strong>): se dará de alta automáticamente al crear el parte.</td>
+      </tr>
+      <tr>
+        <td><strong>Quiero ver qué averías y contadores ha tenido antes una impresora o equipo</strong></td>
+        <td>Introduce el <strong>Nº de Serie</strong> al crear el parte o abre cualquier parte con S/N y pulsa <strong>Historial equipo</strong>: verás las intervenciones previas, variación de copias B/N y Color y repuestos sustituidos.</td>
+      </tr>
+      <tr>
+        <td><strong>Tengo productos duplicados en Catálogo con distinto nombre</strong></td>
+        <td>En <strong>Productos / Servicios (<code>/parts</code>)</strong>, si eres Coordinador o Admin, pulsa <strong>Fusionar duplicados</strong>, elige el nombre principal, marca los duplicados y conserva marcada la casilla para actualizar también los partes existentes.</td>
       </tr>
       <tr>
         <td><strong>Me sale un aviso ámbar de «Posible cliente duplicado» al crear un cliente</strong></td>

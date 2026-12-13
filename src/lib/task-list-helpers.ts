@@ -1,4 +1,9 @@
-import { isOpenTask, PRIORITY_SORT_ORDER, type DashboardKpiFilter } from '@/lib/dashboard-helpers';
+import {
+  isOpenTask,
+  isTaskStale,
+  PRIORITY_SORT_ORDER,
+  type DashboardKpiFilter,
+} from '@/lib/dashboard-helpers';
 import { buildTaskSearchHaystack, matchesAllTokens } from '@/lib/search-helpers';
 import { getSlaStatus } from '@/lib/sla';
 import {
@@ -38,6 +43,7 @@ export interface TaskListFilters {
   search: string;
   sortOption: TaskSortOption;
   kpiPreset: DashboardKpiFilter | null;
+  staleOnly?: boolean;
 }
 
 export const DEFAULT_TAB_SORT_LABEL: Record<TaskListTab, string> = {
@@ -242,6 +248,10 @@ export function filterAndSortTasks(
         const slaState = getSlaStatus(t)?.state ?? 'none';
         if (slaState !== filters.slaFilter) return false;
       }
+
+      if (filters.staleOnly && !isTaskStale(t)) {
+        return false;
+      }
     }
 
     if (filters.typeFilter !== 'all' && resolveTaskType(t) !== filters.typeFilter) {
@@ -332,6 +342,7 @@ export interface InitialSearchParamsResolution {
   statusFilter: 'all' | 'pending' | 'in_progress';
   slaFilter: TaskSlaFilter;
   kpiPreset: DashboardKpiFilter | null;
+  staleOnly?: boolean;
 }
 
 /**
@@ -340,6 +351,17 @@ export interface InitialSearchParamsResolution {
 export function resolveInitialStateFromSearchParams(
   params: URLSearchParams
 ): InitialSearchParamsResolution {
+  const staleParam = params.get('stale') === '1';
+  if (staleParam) {
+    return {
+      tab: 'open',
+      statusFilter: 'all',
+      slaFilter: 'all',
+      kpiPreset: null,
+      staleOnly: true,
+    };
+  }
+
   const urlPreset = params.get('preset');
   if (urlPreset === 'completed') {
     return {

@@ -30,8 +30,11 @@ import {
 } from '@/lib/departments';
 import {
   computeDashboardMetrics,
+  DEFAULT_STALE_TASK_DAYS,
   filterTasksByKpi,
   getScheduledInstallations,
+  getStaleOpenTasks,
+  getTaskInactivityDays,
   getUnscheduledInstallations,
   sortOpenTasksByPriorityAndAge,
   type DashboardKpiFilter,
@@ -75,6 +78,7 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [loading, setLoading] = useState(!tasksLoadedAt);
   const [activeKpi, setActiveKpi] = useState<DashboardKpiFilter | null>(null);
+  const [showStaleList, setShowStaleList] = useState(false);
   const [mobileDashTab, setMobileDashTab] = useState<'ops' | 'charts'>('ops');
 
   const profileId = profile?.id;
@@ -135,6 +139,10 @@ export default function DashboardPage() {
   );
   const unscheduledInstallations = useMemo(
     () => getUnscheduledInstallations(scopedTasks),
+    [scopedTasks]
+  );
+  const staleTasks = useMemo(
+    () => getStaleOpenTasks(scopedTasks),
     [scopedTasks]
   );
 
@@ -417,6 +425,68 @@ export default function DashboardPage() {
           isCoord={isCoord}
           onClose={() => setActiveKpi(null)}
         />
+      )}
+
+      {!loading && staleTasks.length > 0 && (
+        <section className="bg-amber-50/90 border border-amber-300 border-l-4 border-l-amber-500 rounded-md shadow-card overflow-hidden">
+          <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-charcoal min-w-0">
+              <AlertTriangle size={17} className="text-amber-600 flex-shrink-0" />
+              <span>
+                <strong className="text-amber-900">
+                  {staleTasks.length} parte{staleTasks.length === 1 ? '' : 's'} estancado
+                  {staleTasks.length === 1 ? '' : 's'}
+                </strong>{' '}
+                sin actividad desde hace ≥ {DEFAULT_STALE_TASK_DAYS} días
+              </span>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowStaleList((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-amber-300 text-amber-900 text-xs font-bold rounded-xs hover:bg-amber-100 transition-colors"
+              >
+                {showStaleList ? 'Ocultar' : 'Ver detalle'}
+                {showStaleList ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+              <Link
+                href="/tasks?stale=1"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy text-white text-xs font-bold rounded-xs hover:bg-navy-dark transition-colors"
+              >
+                Ver todos <ArrowRight size={13} />
+              </Link>
+            </div>
+          </div>
+
+          {showStaleList && (
+            <ul className="border-t border-amber-200 bg-white divide-y divide-border/60">
+              {staleTasks.slice(0, 5).map((st) => {
+                const days = getTaskInactivityDays(st);
+                return (
+                  <li key={st.id}>
+                    <Link
+                      href={`/tasks/${st.id}`}
+                      className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-amber-50/40 transition-colors text-xs"
+                    >
+                      <div className="min-w-0 flex flex-wrap items-center gap-2">
+                        <span className="font-extrabold text-navy">{st.code}</span>
+                        <span className="font-semibold text-charcoal truncate">
+                          {st.customer?.name || 'Cliente'}
+                        </span>
+                        <span className="text-mid-grey">
+                          · {st.assignee?.full_name || 'Sin asignar'}
+                        </span>
+                      </div>
+                      <span className="px-2 py-0.5 bg-amber-100 text-amber-900 font-bold rounded-xs tabular-nums flex-shrink-0">
+                        Sin mov. · {days}d
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       )}
 
       {loading ? (

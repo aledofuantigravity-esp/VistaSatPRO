@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useRef, useState } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
@@ -12,6 +12,7 @@ import {
   FileDown,
   FileText,
   Gauge,
+  History,
   MessageSquare,
   PackagePlus,
   Pencil,
@@ -52,6 +53,13 @@ const PdfExportModal = dynamic(
   () => import('@/components/tasks/PdfExportModal').then((m) => m.PdfExportModal),
   { ssr: false }
 );
+const EquipmentHistoryModal = dynamic(
+  () =>
+    import('@/components/tasks/EquipmentHistoryModal').then(
+      (m) => m.EquipmentHistoryModal
+    ),
+  { ssr: false }
+);
 const TaskDeleteModal = dynamic(
   () => import('@/components/tasks/TaskDeleteModal').then((m) => m.TaskDeleteModal),
   { ssr: false }
@@ -74,6 +82,7 @@ import {
   deleteTaskNote,
   getTaskDetail,
   listProfiles,
+  listTasksBySerialNumber,
   refreshTaskMediaUrls,
   restoreTask,
   saveTaskSignature,
@@ -84,6 +93,7 @@ import {
   uploadTaskAttachment,
 } from '@/lib/data-service';
 import { resolveDepartment } from '@/lib/departments';
+import { buildEquipmentHistory, normalizeSerialNumber } from '@/lib/equipment-history';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
 import type { PdfVariant } from '@/lib/pdf-helpers';
@@ -162,6 +172,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingTask, setDeletingTask] = useState(false);
   const [restoringTask, setRestoringTask] = useState(false);
+  const [historyModalSerial, setHistoryModalSerial] = useState<string | null>(null);
+  const [equipmentHistoryTasks, setEquipmentHistoryTasks] = useState<Task[]>([]);
   const [mobileSectionOverrides, setMobileSectionOverrides] = useState<
     Partial<Record<TaskDetailSectionKey, boolean>>
   >({});
@@ -222,6 +234,42 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       window.removeEventListener('vistasat:offline-synced', offlineSyncedHandler);
     };
   }, [load, taskId]);
+
+  const currentSerial = task?.equipment_sn?.trim() || '';
+  const currentSerialKey = normalizeSerialNumber(currentSerial);
+
+  useEffect(() => {
+    if (!profileId || !profileRole || currentSerialKey.length < 3) return;
+    let active = true;
+    const viewer = {
+      id: profileId,
+      role: profileRole,
+      department: profile?.department ?? null,
+    };
+    void listTasksBySerialNumber(currentSerial, viewer)
+      .then((res) => {
+        if (active) setEquipmentHistoryTasks(res);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [currentSerial, currentSerialKey, profileId, profileRole, profile?.department, task?.updated_at]);
+
+  const matchingEquipmentTasks = useMemo(() => {
+    if (currentSerialKey.length < 3) return [];
+    return equipmentHistoryTasks.filter(
+      (t) => normalizeSerialNumber(t.equipment_sn) === currentSerialKey
+    );
+  }, [equipmentHistoryTasks, currentSerialKey]);
+
+  const equipmentSummary = useMemo(
+    () =>
+      currentSerialKey.length >= 3
+        ? buildEquipmentHistory(currentSerial, matchingEquipmentTasks)
+        : null,
+    [currentSerial, currentSerialKey, matchingEquipmentTasks]
+  );
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -868,6 +916,24 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                               Máquina externa
                             </span>
                           )}
+                          {currentSerialKey.length >= 3 && (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryModalSerial(currentSerial)}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold rounded-xs border transition-colors ${
+                                equipmentSummary?.isRecurrent
+                                  ? 'bg-magenta/10 border-magenta/40 text-magenta hover:bg-magenta hover:text-white'
+                                  : (equipmentSummary?.totalTasks ?? 0) > 1
+                                  ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100'
+                                  : 'bg-navy/5 border-navy/25 text-navy hover:bg-navy hover:text-white'
+                              }`}
+                            >
+                              <History size={12} />
+                              {equipmentSummary && equipmentSummary.totalTasks > 1
+                                ? `Historial equipo (${equipmentSummary.totalTasks} partes)`
+                                : 'Historial equipo'}
+                            </button>
+                          )}
                         </span>
                       </div>
                     </div>
@@ -919,6 +985,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     isDeleted={isDeleted}
                     onChanged={() => load(true)}
                     onFeedback={showTempMessage}
+                    equipmentHistoryCount={equipmentSummary?.totalTasks}
+                    onOpenEquipmentHistory={(sn) => setHistoryModalSerial(sn)}
                   />
                 </MobileCollapsibleSection>
               );
@@ -1206,6 +1274,21 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             if (!generatingPdfVariant) setShowPdfModal(false);
           }}
           onSelectVariant={handleDownloadPdf}
+        />
+      )}
+
+      {historyModalSerial && (
+        <EquipmentHistoryModal
+          serial={historyModalSerial}
+          currentTaskId={task.id}
+          viewer={profile}
+          initialTasks={
+            normalizeSerialNumber(historyModalSerial) === currentSerialKey &&
+            matchingEquipmentTasks.length > 0
+              ? matchingEquipmentTasks
+              : undefined
+          }
+          onClose={() => setHistoryModalSerial(null)}
         />
       )}
     </div>

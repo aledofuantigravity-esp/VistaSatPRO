@@ -8,6 +8,7 @@ import {
   updateTaskFields,
 } from '@/lib/data-service';
 import { resolveDepartment } from '@/lib/departments';
+import { searchPartsCatalog } from '@/lib/parts-catalog-helpers';
 import { describeMaterialsDiff } from '@/lib/task-layout';
 import { useAppCache } from '@/store/app-cache';
 import type { MaterialItem, PartCatalogItem, Profile, Task, TaskType } from '@/types/database';
@@ -60,17 +61,7 @@ export function TaskMaterialsSection({
     const active = cachedParts.filter(
       (p) => p.is_active && resolveDepartment(p.department) === taskDept
     );
-    if (!matName.trim()) return active.slice(0, 6);
-    const q = matName.trim().toLowerCase();
-    return active
-      .filter((p) =>
-        [p.name, p.ref, p.category]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(q)
-      )
-      .slice(0, 6);
+    return searchPartsCatalog(active, matName, { limit: 8 }).items;
   }, [cachedParts, matName, task.department]);
 
   if (taskType === 'task' || taskType === 'installation') {

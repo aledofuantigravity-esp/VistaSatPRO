@@ -202,13 +202,33 @@ describe('morning-digest y evaluador 08:00', () => {
           task_type: 'task',
           priority: 'low',
           due_date: null,
+          created_at: '2026-12-08T09:00:00.000Z',
+          updated_at: '2026-12-08T10:00:00.000Z',
         }),
       ],
       { role: 'coordinator', department: 'tech' },
       nowMorning
     );
+    expect(emptyDay.staleOpenCount).toBe(0);
     expect(emptyDay.body).toContain('Sin citas, alertas SLA ni partes urgentes');
     expect(emptyDay.targetUrl).toBe('/dashboard');
+
+    const staleDay = buildMorningDigestForRecipient(
+      [
+        makeTask({
+          id: 'stale-open-task',
+          department: 'tech',
+          task_type: 'rma_incident',
+          priority: 'medium',
+          created_at: '2026-12-01T09:00:00.000Z',
+          updated_at: '2026-12-01T09:00:00.000Z',
+        }),
+      ],
+      { role: 'coordinator', department: 'tech' },
+      nowMorning
+    );
+    expect(staleDay.staleOpenCount).toBe(1);
+    expect(staleDay.body).toContain('1 parte sin actividad (+5d)');
   });
 
   it('evalúa permisos de entrega: solo Admin/Coordinador activos y respeta toggles/DND', () => {

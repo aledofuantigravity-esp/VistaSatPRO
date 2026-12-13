@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, Gauge, Save } from 'lucide-react';
+import { AlertTriangle, Gauge, History, Save } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { updateTaskFields } from '@/lib/data-service';
 import type { Profile, Task } from '@/types/database';
@@ -12,6 +12,8 @@ interface CxcMetersSectionProps {
   isDeleted: boolean;
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
+  equipmentHistoryCount?: number;
+  onOpenEquipmentHistory?: (serial: string) => void;
 }
 
 export function CxcMetersSection({
@@ -20,6 +22,8 @@ export function CxcMetersSection({
   isDeleted,
   onChanged,
   onFeedback,
+  equipmentHistoryCount,
+  onOpenEquipmentHistory,
 }: CxcMetersSectionProps) {
   const [serialInput, setSerialInput] = useState(task.equipment_sn || '');
   const [bwInput, setBwInput] = useState(
@@ -75,21 +79,36 @@ export function CxcMetersSection({
         <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
           <Gauge size={16} className="text-magenta" /> Nº de Serie y Lectura de Copias (CXC)
         </h2>
-        <span
-          className={`text-xs font-bold px-2.5 py-1 rounded-xs ${
-            isSavedExternal
-              ? 'bg-petrol/10 text-petrol'
-              : missingSerial
-              ? 'bg-danger/15 text-danger'
-              : 'bg-magenta/10 text-magenta'
-          }`}
-        >
-          {isSavedExternal
-            ? task.equipment_sn
-              ? `Máquina externa · S/N: ${task.equipment_sn}`
-              : 'Máquina externa'
-            : `S/N: ${task.equipment_sn || 'Pendiente (obligatorio al cerrar)'}`}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`text-xs font-bold px-2.5 py-1 rounded-xs ${
+              isSavedExternal
+                ? 'bg-petrol/10 text-petrol'
+                : missingSerial
+                ? 'bg-danger/15 text-danger'
+                : 'bg-magenta/10 text-magenta'
+            }`}
+          >
+            {isSavedExternal
+              ? task.equipment_sn
+                ? `Máquina externa · S/N: ${task.equipment_sn}`
+                : 'Máquina externa'
+              : `S/N: ${task.equipment_sn || 'Pendiente (obligatorio al cerrar)'}`}
+          </span>
+          {task.equipment_sn?.trim() && onOpenEquipmentHistory && (
+            <button
+              type="button"
+              onClick={() => onOpenEquipmentHistory(task.equipment_sn!.trim())}
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy/10 hover:bg-navy hover:text-white text-navy text-xs font-bold rounded-xs transition-colors"
+            >
+              <History size={13} />
+              Historial equipo
+              {equipmentHistoryCount && equipmentHistoryCount > 1
+                ? ` (${equipmentHistoryCount})`
+                : ''}
+            </button>
+          )}
+        </div>
       </div>
 
       {missingSerial && !externalMachine && task.status !== 'completed' && !isDeleted && (

@@ -48,6 +48,70 @@ export interface DashboardMetrics {
   unassignedCount: number;
   scheduledInstallationsCount: number;
   unscheduledInstallationsCount: number;
+  staleCount: number;
+}
+
+export const DEFAULT_STALE_TASK_DAYS = 5;
+
+function toLocalYmdKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Devuelve los días naturales completos transcurridos desde la última actividad del parte.
+ */
+export function getTaskInactivityDays(task: Task, now = new Date()): number {
+  const refIso = task.updated_at || task.created_at;
+  const ms = Date.parse(refIso);
+  if (Number.isNaN(ms)) return 0;
+  return Math.max(0, Math.floor((now.getTime() - ms) / 86_400_000));
+}
+
+/**
+ * Determina si un parte abierto está estancado (≥ `thresholdDays` días sin actividad),
+ * excluyendo instalaciones/montajes que ya tienen fecha acordada hoy o en el futuro.
+ */
+export function isTaskStale(
+  task: Task,
+  thresholdDays = DEFAULT_STALE_TASK_DAYS,
+  now = new Date()
+): boolean {
+  if (task.deleted_at || !isOpenTask(task)) return false;
+
+  if (resolveTaskType(task) === 'installation') {
+    const todayKey = toLocalYmdKey(now);
+    const scheduled = getEffectiveInstallationScheduledDates(task);
+    if (scheduled.some((dateKey) => dateKey >= todayKey)) {
+      return false;
+    }
+  }
+
+  return getTaskInactivityDays(task, now) >= thresholdDays;
+}
+
+/**
+ * Devuelve los partes abiertos estancados ordenados por mayor tiempo sin actividad
+ * y prioridad.
+ */
+export function getStaleOpenTasks(
+  tasks: readonly Task[],
+  options?: { thresholdDays?: number; now?: Date }
+): Task[] {
+  const thresholdDays = options?.thresholdDays ?? DEFAULT_STALE_TASK_DAYS;
+  const now = options?.now ?? new Date();
+
+  return tasks
+    .filter((t) => isTaskStale(t, thresholdDays, now))
+    .sort((a, b) => {
+      const diff = getTaskInactivityDays(b, now) - getTaskInactivityDays(a, now);
+      if (diff !== 0) return diff;
+      const pDiff = PRIORITY_SORT_ORDER[a.priority] - PRIORITY_SORT_ORDER[b.priority];
+      if (pDiff !== 0) return pDiff;
+      return (a.created_at || '').localeCompare(b.created_at || '');
+    });
 }
 
 export const PRIORITY_SORT_ORDER: Record<TaskPriority, number> = {
@@ -322,6 +386,7 @@ export function computeDashboardMetrics(tasks: Task[]): DashboardMetrics {
   ).length;
   const scheduledInstallationsCount = getScheduledInstallations(tasks).length;
   const unscheduledInstallationsCount = getUnscheduledInstallations(tasks).length;
+  const staleCount = getStaleOpenTasks(tasks).length;
 
   return {
     total: tasks.length,
@@ -340,6 +405,7 @@ export function computeDashboardMetrics(tasks: Task[]): DashboardMetrics {
     unassignedCount,
     scheduledInstallationsCount,
     unscheduledInstallationsCount,
+    staleCount,
   };
 }
 

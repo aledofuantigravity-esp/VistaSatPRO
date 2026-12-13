@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -10,6 +11,7 @@ import {
   Check,
   ClipboardCheck,
   FileUp,
+  History,
   Layers,
   Lock,
   Package,
@@ -23,6 +25,14 @@ import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+
+const EquipmentHistoryModal = dynamic(
+  () =>
+    import('@/components/tasks/EquipmentHistoryModal').then(
+      (m) => m.EquipmentHistoryModal
+    ),
+  { ssr: false }
+);
 import { useAuth } from '@/hooks/useAuth';
 import {
   createCustomer,
@@ -31,8 +41,11 @@ import {
   listCustomers,
   listPartsCatalog,
   listProfiles,
+  listTasksBySerialNumber,
   uploadTaskAttachment,
 } from '@/lib/data-service';
+import { buildEquipmentHistory, normalizeSerialNumber } from '@/lib/equipment-history';
+import { searchPartsCatalog } from '@/lib/parts-catalog-helpers';
 import {
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
@@ -134,6 +147,10 @@ function NewTaskContent() {
   const [isExternalMachine, setIsExternalMachine] = useState(false);
   const [meterBw, setMeterBw] = useState('');
   const [meterColor, setMeterColor] = useState('');
+  const [serialHistoryMatches, setSerialHistoryMatches] = useState<
+    import('@/types/database').Task[]
+  >([]);
+  const [showSerialHistoryModal, setShowSerialHistoryModal] = useState(false);
 
   // Paso 3: Asignación
   const [assignedTo, setAssignedTo] = useState('');
@@ -161,13 +178,7 @@ function NewTaskContent() {
   );
 
   const getCatalogSuggestions = (query: string): PartCatalogItem[] => {
-    if (!query.trim()) return deptCatalogParts.slice(0, 6);
-    const q = query.trim().toLowerCase();
-    return deptCatalogParts
-      .filter((p) =>
-        [p.name, p.ref, p.category].filter(Boolean).join(' ').toLowerCase().includes(q)
-      )
-      .slice(0, 6);
+    return searchPartsCatalog(deptCatalogParts, query, { limit: 8 }).items;
   };
 
   const technicians = useMemo(
@@ -265,6 +276,32 @@ function NewTaskContent() {
     }, 0);
     return () => clearTimeout(timer);
   }, [loadRefs, partsLoadedAt]);
+
+  const serialKey = normalizeSerialNumber(equipmentSn);
+  useEffect(() => {
+    if (!profile || taskType === 'task' || serialKey.length < 4) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void listTasksBySerialNumber(equipmentSn, profile)
+        .then((res) => {
+          if (active) setSerialHistoryMatches(res);
+        })
+        .catch(() => undefined);
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [equipmentSn, serialKey, profile, taskType]);
+
+  const serialHistorySummary = useMemo(() => {
+    if (serialKey.length < 4) return null;
+    const matched = serialHistoryMatches.filter(
+      (t) => normalizeSerialNumber(t.equipment_sn) === serialKey
+    );
+    if (matched.length === 0) return null;
+    return buildEquipmentHistory(equipmentSn, matched);
+  }, [equipmentSn, serialKey, serialHistoryMatches]);
 
   if (!profile) return null;
 
@@ -520,6 +557,41 @@ function NewTaskContent() {
       setSubmitting(false);
     }
   };
+
+  const serialHistoryBanner = serialHistorySummary ? (
+    <div className="p-2.5 bg-navy/5 border-l-4 border-navy flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div className="flex items-center gap-2 text-charcoal">
+        <History size={15} className="text-magenta flex-shrink-0" />
+        <span>
+          Este equipo tiene{' '}
+          <strong>{serialHistorySummary.totalTasks} parte(s)</strong> previo(s)
+          {serialHistorySummary.isRecurrent && (
+            <span className="ml-1.5 px-1.5 py-0.5 bg-magenta text-white text-[10px] font-bold uppercase rounded-xs">
+              Reincidente ({serialHistorySummary.recentIncidents60d} en 60d)
+            </span>
+          )}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {!equipmentRef.trim() && serialHistorySummary.latestModel && (
+          <button
+            type="button"
+            onClick={() => setEquipmentRef(serialHistorySummary.latestModel || '')}
+            className="px-2 py-1 bg-white border border-navy/30 text-navy font-bold hover:bg-navy hover:text-white rounded-xs transition-colors"
+          >
+            Usar modelo «{serialHistorySummary.latestModel}»
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowSerialHistoryModal(true)}
+          className="px-2.5 py-1 bg-navy text-white font-bold rounded-xs hover:bg-navy-dark transition-colors"
+        >
+          Ver historial
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   const selectedCustomer = customers.find((c) => c.id === customerId);
   const displayCustomerName = selectedCustomer
@@ -1154,6 +1226,8 @@ function NewTaskContent() {
                   </div>
                 </div>
 
+                {serialHistoryBanner}
+
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
                     Descripción del problema *
@@ -1235,6 +1309,8 @@ function NewTaskContent() {
                     />
                   </div>
                 </div>
+
+                {serialHistoryBanner}
 
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-2 gap-3">
@@ -1646,6 +1722,15 @@ function NewTaskContent() {
           </p>
         )}
       </div>
+
+      {showSerialHistoryModal && serialKey.length >= 4 && (
+        <EquipmentHistoryModal
+          serial={equipmentSn}
+          viewer={profile}
+          initialTasks={serialHistorySummary?.tasks}
+          onClose={() => setShowSerialHistoryModal(false)}
+        />
+      )}
     </div>
   );
 }

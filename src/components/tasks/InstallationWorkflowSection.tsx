@@ -29,6 +29,7 @@ import {
 import { useAppCache } from '@/store/app-cache';
 import { downloadInstallationIcs } from '@/lib/ics';
 import { resolveDepartment } from '@/lib/departments';
+import { searchPartsCatalog } from '@/lib/parts-catalog-helpers';
 import {
   formatInstallationDatesSummary,
   getEffectiveInstallationScheduledDates,
@@ -272,13 +273,7 @@ function InstallationProductsCard({
   );
 
   const getRowSuggestions = (query: string): PartCatalogItem[] => {
-    if (!query.trim()) return deptCatalogParts.slice(0, 6);
-    const q = query.trim().toLowerCase();
-    return deptCatalogParts
-      .filter((p) =>
-        [p.name, p.ref, p.category].filter(Boolean).join(' ').toLowerCase().includes(q)
-      )
-      .slice(0, 6);
+    return searchPartsCatalog(deptCatalogParts, query, { limit: 8 }).items;
   };
 
   const normalizedDraft: InstallationProductItem[] = rows
