@@ -83,6 +83,7 @@ import {
   addTaskNote,
   deleteTaskNote,
   getTaskDetail,
+  listPartsCatalog,
   listProfiles,
   listTasksBySerialNumber,
   refreshTaskMediaUrls,
@@ -102,6 +103,7 @@ import {
 } from '@/lib/equipment-history';
 import { getInstallationVocabulary } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
+import type { PdfCxcContext, PdfExportPreferences } from '@/lib/pdf-generator';
 import type { PdfVariant } from '@/lib/pdf-helpers';
 import {
   getTaskGalleryMeta,
@@ -738,15 +740,48 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     }
   };
 
-  const handleDownloadPdf = async (variant: PdfVariant) => {
+  const handleDownloadPdf = async (
+    variant: PdfVariant,
+    preferences?: PdfExportPreferences
+  ) => {
     setGeneratingPdfVariant(variant);
     try {
-      const [{ task: freshTask, attachments: freshAttachments }, { downloadTaskPDF }] =
+      const shouldLoadCatalog =
+        variant === 'internal' && (task.materials_used?.length ?? 0) > 0;
+      const [{ task: freshTask, attachments: freshAttachments }, { downloadTaskPDF }, partsCatalogRes] =
         await Promise.all([
           refreshTaskMediaUrls(task, attachments),
           import('@/lib/pdf-generator'),
+          shouldLoadCatalog
+            ? listPartsCatalog().catch(() => ({ parts: [] }))
+            : Promise.resolve({ parts: [] }),
         ]);
-      await downloadTaskPDF(freshTask, history, freshAttachments, variant);
+
+      let cxcContext: PdfCxcContext | null = null;
+      if (variant === 'internal' && taskType === 'cxc_incident' && equipmentSummary) {
+        const curPoint =
+          equipmentSummary.meterHistory.find((pt) => pt.taskId === task.id) ?? null;
+        cxcContext = {
+          deltaTotal: curPoint?.deltaTotal ?? null,
+          intervalDays: curPoint?.intervalDays ?? null,
+          estimatedMonthlyCopies: equipmentSummary.estimatedMonthlyCopies,
+          isRecurrent: equipmentSummary.isRecurrent,
+          incidents60d: equipmentSummary.recentIncidents60d,
+        };
+      }
+
+      const taskUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/tasks/${task.id}`
+          : undefined;
+
+      await downloadTaskPDF(freshTask, history, freshAttachments, variant, {
+        comments,
+        partsCatalog: partsCatalogRes.parts,
+        cxcContext,
+        taskUrl,
+        preferences,
+      });
       setShowPdfModal(false);
       showTempMessage(
         variant === 'client'
@@ -1358,6 +1393,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       {showPdfModal && (
         <PdfExportModal
           taskCode={task.code}
+          taskType={taskType}
+          photoCount={photoAttachments.length}
+          commentCount={comments.length}
+          hasCrmDeliveryNote={Boolean(task.crm_delivery_note?.trim())}
           generatingVariant={generatingPdfVariant}
           onClose={() => {
             if (!generatingPdfVariant) setShowPdfModal(false);

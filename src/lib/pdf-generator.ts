@@ -22,6 +22,7 @@ import {
 } from '@/lib/pdf-theme';
 import { getSlaStatus } from '@/lib/sla';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
+import { normalizeSearchText } from '@/lib/search-helpers';
 import {
   formatInstallationDatesSummary,
   getEffectiveInstallationScheduledDates,
@@ -47,7 +48,9 @@ import {
 import { getInstallationVocabulary, getTaskTypeLabel } from '@/lib/task-type-labels';
 import {
   type Attachment,
+  type PartCatalogItem,
   type Task,
+  type TaskComment,
   type TaskHistoryItem,
   getTaskStatusLabel,
   resolveTaskType,
@@ -55,6 +58,8 @@ import {
 } from '@/types/database';
 
 export type { PdfVariant };
+
+const SAT_SUPPORT_EMAIL = 'tech@vistalegre.com';
 
 export interface PdfImageItem {
   dataUrl: string;
@@ -65,11 +70,68 @@ export interface PdfImageItem {
   capturedAt?: string;
 }
 
+export interface PdfSignatureImage {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface PdfCxcContext {
+  previousMeterBw?: number | null;
+  previousMeterColor?: number | null;
+  deltaTotal?: number | null;
+  intervalDays?: number | null;
+  estimatedMonthlyCopies?: number | null;
+  isRecurrent?: boolean;
+  incidents60d?: number;
+}
+
+export interface PdfExportPreferences {
+  includePhotos?: boolean;
+  includeComments?: boolean;
+  includeAuditTrail?: boolean;
+  includeCrmDeliveryNote?: boolean;
+}
+
 export interface GenerateTaskPdfOptions {
   variant?: PdfVariant;
   logoDataUrl?: string | null;
   orderAttachments?: Attachment[];
   interestAttachments?: Attachment[];
+  signatureImage?: PdfSignatureImage | null;
+  comments?: TaskComment[];
+  partsCatalog?: PartCatalogItem[];
+  cxcContext?: PdfCxcContext | null;
+  qrCodeDataUrl?: string | null;
+  includeComments?: boolean;
+  includeAuditTrail?: boolean;
+  includeCrmDeliveryNote?: boolean;
+}
+
+function resolveCatalogUnitCost(
+  material: { name: string; ref?: string },
+  catalog: readonly PartCatalogItem[]
+): number | null {
+  if (!catalog || catalog.length === 0) return null;
+  const normRef = material.ref?.trim().toLowerCase() || '';
+  const normName = normalizeSearchText(material.name);
+  if (normRef) {
+    const byRef = catalog.find(
+      (item) => (item.ref?.trim().toLowerCase() || '') === normRef && item.unit_cost != null
+    );
+    if (byRef && byRef.unit_cost != null) return Number(byRef.unit_cost);
+  }
+  if (normName) {
+    const byName = catalog.find(
+      (item) => normalizeSearchText(item.name) === normName && item.unit_cost != null
+    );
+    if (byName && byName.unit_cost != null) return Number(byName.unit_cost);
+  }
+  return null;
+}
+
+function formatEuroEs(value: number): string {
+  return `${value.toFixed(2).replace('.', ',')} EUR`;
 }
 
 const COLOR = {
@@ -114,6 +176,12 @@ export function generateTaskPDF(
   const logoDataUrl = options.logoDataUrl || null;
   const orderAttachments = options.orderAttachments || [];
   const interestAttachments = options.interestAttachments || [];
+  const partsCatalog = options.partsCatalog || [];
+  const comments = options.comments || [];
+  const includeComments = options.includeComments !== false;
+  const includeAuditTrail = options.includeAuditTrail !== false;
+  const includeCrmDeliveryNote =
+    variant === 'internal' ? true : options.includeCrmDeliveryNote === true;
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   applyPdfTheme(doc);
@@ -246,12 +314,17 @@ export function generateTaskPDF(
     }
   }
 
-  drawBrandWordmark(brandX, 14.5);
+  drawBrandWordmark(brandX, 13.5);
 
   doc.setFont(PDF_FONT, 'normal');
-  doc.setFontSize(8.8);
+  doc.setFontSize(8.6);
   setColorText(COLOR.MID_GREY);
-  doc.text(sanitizePdfText(headerSubtitle), brandX, 21);
+  doc.text(sanitizePdfText(headerSubtitle), brandX, 19.6);
+
+  doc.setFont(PDF_FONT, 'normal');
+  doc.setFontSize(7.6);
+  setColorText(COLOR.PETROL);
+  doc.text(sanitizePdfText(`Soporte SAT: ${SAT_SUPPORT_EMAIL}`), brandX, 24.4);
 
   // Píldora de edición (Copia Cliente vs Informe Interno SAT)
   const editionText =
@@ -259,7 +332,7 @@ export function generateTaskPDF(
   drawBadge(
     editionText,
     brandX,
-    30.2,
+    31.5,
     variant === 'client' ? COLOR.SUCCESS_BG : COLOR.MAGENTA,
     variant === 'client' ? COLOR.SUCCESS : COLOR.WHITE,
     false
@@ -283,25 +356,36 @@ export function generateTaskPDF(
   setColorText(COLOR.NAVY);
   doc.text(sanitizePdfText(task.code), pageWidth - M - 23.5, 17.6, { align: 'center' });
 
-  // Badges de Prioridad y Estado debajo del código
-  const prioColors = getPriorityBadgeColors(task.priority);
+  // Badges de Estado y Prioridad (Prioridad oculta en Copia Cliente)
   const statusColors = getStatusBadgeColors(task.status);
-  const prioW = drawBadge(
-    `Prioridad: ${priorityLabel}`,
-    pageWidth - M,
-    29.8,
-    prioColors.bg,
-    prioColors.text,
-    true
-  );
-  drawBadge(
-    statusLabel,
-    pageWidth - M - prioW - 2.5,
-    29.8,
-    statusColors.bg,
-    statusColors.text,
-    true
-  );
+  if (variant === 'client') {
+    drawBadge(
+      statusLabel,
+      pageWidth - M,
+      30.4,
+      statusColors.bg,
+      statusColors.text,
+      true
+    );
+  } else {
+    const prioColors = getPriorityBadgeColors(task.priority);
+    const prioW = drawBadge(
+      `Prioridad: ${priorityLabel}`,
+      pageWidth - M,
+      30.4,
+      prioColors.bg,
+      prioColors.text,
+      true
+    );
+    drawBadge(
+      statusLabel,
+      pageWidth - M - prioW - 2.5,
+      30.4,
+      statusColors.bg,
+      statusColors.text,
+      true
+    );
+  }
 
   // Separador inferior limpio dentro de márgenes
   setColorDraw(COLOR.BORDER);
@@ -312,26 +396,37 @@ export function generateTaskPDF(
   setColorFill(COLOR.MAGENTA);
   doc.rect(M + 26, 37.6, 10, 1.1, 'F');
 
-  y = 45;
+  y = 43.5;
 
-  // ─── 2. BANDA DE KPIs RÁPIDOS DEL PARTE ───────────────────────────────────
-  const kpiGap = 3;
-  const kpiW = (CW - kpiGap * 3) / 4; // 43.25 mm
-  const kpiH = 18;
+  // Banda de alerta si el parte está en la papelera (solo visible en papelera / interno)
+  if (task.deleted_at) {
+    const reasonText = task.deletion_reason?.trim()
+      ? `Motivo: ${task.deletion_reason.trim()}`
+      : 'Parte actualmente en papelera.';
+    const deletedMeta = `Eliminado el ${formatDateTimeEs(task.deleted_at)} por ${
+      task.deleter?.full_name || 'Usuario'
+    } · ${reasonText}`;
+    const delLines = doc.splitTextToSize(sanitizePdfText(deletedMeta), CW - 10) as string[];
+    const delH = 7.5 + delLines.length * 4 + 2.5;
+    ensureSpace(delH + 4);
+    setColorFill(COLOR.DANGER_BG);
+    setColorDraw(COLOR.DANGER);
+    doc.setLineWidth(0.35);
+    doc.roundedRect(M, y, CW, delH, 1.2, 1.2, 'FD');
+    setColorFill(COLOR.DANGER);
+    doc.rect(M, y, 1.6, delH, 'F');
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(7.6);
+    setColorText(COLOR.DANGER);
+    doc.text('PARTE ELIMINADO (EN PAPELERA)', M + 4.5, y + 5);
+    doc.setFont(PDF_FONT, 'normal');
+    doc.setFontSize(7.8);
+    setColorText(COLOR.CHARCOAL);
+    doc.text(delLines, M + 4.5, y + 9.5);
+    y += delH + 4.5;
+  }
+
   const sla = getSlaStatus(task);
-
-  const slaAccent: RgbTuple = sla
-    ? sla.state === 'overdue'
-      ? COLOR.DANGER
-      : sla.state === 'due_today'
-      ? COLOR.WARNING
-      : COLOR.SUCCESS
-    : task.status === 'completed' && task.due_date && task.completed_at
-    ? Date.parse(task.completed_at) <= Date.parse(task.due_date)
-      ? COLOR.SUCCESS
-      : COLOR.WARNING
-    : COLOR.MID_GREY;
-
   const slaValue = sla
     ? sla.shortLabel
     : task.status === 'completed' && task.due_date && task.completed_at
@@ -342,105 +437,8 @@ export function generateTaskPDF(
 
   const instScheduledDates = getEffectiveInstallationScheduledDates(task);
   const instSuggestedDates = getEffectiveInstallationSuggestedDates(task);
-  const instScheduledSummary =
-    instScheduledDates.length > 0
-      ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
-      : null;
 
-  const kpis: Array<{
-    accent: RgbTuple;
-    label: string;
-    value: string;
-    sub: string;
-    valueColor?: RgbTuple;
-  }> = [
-    {
-      accent: COLOR.NAVY,
-      label: 'TIPO DE PARTE',
-      value: typeLabel,
-      sub: `Prioridad ${priorityLabel}`,
-    },
-    {
-      accent: COLOR.PETROL,
-      label: task.completed_at ? 'TIEMPO DE CIERRE' : 'TIEMPO ABIERTO',
-      value: formatDurationLabel(task.created_at, task.completed_at),
-      sub: task.estimated_duration ? `Est.: ${task.estimated_duration} min` : 'Sin estimación',
-    },
-    variant === 'internal' && taskType !== 'installation'
-      ? {
-          accent: slaAccent,
-          label: 'FECHA LÍMITE / SLA',
-          value: slaValue,
-          sub: task.due_date
-            ? `Límite: ${formatDateOnlyEs(task.due_date, 'short')}`
-            : 'Sin fecha límite',
-          valueColor: slaAccent,
-        }
-      : {
-          accent: COLOR.INFO,
-          label:
-            taskType === 'installation' && instScheduledSummary
-              ? instScheduledDates.length > 1
-                ? 'FECHAS ACORDADAS'
-                : 'FECHA ACORDADA'
-              : task.completed_at
-              ? 'FECHA DE CIERRE'
-              : 'FECHA APERTURA',
-          value:
-            taskType === 'installation' && instScheduledSummary
-              ? instScheduledSummary
-              : task.completed_at
-              ? formatDateTimeEs(task.completed_at)
-              : formatDateTimeEs(task.created_at),
-          sub: `Apertura: ${formatDateTimeEs(task.created_at)}`,
-        },
-    {
-      accent: COLOR.MAGENTA,
-      label: 'EVIDENCIAS Y CIERRE',
-      value:
-        taskType === 'installation'
-          ? `${photos.length} foto${photos.length === 1 ? '' : 's'} · ${
-              installationProducts.length
-            } producto${installationProducts.length === 1 ? '' : 's'}`
-          : `${photos.length} foto${photos.length === 1 ? '' : 's'} · ${
-              task.materials_used?.length || 0
-            } pieza${(task.materials_used?.length || 0) === 1 ? '' : 's'}`,
-      sub: task.client_signature_url ? 'Firmado por cliente' : 'Pendiente de firma',
-      valueColor: task.client_signature_url ? COLOR.SUCCESS : COLOR.CHARCOAL,
-    },
-  ];
-
-  kpis.forEach((kpi, idx) => {
-    const x = M + idx * (kpiW + kpiGap);
-    setColorFill(COLOR.WHITE);
-    setColorDraw(COLOR.BORDER);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(x, y, kpiW, kpiH, 1.2, 1.2, 'FD');
-
-    setColorFill(kpi.accent);
-    doc.rect(x, y, kpiW, 1.8, 'F');
-
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.6);
-    setColorText(COLOR.MID_GREY);
-    doc.text(sanitizePdfText(kpi.label), x + 2.8, y + 5.6);
-
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(8.8);
-    setColorText(kpi.valueColor || COLOR.NAVY);
-    const valLines = doc.splitTextToSize(sanitizePdfText(kpi.value), kpiW - 5.6);
-    doc.text(valLines[0] || '—', x + 2.8, y + 10.8);
-
-    doc.setFont(PDF_FONT, 'normal');
-    doc.setFontSize(7.1);
-    setColorText(COLOR.MID_GREY);
-    const subLines = doc.splitTextToSize(sanitizePdfText(kpi.sub), kpiW - 5.6);
-    doc.text(subLines[0] || '', x + 2.8, y + 15.2);
-  });
-
-  y += kpiH + 6;
-
-  // ─── 3. TARJETAS EN 2 COLUMNAS: CLIENTE Y SERVICIO ─────────────────────────
+  // ─── 2. TARJETAS EN 2 COLUMNAS: CLIENTE Y CONTACTO TÉCNICO SAT ───────────
   interface InfoRow {
     label: string;
     value: string;
@@ -482,19 +480,21 @@ export function generateTaskPDF(
 
   const serviceRows: InfoRow[] = [
     {
-      label: 'Dpto.',
-      value: DEPARTMENT_META[resolveDepartment(task.department)].label,
-      bold: true,
-    },
-    {
       label: 'Técnico',
       value: sanitizePdfText(task.assignee?.full_name || 'Sin asignar'),
       bold: true,
     },
     ...(task.assignee?.phone
-      ? [{ label: 'Tel. técnico', value: sanitizePdfText(task.assignee.phone) }]
+      ? [{ label: 'Tel. técnico', value: sanitizePdfText(task.assignee.phone), bold: true }]
       : []),
-    { label: 'Apertura', value: formatDateTimeEs(task.created_at) },
+    {
+      label: 'Email SAT',
+      value: SAT_SUPPORT_EMAIL,
+    },
+    {
+      label: 'Dpto.',
+      value: DEPARTMENT_META[resolveDepartment(task.department)].label,
+    },
     ...(variant === 'internal' && task.creator?.full_name
       ? [
           {
@@ -506,10 +506,16 @@ export function generateTaskPDF(
     ...(variant === 'internal' && task.assigned_at
       ? [{ label: 'Asignado el', value: formatDateTimeEs(task.assigned_at) }]
       : []),
-    {
-      label: 'Cierre',
-      value: task.completed_at ? formatDateTimeEs(task.completed_at) : 'En curso',
-    },
+    ...(variant === 'internal' && taskType !== 'installation'
+      ? [
+          {
+            label: 'SLA',
+            value: task.due_date
+              ? `${slaValue} (${formatDateOnlyEs(task.due_date, 'short')})`
+              : slaValue,
+          },
+        ]
+      : []),
   ];
 
   const twoColGap = 4;
@@ -572,17 +578,17 @@ export function generateTaskPDF(
   };
 
   drawInfoCard(M, 'Datos del Cliente y Ubicación', leftCol.measured);
-  drawInfoCard(M + twoColW + twoColGap, 'Datos del Servicio SAT', rightCol.measured);
+  drawInfoCard(M + twoColW + twoColGap, 'Contacto Técnico y Servicio', rightCol.measured);
 
-  y += infoBoxH + 5;
+  y += infoBoxH + 4.5;
 
-  // ─── 3b. FECHAS DE APERTURA, CIERRE Y TIEMPO TRANSCURRIDO (DÍAS Y HORAS) ──
+  // ─── 3b. FECHAS DE APERTURA, CIERRE Y TIEMPO TRANSCURRIDO (ÚNICA FRANJA) ──
   const closedAtIso = getEffectiveClosedAt(task);
   const elapsedDaysHours = calculateElapsedDaysAndHours(task.created_at, closedAtIso);
   const datesGap = 3;
   const datesCardW = (CW - datesGap * 2) / 3;
-  const datesCardH = 20.5;
-  ensureSpace(datesCardH + 6);
+  const datesCardH = 16.5;
+  ensureSpace(datesCardH + 5);
 
   const dateCards: Array<{
     bg: RgbTuple;
@@ -595,9 +601,9 @@ export function generateTaskPDF(
     {
       bg: COLOR.OFF_WHITE,
       accent: COLOR.NAVY,
-      title: 'DÍA Y FECHA DE APERTURA',
+      title: 'APERTURA DEL PARTE',
       value: formatFullDayDateTime(task.created_at),
-      sub: 'Registro inicial del parte',
+      sub: 'Registro inicial',
       valueColor: COLOR.CHARCOAL,
     },
     {
@@ -611,13 +617,13 @@ export function generateTaskPDF(
         : task.status === 'cancelled'
         ? COLOR.MID_GREY
         : COLOR.WARNING,
-      title: 'FECHA Y HORA DE CIERRE',
+      title: 'FECHA DE CIERRE',
       value: closedAtIso
         ? formatFullDayDateTime(closedAtIso)
         : task.status === 'cancelled'
         ? 'Parte cancelado'
         : 'Pendiente de cierre',
-      sub: closedAtIso ? 'Cierre completado' : 'Sin cierre definitivo',
+      sub: closedAtIso ? 'Servicio finalizado' : 'Sin cierre definitivo',
       valueColor: closedAtIso
         ? COLOR.SUCCESS
         : task.status === 'cancelled'
@@ -627,9 +633,14 @@ export function generateTaskPDF(
     {
       bg: COLOR.SOFT_NAVY,
       accent: COLOR.PETROL,
-      title: closedAtIso ? 'TIEMPO APERTURA -> CIERRE' : 'TIEMPO DESDE APERTURA',
-      value: elapsedDaysHours.formatted,
-      sub: closedAtIso ? 'Días y horas hasta el cierre' : 'Días y horas transcurridos',
+      title: closedAtIso ? 'TIEMPO TOTAL' : 'TIEMPO ABIERTO',
+      value: `${formatDurationLabel(task.created_at, closedAtIso)} (${elapsedDaysHours.formatted})`,
+      sub:
+        variant === 'internal' && task.estimated_duration
+          ? `Est.: ${task.estimated_duration} min`
+          : closedAtIso
+          ? 'Desde apertura a cierre'
+          : 'Transcurrido hasta hoy',
       valueColor: COLOR.NAVY,
     },
   ];
@@ -645,30 +656,32 @@ export function generateTaskPDF(
     doc.rect(dx, y, 1.4, datesCardH, 'F');
 
     doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.5);
+    doc.setFontSize(6.3);
     setColorText(COLOR.MID_GREY);
-    doc.text(sanitizePdfText(dc.title), dx + 3.4, y + 4.8);
+    doc.text(sanitizePdfText(dc.title), dx + 3.4, y + 4.3);
 
     doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.4);
     setColorText(dc.valueColor);
     const valLines = (
       doc.splitTextToSize(sanitizePdfText(dc.value), datesCardW - 5.2) as string[]
     ).slice(0, 2);
-    doc.text(valLines, dx + 3.4, y + 9.4);
+    doc.text(valLines, dx + 3.4, y + 8.3);
 
     doc.setFont(PDF_FONT, 'normal');
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.5);
     setColorText(COLOR.MID_GREY);
-    doc.text(sanitizePdfText(dc.sub), dx + 3.4, y + 17.5);
+    doc.text(sanitizePdfText(dc.sub), dx + 3.4, y + 14.5);
   });
 
-  y += datesCardH + 6;
+  y += datesCardH + 5.5;
 
   // ─── 4. DETALLE OPERATIVO SEGÚN TIPO DE PARTE ──────────────────────────────
   addSectionTitle(
     taskType === 'installation'
-      ? 'Equipo, Planificación y Cotejo de Mercancía'
+      ? variant === 'client'
+        ? `Equipo y Planificación de ${instVocab.singular}`
+        : 'Equipo, Planificación y Cotejo de Mercancía'
       : taskType === 'cxc_incident'
       ? 'Equipo, Contadores y Resolución CXC'
       : taskType === 'task'
@@ -771,281 +784,377 @@ export function generateTaskPDF(
     });
 
     y += 17.5;
+
+    // Contexto comparativo CXC e incidencia reincidente (solo Informe Interno SAT)
+    const cxcCtx = options.cxcContext;
+    if (variant === 'internal' && cxcCtx) {
+      const ctxParts: string[] = [];
+      if (cxcCtx.deltaTotal != null) {
+        const sign = cxcCtx.deltaTotal >= 0 ? '+' : '';
+        const daysTxt =
+          cxcCtx.intervalDays != null ? ` en ${cxcCtx.intervalDays} día(s)` : '';
+        ctxParts.push(
+          `Desde visita ant.: ${sign}${cxcCtx.deltaTotal.toLocaleString('es-ES')} copias${daysTxt}`
+        );
+      }
+      if (cxcCtx.estimatedMonthlyCopies != null) {
+        ctxParts.push(
+          `Media mensual est.: ${cxcCtx.estimatedMonthlyCopies.toLocaleString('es-ES')} copias/mes`
+        );
+      }
+      if (cxcCtx.isRecurrent) {
+        ctxParts.push(
+          `EQUIPO REINCIDENTE (${cxcCtx.incidents60d ?? 3} incidencias en 60 días)`
+        );
+      }
+      if (ctxParts.length > 0) {
+        ensureSpace(10);
+        setColorFill(cxcCtx.isRecurrent ? COLOR.DANGER_BG : COLOR.OFF_WHITE);
+        setColorDraw(cxcCtx.isRecurrent ? COLOR.MAGENTA : COLOR.BORDER);
+        doc.setLineWidth(0.28);
+        doc.roundedRect(M, y - 1, CW, 7.6, 1.1, 1.1, 'FD');
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.2);
+        setColorText(cxcCtx.isRecurrent ? COLOR.MAGENTA : COLOR.NAVY);
+        doc.text(sanitizePdfText(ctxParts.join('  ·  ')), M + 3.5, y + 4);
+        y += 9.5;
+      }
+    }
   }
 
-  // Tarjetas específicas de Instalación + listado de pedidos adjuntos
+  // Tarjetas específicas de Instalación + listado de pedidos adjuntos (interno)
   if (taskType === 'installation') {
-    ensureSpace(23);
-    const instGap = 3;
-    const instW = (CW - instGap * 2) / 3;
-    const instH = 18.5;
+    if (variant === 'client') {
+      ensureSpace(22);
+      const instGap = 4;
+      const instW = (CW - instGap) / 2;
+      const instH = 17.5;
 
-    // Tarjeta 1: Fecha(s) acordada(s) o sugerida(s)
-    const schedDisplay =
-      instScheduledDates.length > 0
-        ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
-        : instSuggestedDates.length > 0
-        ? `Sug.: ${formatInstallationDatesSummary(
-            instSuggestedDates,
-            'short',
-            task.scheduled_time
-          )}`
-        : 'Pendiente de acordar';
-    setColorFill(COLOR.OFF_WHITE);
-    setColorDraw(COLOR.BORDER);
-    doc.roundedRect(M, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.8);
-    setColorText(COLOR.MID_GREY);
-    doc.text(
-      instScheduledDates.length > 1 ? 'FECHAS ACORDADAS' : 'FECHA ACORDADA',
-      M + 3,
-      y + 4.8
-    );
-    doc.setFontSize(schedDisplay.length > 22 ? 7.4 : 8.5);
-    setColorText(instScheduledDates.length > 0 ? COLOR.NAVY : COLOR.WARNING);
-    const schedLines = (
-      doc.splitTextToSize(sanitizePdfText(schedDisplay), instW - 6) as string[]
-    ).slice(0, 2);
-    doc.text(schedLines, M + 3, y + 10.6);
+      const schedDisplay =
+        instScheduledDates.length > 0
+          ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
+          : 'Pendiente de acordar';
 
-    // Tarjeta 2: Cotejo de mercancía (soporta múltiples albaranes)
-    const merchandiseChecks = getEffectiveMerchandiseChecks(task);
-    const merchSummary = deriveLegacyMerchandiseSummary(merchandiseChecks);
-    const deliveryNotes = getMerchandiseDeliveryNotes({
-      merchandise_checks: merchandiseChecks,
-    });
-    const c2x = M + instW + instGap;
-    const cotejoBg =
-      merchSummary.done === true
-        ? COLOR.SUCCESS_BG
-        : merchSummary.done === false
-        ? COLOR.DANGER_BG
-        : COLOR.WARNING_BG;
-    const cotejoFg =
-      merchSummary.done === true
-        ? COLOR.SUCCESS
-        : merchSummary.done === false
-        ? COLOR.DANGER
-        : COLOR.WARNING;
-    setColorFill(cotejoBg);
-    setColorDraw(COLOR.BORDER);
-    doc.roundedRect(c2x, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.8);
-    setColorText(COLOR.MID_GREY);
-    doc.text('COTEJO DE MERCANCÍA', c2x + 3, y + 4.8);
-    doc.setFontSize(merchSummary.label.length > 13 ? 8.2 : 9.2);
-    setColorText(cotejoFg);
-    doc.text(sanitizePdfText(merchSummary.label), c2x + 3, y + 11);
-    if (deliveryNotes.length > 0) {
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(6.8);
-      setColorText(COLOR.DARK_GREY);
-      doc.text(
-        `${deliveryNotes.length} albarán${deliveryNotes.length === 1 ? '' : 'es'} registrado${
-          deliveryNotes.length === 1 ? '' : 's'
-        }`,
-        c2x + 3,
-        y + 15.6
-      );
-    } else if (merchSummary.checkedAt) {
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(6.8);
-      setColorText(COLOR.DARK_GREY);
-      doc.text(formatDateTimeEs(merchSummary.checkedAt), c2x + 3, y + 15.6);
-    }
-
-    // Tarjeta 3: Parte de trabajo físico
-    const c3x = M + (instW + instGap) * 2;
-    const hasPhysical =
-      physicalWorkOrderPhotos.length > 0 || task.physical_work_order_attached === true;
-    const physicalNotAttached =
-      !hasPhysical && (task.physical_work_order_attached === false || task.status === 'completed');
-    const physBg = hasPhysical
-      ? COLOR.SUCCESS_BG
-      : physicalNotAttached
-      ? COLOR.WARNING_BG
-      : COLOR.OFF_WHITE;
-    const physFg = hasPhysical
-      ? COLOR.SUCCESS
-      : physicalNotAttached
-      ? COLOR.WARNING
-      : COLOR.MID_GREY;
-    const physLabel = hasPhysical
-      ? 'ADJUNTADO'
-      : physicalNotAttached
-      ? 'NO ADJUNTADO'
-      : 'PENDIENTE';
-
-    setColorFill(physBg);
-    setColorDraw(COLOR.BORDER);
-    doc.roundedRect(c3x, y, instW, instH, 1.2, 1.2, 'FD');
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(6.8);
-    setColorText(COLOR.MID_GREY);
-    doc.text('PARTE DE TRABAJO FÍSICO', c3x + 3, y + 4.8);
-    doc.setFontSize(9.2);
-    setColorText(physFg);
-    doc.text(physLabel, c3x + 3, y + 11);
-    if (physicalWorkOrderPhotos.length > 0) {
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(6.8);
-      setColorText(COLOR.DARK_GREY);
-      doc.text(
-        `${physicalWorkOrderPhotos.length} doc. adjunto(s)`,
-        c3x + 3,
-        y + 15.6
-      );
-    }
-
-    y += instH + 3.5;
-
-    if (merchandiseChecks.length > 0) {
-      ensureSpace(16);
-      setColorFill(COLOR.NAVY);
-      doc.rect(M, y, CW, 6.4, 'F');
-      doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(7.4);
-      setColorText(COLOR.WHITE);
-      doc.text(
-        `COTEJOS DE MERCANCÍA Y ALBARANES (${merchandiseChecks.length})`,
-        M + 3.5,
-        y + 4.4
-      );
-      y += 6.4;
-
-      merchandiseChecks.forEach((chk, idx) => {
-        doc.setFont(PDF_FONT, 'normal');
-        doc.setFontSize(7.8);
-        const noteLines = chk.notes?.trim()
-          ? (doc.splitTextToSize(
-              sanitizePdfText(`Obs.: ${chk.notes.trim()}`),
-              CW - 10
-            ) as string[])
-          : [];
-        const hasMeta = Boolean(chk.checked_at) || (variant === 'internal' && Boolean(chk.checked_by_name));
-        const rowH = 6.2 + (hasMeta ? 3.8 : 0) + noteLines.length * 3.8 + 1.2;
-        ensureSpace(rowH + 1);
-
-        setColorFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
-        setColorDraw(COLOR.BORDER);
-        doc.setLineWidth(0.22);
-        doc.rect(M, y, CW, rowH, 'FD');
-
-        const chkLabel = chk.delivery_note
-          ? `Albarán: ${chk.delivery_note}`
-          : `Cotejo #${idx + 1} (sin nº de albarán)`;
-        doc.setFont(PDF_FONT, 'bold');
-        doc.setFontSize(8.2);
-        setColorText(COLOR.NAVY);
-        doc.text(sanitizePdfText(chkLabel), M + 3.5, y + 4.5);
-
-        const stColor =
-          chk.status === 'done'
-            ? COLOR.SUCCESS
-            : chk.status === 'not_done'
-            ? COLOR.DANGER
-            : COLOR.WARNING;
-        doc.setFont(PDF_FONT, 'bold');
-        doc.setFontSize(7.5);
-        setColorText(stColor);
-        doc.text(
-          sanitizePdfText(getMerchandiseCheckStatusLabel(chk.status).toUpperCase()),
-          M + CW - 3.5,
-          y + 4.5,
-          { align: 'right' }
-        );
-
-        let curY = y + 8.3;
-        if (hasMeta) {
-          const metaParts = [
-            chk.checked_at ? `Verificado: ${formatDateTimeEs(chk.checked_at)}` : null,
-            variant === 'internal' && chk.checked_by_name ? chk.checked_by_name : null,
-          ].filter(Boolean);
-          doc.setFont(PDF_FONT, 'normal');
-          doc.setFontSize(7);
-          setColorText(COLOR.MID_GREY);
-          doc.text(sanitizePdfText(metaParts.join(' · ')), M + 3.5, curY);
-          curY += 3.8;
-        }
-
-        if (noteLines.length > 0) {
-          doc.setFont(PDF_FONT, 'normal');
-          doc.setFontSize(7.6);
-          setColorText(COLOR.DARK_GREY);
-          doc.text(noteLines, M + 3.5, curY);
-        }
-
-        y += rowH;
-      });
-
-      y += 3.5;
-    } else if (task.merchandise_check_notes?.trim()) {
-      const checkNoteLines = doc.splitTextToSize(
-        sanitizePdfText(`Obs. cotejo: ${task.merchandise_check_notes}`),
-        CW - 8
-      ) as string[];
-      const noteH = checkNoteLines.length * 4.2 + 5;
-      ensureSpace(noteH + 2);
       setColorFill(COLOR.OFF_WHITE);
       setColorDraw(COLOR.BORDER);
-      doc.roundedRect(M, y, CW, noteH, 1, 1, 'FD');
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(8.1);
-      setColorText(COLOR.DARK_GREY);
-      doc.text(checkNoteLines, M + 4, y + 4.5);
-      y += noteH + 3;
-    }
-
-    if (orderAttachments.length > 0) {
-      const boxH = 8 + orderAttachments.length * 4.5;
-      ensureSpace(boxH + 3);
-      setColorFill(COLOR.SOFT_NAVY);
-      setColorDraw(COLOR.BORDER);
-      doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
+      doc.roundedRect(M, y, instW, instH, 1.2, 1.2, 'FD');
       doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(7.5);
-      setColorText(COLOR.NAVY);
+      doc.setFontSize(6.8);
+      setColorText(COLOR.MID_GREY);
       doc.text(
-        `PEDIDOS DE ${instVocab.singular.toUpperCase()} ADJUNTOS (${orderAttachments.length}):`,
-        M + 3.5,
-        y + 5
+        instScheduledDates.length > 1 ? 'FECHAS ACORDADAS' : 'FECHA ACORDADA',
+        M + 3.2,
+        y + 4.8
       );
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(7.8);
-      setColorText(COLOR.CHARCOAL);
-      orderAttachments.forEach((ord, idx) => {
-        doc.text(
-          sanitizePdfText(`- ${ord.file_name} (${formatDateTimeEs(ord.created_at)})`),
-          M + 5,
-          y + 9.8 + idx * 4.5
-        );
-      });
-      y += boxH + 3.5;
-    }
+      doc.setFontSize(schedDisplay.length > 26 ? 7.6 : 8.8);
+      setColorText(instScheduledDates.length > 0 ? COLOR.NAVY : COLOR.WARNING);
+      const schedLines = (
+        doc.splitTextToSize(sanitizePdfText(schedDisplay), instW - 6.4) as string[]
+      ).slice(0, 2);
+      doc.text(schedLines, M + 3.2, y + 10.6);
 
-    if (interestAttachments.length > 0) {
-      const boxH = 8 + interestAttachments.length * 4.5;
-      ensureSpace(boxH + 3);
-      setColorFill(COLOR.SOFT_NAVY);
+      const c2x = M + instW + instGap;
+      const hasPhysical =
+        physicalWorkOrderPhotos.length > 0 || task.physical_work_order_attached === true;
+      const physBg = hasPhysical ? COLOR.SUCCESS_BG : COLOR.OFF_WHITE;
+      const physFg = hasPhysical ? COLOR.SUCCESS : COLOR.MID_GREY;
+      const physLabel = hasPhysical ? 'ADJUNTADO' : 'PENDIENTE';
+
+      setColorFill(physBg);
       setColorDraw(COLOR.BORDER);
-      doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
+      doc.roundedRect(c2x, y, instW, instH, 1.2, 1.2, 'FD');
       doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(7.5);
-      setColorText(COLOR.NAVY);
-      doc.text(`DOCUMENTOS DE INTERÉS ADJUNTOS (${interestAttachments.length}):`, M + 3.5, y + 5);
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(7.8);
-      setColorText(COLOR.CHARCOAL);
-      interestAttachments.forEach((docAtt, idx) => {
+      doc.setFontSize(6.8);
+      setColorText(COLOR.MID_GREY);
+      doc.text('PARTE DE TRABAJO FÍSICO', c2x + 3.2, y + 4.8);
+      doc.setFontSize(9);
+      setColorText(physFg);
+      doc.text(physLabel, c2x + 3.2, y + 11.2);
+      if (physicalWorkOrderPhotos.length > 0) {
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(6.8);
+        setColorText(COLOR.DARK_GREY);
         doc.text(
-          sanitizePdfText(`- ${docAtt.file_name} (${formatDateTimeEs(docAtt.created_at)})`),
-          M + 5,
-          y + 9.8 + idx * 4.5
+          `${physicalWorkOrderPhotos.length} documento(s) adjunto(s)`,
+          c2x + 3.2,
+          y + 15.2
         );
+      }
+
+      y += instH + 4;
+    } else {
+      ensureSpace(23);
+      const instGap = 3;
+      const instW = (CW - instGap * 2) / 3;
+      const instH = 18.5;
+
+      // Tarjeta 1: Fecha(s) acordada(s) o sugerida(s)
+      const schedDisplay =
+        instScheduledDates.length > 0
+          ? formatInstallationDatesSummary(instScheduledDates, 'short', task.scheduled_time)
+          : instSuggestedDates.length > 0
+          ? `Sug.: ${formatInstallationDatesSummary(
+              instSuggestedDates,
+              'short',
+              task.scheduled_time
+            )}`
+          : 'Pendiente de acordar';
+      setColorFill(COLOR.OFF_WHITE);
+      setColorDraw(COLOR.BORDER);
+      doc.roundedRect(M, y, instW, instH, 1.2, 1.2, 'FD');
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(6.8);
+      setColorText(COLOR.MID_GREY);
+      doc.text(
+        instScheduledDates.length > 1 ? 'FECHAS ACORDADAS' : 'FECHA ACORDADA',
+        M + 3,
+        y + 4.8
+      );
+      doc.setFontSize(schedDisplay.length > 22 ? 7.4 : 8.5);
+      setColorText(instScheduledDates.length > 0 ? COLOR.NAVY : COLOR.WARNING);
+      const schedLines = (
+        doc.splitTextToSize(sanitizePdfText(schedDisplay), instW - 6) as string[]
+      ).slice(0, 2);
+      doc.text(schedLines, M + 3, y + 10.6);
+
+      // Tarjeta 2: Cotejo de mercancía (soporta múltiples albaranes)
+      const merchandiseChecks = getEffectiveMerchandiseChecks(task);
+      const merchSummary = deriveLegacyMerchandiseSummary(merchandiseChecks);
+      const deliveryNotes = getMerchandiseDeliveryNotes({
+        merchandise_checks: merchandiseChecks,
       });
-      y += boxH + 3.5;
+      const c2x = M + instW + instGap;
+      const cotejoBg =
+        merchSummary.done === true
+          ? COLOR.SUCCESS_BG
+          : merchSummary.done === false
+          ? COLOR.DANGER_BG
+          : COLOR.WARNING_BG;
+      const cotejoFg =
+        merchSummary.done === true
+          ? COLOR.SUCCESS
+          : merchSummary.done === false
+          ? COLOR.DANGER
+          : COLOR.WARNING;
+      setColorFill(cotejoBg);
+      setColorDraw(COLOR.BORDER);
+      doc.roundedRect(c2x, y, instW, instH, 1.2, 1.2, 'FD');
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(6.8);
+      setColorText(COLOR.MID_GREY);
+      doc.text('COTEJO DE MERCANCÍA', c2x + 3, y + 4.8);
+      doc.setFontSize(merchSummary.label.length > 13 ? 8.2 : 9.2);
+      setColorText(cotejoFg);
+      doc.text(sanitizePdfText(merchSummary.label), c2x + 3, y + 11);
+      if (deliveryNotes.length > 0) {
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(6.8);
+        setColorText(COLOR.DARK_GREY);
+        doc.text(
+          `${deliveryNotes.length} albarán${deliveryNotes.length === 1 ? '' : 'es'} registrado${
+            deliveryNotes.length === 1 ? '' : 's'
+          }`,
+          c2x + 3,
+          y + 15.6
+        );
+      } else if (merchSummary.checkedAt) {
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(6.8);
+        setColorText(COLOR.DARK_GREY);
+        doc.text(formatDateTimeEs(merchSummary.checkedAt), c2x + 3, y + 15.6);
+      }
+
+      // Tarjeta 3: Parte de trabajo físico
+      const c3x = M + (instW + instGap) * 2;
+      const hasPhysical =
+        physicalWorkOrderPhotos.length > 0 || task.physical_work_order_attached === true;
+      const physicalNotAttached =
+        !hasPhysical && (task.physical_work_order_attached === false || task.status === 'completed');
+      const physBg = hasPhysical
+        ? COLOR.SUCCESS_BG
+        : physicalNotAttached
+        ? COLOR.WARNING_BG
+        : COLOR.OFF_WHITE;
+      const physFg = hasPhysical
+        ? COLOR.SUCCESS
+        : physicalNotAttached
+        ? COLOR.WARNING
+        : COLOR.MID_GREY;
+      const physLabel = hasPhysical
+        ? 'ADJUNTADO'
+        : physicalNotAttached
+        ? 'NO ADJUNTADO'
+        : 'PENDIENTE';
+
+      setColorFill(physBg);
+      setColorDraw(COLOR.BORDER);
+      doc.roundedRect(c3x, y, instW, instH, 1.2, 1.2, 'FD');
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(6.8);
+      setColorText(COLOR.MID_GREY);
+      doc.text('PARTE DE TRABAJO FÍSICO', c3x + 3, y + 4.8);
+      doc.setFontSize(9.2);
+      setColorText(physFg);
+      doc.text(physLabel, c3x + 3, y + 11);
+      if (physicalWorkOrderPhotos.length > 0) {
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(6.8);
+        setColorText(COLOR.DARK_GREY);
+        doc.text(
+          `${physicalWorkOrderPhotos.length} doc. adjunto(s)`,
+          c3x + 3,
+          y + 15.6
+        );
+      }
+
+      y += instH + 3.5;
+
+      if (merchandiseChecks.length > 0) {
+        ensureSpace(16);
+        setColorFill(COLOR.NAVY);
+        doc.rect(M, y, CW, 6.4, 'F');
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.4);
+        setColorText(COLOR.WHITE);
+        doc.text(
+          `COTEJOS DE MERCANCÍA Y ALBARANES (${merchandiseChecks.length})`,
+          M + 3.5,
+          y + 4.4
+        );
+        y += 6.4;
+
+        merchandiseChecks.forEach((chk, idx) => {
+          doc.setFont(PDF_FONT, 'normal');
+          doc.setFontSize(7.8);
+          const noteLines = chk.notes?.trim()
+            ? (doc.splitTextToSize(
+                sanitizePdfText(`Obs.: ${chk.notes.trim()}`),
+                CW - 10
+              ) as string[])
+            : [];
+          const hasMeta = Boolean(chk.checked_at) || Boolean(chk.checked_by_name);
+          const rowH = 6.2 + (hasMeta ? 3.8 : 0) + noteLines.length * 3.8 + 1.2;
+          ensureSpace(rowH + 1);
+
+          setColorFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
+          setColorDraw(COLOR.BORDER);
+          doc.setLineWidth(0.22);
+          doc.rect(M, y, CW, rowH, 'FD');
+
+          const chkLabel = chk.delivery_note
+            ? `Albarán: ${chk.delivery_note}`
+            : `Cotejo #${idx + 1} (sin nº de albarán)`;
+          doc.setFont(PDF_FONT, 'bold');
+          doc.setFontSize(8.2);
+          setColorText(COLOR.NAVY);
+          doc.text(sanitizePdfText(chkLabel), M + 3.5, y + 4.5);
+
+          const stColor =
+            chk.status === 'done'
+              ? COLOR.SUCCESS
+              : chk.status === 'not_done'
+              ? COLOR.DANGER
+              : COLOR.WARNING;
+          doc.setFont(PDF_FONT, 'bold');
+          doc.setFontSize(7.5);
+          setColorText(stColor);
+          doc.text(
+            sanitizePdfText(getMerchandiseCheckStatusLabel(chk.status).toUpperCase()),
+            M + CW - 3.5,
+            y + 4.5,
+            { align: 'right' }
+          );
+
+          let curY = y + 8.3;
+          if (hasMeta) {
+            const metaParts = [
+              chk.checked_at ? `Verificado: ${formatDateTimeEs(chk.checked_at)}` : null,
+              chk.checked_by_name || null,
+            ].filter(Boolean);
+            doc.setFont(PDF_FONT, 'normal');
+            doc.setFontSize(7);
+            setColorText(COLOR.MID_GREY);
+            doc.text(sanitizePdfText(metaParts.join(' · ')), M + 3.5, curY);
+            curY += 3.8;
+          }
+
+          if (noteLines.length > 0) {
+            doc.setFont(PDF_FONT, 'normal');
+            doc.setFontSize(7.6);
+            setColorText(COLOR.DARK_GREY);
+            doc.text(noteLines, M + 3.5, curY);
+          }
+
+          y += rowH;
+        });
+
+        y += 3.5;
+      } else if (task.merchandise_check_notes?.trim()) {
+        const checkNoteLines = doc.splitTextToSize(
+          sanitizePdfText(`Obs. cotejo: ${task.merchandise_check_notes}`),
+          CW - 8
+        ) as string[];
+        const noteH = checkNoteLines.length * 4.2 + 5;
+        ensureSpace(noteH + 2);
+        setColorFill(COLOR.OFF_WHITE);
+        setColorDraw(COLOR.BORDER);
+        doc.roundedRect(M, y, CW, noteH, 1, 1, 'FD');
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(8.1);
+        setColorText(COLOR.DARK_GREY);
+        doc.text(checkNoteLines, M + 4, y + 4.5);
+        y += noteH + 3;
+      }
+
+      if (orderAttachments.length > 0) {
+        const boxH = 8 + orderAttachments.length * 4.5;
+        ensureSpace(boxH + 3);
+        setColorFill(COLOR.SOFT_NAVY);
+        setColorDraw(COLOR.BORDER);
+        doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.5);
+        setColorText(COLOR.NAVY);
+        doc.text(
+          `PEDIDOS DE ${instVocab.singular.toUpperCase()} ADJUNTOS (${orderAttachments.length}):`,
+          M + 3.5,
+          y + 5
+        );
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(7.8);
+        setColorText(COLOR.CHARCOAL);
+        orderAttachments.forEach((ord, idx) => {
+          doc.text(
+            sanitizePdfText(`- ${ord.file_name} (${formatDateTimeEs(ord.created_at)})`),
+            M + 5,
+            y + 9.8 + idx * 4.5
+          );
+        });
+        y += boxH + 3.5;
+      }
+
+      if (interestAttachments.length > 0) {
+        const boxH = 8 + interestAttachments.length * 4.5;
+        ensureSpace(boxH + 3);
+        setColorFill(COLOR.SOFT_NAVY);
+        setColorDraw(COLOR.BORDER);
+        doc.roundedRect(M, y, CW, boxH, 1.2, 1.2, 'FD');
+        doc.setFont(PDF_FONT, 'bold');
+        doc.setFontSize(7.5);
+        setColorText(COLOR.NAVY);
+        doc.text(`DOCUMENTOS DE INTERÉS ADJUNTOS (${interestAttachments.length}):`, M + 3.5, y + 5);
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(7.8);
+        setColorText(COLOR.CHARCOAL);
+        interestAttachments.forEach((docAtt, idx) => {
+          doc.text(
+            sanitizePdfText(`- ${docAtt.file_name} (${formatDateTimeEs(docAtt.created_at)})`),
+            M + 5,
+            y + 9.8 + idx * 4.5
+          );
+        });
+        y += boxH + 3.5;
+      }
     }
   }
 
@@ -1110,9 +1219,13 @@ export function generateTaskPDF(
     doc.setFont(PDF_FONT, 'bold');
     doc.setFontSize(7.5);
     setColorText(cleanResolution ? COLOR.SUCCESS : COLOR.WARNING);
-    doc.text('RESOLUCIÓN DEL PROBLEMA', M + 4.5, y + 5.2);
+    doc.text(
+      variant === 'client' ? 'TRABAJOS REALIZADOS / RESOLUCIÓN' : 'RESOLUCIÓN DEL PROBLEMA',
+      M + 4.5,
+      y + 5.2
+    );
 
-    if (cleanResolution && audit) {
+    if (variant === 'internal' && cleanResolution && audit) {
       doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(7.2);
       setColorText(COLOR.MID_GREY);
@@ -1254,27 +1367,39 @@ export function generateTaskPDF(
   if (task.materials_used && task.materials_used.length > 0) {
     addSectionTitle('Materiales y Repuestos Utilizados');
 
-    const colDescW = 108;
-    const colRefW = 48;
+    const materialCosts = task.materials_used.map((mat) =>
+      variant === 'internal' ? resolveCatalogUnitCost(mat, partsCatalog) : null
+    );
+    const showCosts = variant === 'internal' && materialCosts.some((c) => c != null);
+
+    const colDescW = showCosts ? 80 : 108;
+    const colRefW = showCosts ? 34 : 48;
+    const colQtyX = showCosts ? M + colDescW + colRefW + 14 : pageWidth - M - 3;
+    const colUnitX = M + colDescW + colRefW + 39;
 
     const drawMaterialsHeader = () => {
       setColorFill(COLOR.NAVY);
       doc.rect(M, y, CW, 7.2, 'F');
       doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(8);
+      doc.setFontSize(7.8);
       setColorText(COLOR.WHITE);
       doc.text('DESCRIPCIÓN DEL MATERIAL / REPUESTO', M + 3, y + 4.8);
       doc.text('REFERENCIA', M + colDescW + 2, y + 4.8);
-      doc.text('CANT.', pageWidth - M - 3, y + 4.8, { align: 'right' });
+      doc.text('CANT.', colQtyX, y + 4.8, { align: 'right' });
+      if (showCosts) {
+        doc.text('COSTE UD.', colUnitX, y + 4.8, { align: 'right' });
+        doc.text('SUBTOTAL', pageWidth - M - 3, y + 4.8, { align: 'right' });
+      }
       y += 7.2;
     };
 
     drawMaterialsHeader();
 
     let totalUnits = 0;
+    let totalCostEur = 0;
     task.materials_used.forEach((mat, idx) => {
       doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(8.4);
+      doc.setFontSize(8.2);
       const nameLines = doc.splitTextToSize(sanitizePdfText(mat.name), colDescW - 5) as string[];
       const refLines = doc.splitTextToSize(sanitizePdfText(mat.ref || '—'), colRefW - 4) as string[];
       const maxLines = Math.max(nameLines.length, refLines.length, 1);
@@ -1299,7 +1424,29 @@ export function generateTaskPDF(
       setColorText(COLOR.NAVY);
       const qty = Math.max(1, Number(mat.qty) || 1);
       totalUnits += qty;
-      doc.text(String(qty), pageWidth - M - 3, y + 4.6, { align: 'right' });
+      doc.text(String(qty), colQtyX, y + 4.6, { align: 'right' });
+
+      if (showCosts) {
+        const unitCost = materialCosts[idx];
+        doc.setFont(PDF_FONT, 'normal');
+        setColorText(COLOR.DARK_GREY);
+        doc.text(
+          unitCost != null ? formatEuroEs(unitCost) : '—',
+          colUnitX,
+          y + 4.6,
+          { align: 'right' }
+        );
+        doc.setFont(PDF_FONT, 'bold');
+        setColorText(COLOR.CHARCOAL);
+        const subtotal = unitCost != null ? unitCost * qty : null;
+        if (subtotal != null) totalCostEur += subtotal;
+        doc.text(
+          subtotal != null ? formatEuroEs(subtotal) : '—',
+          pageWidth - M - 3,
+          y + 4.6,
+          { align: 'right' }
+        );
+      }
 
       y += rowH;
     });
@@ -1317,9 +1464,21 @@ export function generateTaskPDF(
       M + 3,
       y + 4.7
     );
-    doc.text(`${totalUnits} ud.`, pageWidth - M - 3, y + 4.7, { align: 'right' });
+    doc.text(`${totalUnits} ud.`, colQtyX, y + 4.7, { align: 'right' });
+    if (showCosts) {
+      doc.text(
+        `Total orientativo: ${formatEuroEs(totalCostEur)}`,
+        pageWidth - M - 3,
+        y + 4.7,
+        { align: 'right' }
+      );
+    }
 
-    if (taskType === 'cxc_incident' && task.crm_delivery_note?.trim()) {
+    if (
+      taskType === 'cxc_incident' &&
+      includeCrmDeliveryNote &&
+      task.crm_delivery_note?.trim()
+    ) {
       y += 8.5;
       ensureSpace(9);
       setColorFill(COLOR.OFF_WHITE);
@@ -1341,8 +1500,58 @@ export function generateTaskPDF(
     }
   }
 
+  // ─── 6B. CHAT INTERNO DEL PARTE (SOLO INFORME INTERNO) ────────────────────
+  if (variant === 'internal' && includeComments && comments.length > 0) {
+    const orderedComments = [...comments].sort((a, b) =>
+      a.created_at.localeCompare(b.created_at)
+    );
+    addSectionTitle(`Chat Interno del Parte (${orderedComments.length})`);
+
+    orderedComments.forEach((comment) => {
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(8.3);
+      const bodyLines = doc.splitTextToSize(sanitizePdfText(comment.body), CW - 9) as string[];
+      const cardH = 7.6 + bodyLines.length * 4.1 + 2.4;
+      ensureSpace(cardH + 3);
+
+      setColorFill(COLOR.OFF_WHITE);
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.25);
+      doc.roundedRect(M, y, CW, cardH, 1.2, 1.2, 'FD');
+      setColorFill(COLOR.PETROL);
+      doc.rect(M, y, 1.2, cardH, 'F');
+
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(7.9);
+      setColorText(COLOR.NAVY);
+      doc.text(
+        sanitizePdfText(
+          comment.author?.full_name ? formatActorDisplayName(comment.author) : 'Usuario'
+        ),
+        M + 4,
+        y + 5
+      );
+
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(7.1);
+      setColorText(COLOR.MID_GREY);
+      doc.text(formatDateTimeEs(comment.created_at), M + CW - 3.5, y + 5, {
+        align: 'right',
+      });
+
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(8.3);
+      setColorText(COLOR.CHARCOAL);
+      doc.text(bodyLines, M + 4, y + 9.6);
+
+      y += cardH + 2.5;
+    });
+
+    y += 3;
+  }
+
   // ─── 7. HISTORIAL DE ACTUACIONES / AUDIT TRAIL (SOLO INFORME INTERNO) ──────
-  if (variant === 'internal') {
+  if (variant === 'internal' && includeAuditTrail) {
     const timelineEvents = [...history]
       .filter((item) => item.event_type !== 'note_added')
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -1536,7 +1745,8 @@ export function generateTaskPDF(
       });
 
       const maxCaptionH = Math.max(...preparedPair.map((p) => p.captionH));
-      const rowCardH = headerH + 3 + imgBoxH + 3 + maxCaptionH + 2;
+      const rowImgH = Math.min(imgBoxH, Math.max(24, ...preparedPair.map((p) => p.drawH)));
+      const rowCardH = headerH + 3 + rowImgH + 3 + maxCaptionH + 2;
 
       if (y + rowCardH > MAX_Y) {
         addContinuationPage();
@@ -1569,7 +1779,7 @@ export function generateTaskPDF(
         }
 
         const imgX = cx + (cardW - p.drawW) / 2;
-        const imgY = y + headerH + 3 + (imgBoxH - p.drawH) / 2;
+        const imgY = y + headerH + 3 + (rowImgH - p.drawH) / 2;
         try {
           doc.addImage(p.img.dataUrl, p.img.format, imgX, imgY, p.drawW, p.drawH);
           setColorDraw(COLOR.BORDER);
@@ -1579,7 +1789,7 @@ export function generateTaskPDF(
           doc.setFont(PDF_FONT, 'italic');
           doc.setFontSize(7.5);
           setColorText(COLOR.LIGHT_GREY);
-          doc.text('No disponible', cx + cardW / 2, y + headerH + imgBoxH / 2, {
+          doc.text('No disponible', cx + cardW / 2, y + headerH + rowImgH / 2, {
             align: 'center',
           });
         }
@@ -1587,7 +1797,7 @@ export function generateTaskPDF(
         doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.8);
         setColorText(COLOR.DARK_GREY);
-        doc.text(p.captionLines, cx + 3.5, y + headerH + 3 + imgBoxH + 4.2);
+        doc.text(p.captionLines, cx + 3.5, y + headerH + 3 + rowImgH + 4.2);
       });
 
       y += rowCardH + 4.5;
@@ -1606,7 +1816,7 @@ export function generateTaskPDF(
   }
 
   // ─── 10. CONFORMIDAD DEL CLIENTE Y VALIDACIÓN TÉCNICA (2 COLUMNAS) ──────────
-  const sigBoxH = 50;
+  const sigBoxH = 56;
   ensureSpace(sigBoxH + 14);
   addSectionTitle('Conformidad y Validación del Servicio');
 
@@ -1614,7 +1824,7 @@ export function generateTaskPDF(
   const sigColW = (CW - sigColGap) / 2; // 89 mm
   const sigTimestamp = getSignatureTimestamp(history);
 
-  // Columna izquierda: Firma del cliente
+  // Columna izquierda: Firma del cliente (proporcional o lista para papel)
   setColorFill(COLOR.WHITE);
   setColorDraw(COLOR.BORDER);
   doc.setLineWidth(0.32);
@@ -1628,47 +1838,90 @@ export function generateTaskPDF(
   setColorText(COLOR.NAVY);
   doc.text('CONFORMIDAD DEL CLIENTE', M + 3.2, y + 4.9);
 
-  // Recuadro firma
-  setColorFill(COLOR.OFF_WHITE);
-  setColorDraw(COLOR.BORDER);
-  doc.rect(M + 4, y + 9.5, sigColW - 8, 25, 'FD');
+  const sigAreaX = M + 4;
+  const sigAreaY = y + 9.2;
+  const sigAreaW = sigColW - 8; // 81 mm
+  const sigAreaH = 22.5;
+  const sigDataUrl = options.signatureImage?.dataUrl || task.client_signature_url;
 
-  if (task.client_signature_url) {
+  setColorFill(sigDataUrl ? COLOR.OFF_WHITE : COLOR.WHITE);
+  setColorDraw(COLOR.BORDER);
+  doc.rect(sigAreaX, sigAreaY, sigAreaW, sigAreaH, 'FD');
+
+  if (sigDataUrl) {
     try {
-      doc.addImage(task.client_signature_url, 'PNG', M + 6, y + 10.5, sigColW - 12, 23);
+      const innerMaxW = sigAreaW - 4;
+      const innerMaxH = sigAreaH - 3;
+      let drawSigW = innerMaxW;
+      let drawSigH = innerMaxH;
+      if (
+        options.signatureImage &&
+        options.signatureImage.width > 0 &&
+        options.signatureImage.height > 0
+      ) {
+        const scale = Math.min(
+          innerMaxW / options.signatureImage.width,
+          innerMaxH / options.signatureImage.height
+        );
+        drawSigW = Math.max(8, options.signatureImage.width * scale);
+        drawSigH = Math.max(6, options.signatureImage.height * scale);
+      }
+      const drawSigX = sigAreaX + (sigAreaW - drawSigW) / 2;
+      const drawSigY = sigAreaY + (sigAreaH - drawSigH) / 2;
+      doc.addImage(sigDataUrl, 'PNG', drawSigX, drawSigY, drawSigW, drawSigH);
     } catch {
       doc.setFont(PDF_FONT, 'italic');
       doc.setFontSize(8);
       setColorText(COLOR.MID_GREY);
-      doc.text('Firma registrada digitalmente', M + sigColW / 2, y + 22.5, { align: 'center' });
+      doc.text('Firma registrada digitalmente', M + sigColW / 2, sigAreaY + sigAreaH / 2 + 1, {
+        align: 'center',
+      });
     }
   } else {
+    setColorDraw(COLOR.LIGHT_GREY);
+    doc.setLineWidth(0.25);
+    doc.line(sigAreaX + 6, sigAreaY + sigAreaH - 5, sigAreaX + sigAreaW - 6, sigAreaY + sigAreaH - 5);
     doc.setFont(PDF_FONT, 'italic');
-    doc.setFontSize(7.5);
-    setColorText(COLOR.LIGHT_GREY);
-    doc.text('Sin firma digital registrada', M + sigColW / 2, y + 22.5, { align: 'center' });
+    doc.setFontSize(6.8);
+    setColorText(COLOR.MID_GREY);
+    doc.text('Firma del cliente', M + sigColW / 2, sigAreaY + sigAreaH - 1.8, {
+      align: 'center',
+    });
   }
 
   doc.setFont(PDF_FONT, 'bold');
-  doc.setFontSize(7.8);
+  doc.setFontSize(7.6);
   setColorText(COLOR.CHARCOAL);
   doc.text(
-    sanitizePdfText(`Firmante: ${task.signer_name || 'Cliente'}`),
+    sanitizePdfText(
+      sigDataUrl
+        ? `Firmante: ${task.signer_name || 'Cliente'}`
+        : `Nombre / DNI / Fecha: ${task.signer_name ? `${task.signer_name} · ____/____/______` : '___________________________'}`
+    ).slice(0, 52),
     M + 4,
-    y + 39.2
+    y + 36.2
   );
   doc.setFont(PDF_FONT, 'normal');
-  doc.setFontSize(7);
+  doc.setFontSize(6.8);
   setColorText(COLOR.MID_GREY);
   doc.text(
-    sigTimestamp
-      ? `Fecha firma: ${formatDateTimeEs(sigTimestamp)}`
-      : 'Conforme con la actuación descrita en el parte.',
+    sigTimestamp ? `Fecha firma digital: ${formatDateTimeEs(sigTimestamp)}` : 'Pendiente de firma presencial o digital',
     M + 4,
-    y + 43.8
+    y + 40.3
   );
 
-  // Columna derecha: Validación técnica SAT y sello de estado
+  const clauseLines = doc.splitTextToSize(
+    sanitizePdfText(
+      'El firmante manifiesta su conformidad con los trabajos y/o materiales detallados en el presente parte.'
+    ),
+    sigColW - 8
+  ) as string[];
+  doc.setFont(PDF_FONT, 'normal');
+  doc.setFontSize(6.4);
+  setColorText(COLOR.DARK_GREY);
+  doc.text(clauseLines.slice(0, 2), M + 4, y + 45.2);
+
+  // Columna derecha: Validación técnica SAT, contacto directo, QR interno y sello de estado
   const rx = M + sigColW + sigColGap;
   setColorFill(COLOR.WHITE);
   setColorDraw(COLOR.BORDER);
@@ -1683,46 +1936,62 @@ export function generateTaskPDF(
   setColorText(COLOR.NAVY);
   doc.text('VALIDACIÓN TÉCNICA SAT', rx + 3.2, y + 4.9);
 
-  doc.setFont(PDF_FONT, 'bold');
-  doc.setFontSize(7.8);
-  setColorText(COLOR.MID_GREY);
-  doc.text('Técnico:', rx + 4, y + 13);
-  setColorText(COLOR.CHARCOAL);
-  doc.text(
-    sanitizePdfText(task.assignee?.full_name || 'Sin asignar').slice(0, 32),
-    rx + 22,
-    y + 13
-  );
+  let ry = y + 12.2;
+  const drawRightField = (lbl: string, val: string, boldVal = false) => {
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(7.4);
+    setColorText(COLOR.MID_GREY);
+    doc.text(lbl, rx + 4, ry);
+    doc.setFont(PDF_FONT, boldVal ? 'bold' : 'normal');
+    setColorText(COLOR.CHARCOAL);
+    doc.text(sanitizePdfText(val).slice(0, 32), rx + 23, ry);
+    ry += 4.6;
+  };
 
-  doc.setFont(PDF_FONT, 'bold');
-  setColorText(COLOR.MID_GREY);
-  doc.text('Referencia:', rx + 4, y + 18.5);
-  setColorText(COLOR.CHARCOAL);
-  doc.text(sanitizePdfText(task.code), rx + 22, y + 18.5);
-
-  doc.setFont(PDF_FONT, 'bold');
-  setColorText(COLOR.MID_GREY);
-  doc.text('Cierre:', rx + 4, y + 24);
-  doc.setFont(PDF_FONT, 'normal');
-  setColorText(COLOR.CHARCOAL);
-  doc.text(
+  drawRightField('Técnico:', task.assignee?.full_name || 'Sin asignar', true);
+  if (task.assignee?.phone) {
+    drawRightField('Teléfono:', task.assignee.phone, true);
+  }
+  drawRightField('Email SAT:', SAT_SUPPORT_EMAIL, false);
+  drawRightField('Referencia:', task.code, true);
+  drawRightField(
+    'Cierre:',
     task.completed_at ? formatDateTimeEs(task.completed_at) : 'Pendiente de cierre',
-    rx + 22,
-    y + 24
+    false
   );
 
-  // Sello visual de estado
+  // Sello visual de estado + Código QR en Informe Interno
   const stampColors = getStatusBadgeColors(task.status);
+  const showQr = variant === 'internal' && Boolean(options.qrCodeDataUrl);
+  const stampY = y + 36.2;
+  const stampH = 15.5;
+  const stampW = showQr ? sigColW - 27 : sigColW - 8;
+
   setColorFill(stampColors.bg);
   setColorDraw(stampColors.text);
   doc.setLineWidth(0.45);
-  doc.roundedRect(rx + 4, y + 30.5, sigColW - 8, 13.5, 1.5, 1.5, 'FD');
+  doc.roundedRect(rx + 4, stampY, stampW, stampH, 1.5, 1.5, 'FD');
   doc.setFont(PDF_FONT, 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(showQr ? 8.3 : 9.3);
   setColorText(stampColors.text);
-  doc.text(`ESTADO: ${statusLabel.toUpperCase()}`, rx + sigColW / 2, y + 38.8, {
+  doc.text(`ESTADO: ${statusLabel.toUpperCase()}`, rx + 4 + stampW / 2, stampY + 9.2, {
     align: 'center',
   });
+
+  if (showQr && options.qrCodeDataUrl) {
+    const qrSize = 14.5;
+    const qrX = rx + sigColW - qrSize - 4;
+    const qrY = stampY - 1;
+    try {
+      doc.addImage(options.qrCodeDataUrl, 'PNG', qrX, qrY, qrSize, qrSize);
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(5.7);
+      setColorText(COLOR.MID_GREY);
+      doc.text('Abrir parte', qrX + qrSize / 2, qrY + qrSize + 2.4, { align: 'center' });
+    } catch {
+      // Silencioso si el QR no es válido
+    }
+  }
 
   // ─── 11. PIE DE PÁGINA CORPORATIVO EN TODAS LAS PÁGINAS ───────────────────
   const generatedLabel = formatDateTimeEs(new Date().toISOString());
@@ -1847,15 +2116,40 @@ export async function downloadTaskPDF(
   task: Task,
   history: TaskHistoryItem[],
   attachments: Attachment[] = [],
-  variant: PdfVariant = 'internal'
+  variant: PdfVariant = 'internal',
+  extra?: {
+    comments?: TaskComment[];
+    partsCatalog?: PartCatalogItem[];
+    cxcContext?: PdfCxcContext | null;
+    taskUrl?: string;
+    preferences?: PdfExportPreferences;
+  }
 ) {
   let preparedTask = task;
-  if (task.client_signature_url && !task.client_signature_url.startsWith('data:')) {
-    try {
-      const sigDataUrl = await urlToDataUrl(task.client_signature_url);
-      preparedTask = { ...task, client_signature_url: sigDataUrl };
-    } catch {
-      // Si falla la descarga, genera el PDF sin romper
+  let signatureImage: PdfSignatureImage | null = null;
+  if (task.client_signature_url) {
+    let sigDataUrl = task.client_signature_url;
+    if (!sigDataUrl.startsWith('data:')) {
+      try {
+        sigDataUrl = await urlToDataUrl(task.client_signature_url);
+        preparedTask = { ...task, client_signature_url: sigDataUrl };
+      } catch {
+        // Si falla la descarga, genera el PDF sin romper
+      }
+    }
+    if (sigDataUrl.startsWith('data:') && typeof document !== 'undefined') {
+      try {
+        const sigImgEl = await loadHtmlImage(sigDataUrl);
+        if (sigImgEl.naturalWidth > 0 && sigImgEl.naturalHeight > 0) {
+          signatureImage = {
+            dataUrl: sigDataUrl,
+            width: sigImgEl.naturalWidth,
+            height: sigImgEl.naturalHeight,
+          };
+        }
+      } catch {
+        // Mantiene fallback de firma estándar
+      }
     }
   }
 
@@ -1866,15 +2160,35 @@ export async function downloadTaskPDF(
     logoDataUrl = null;
   }
 
+  let qrCodeDataUrl: string | null = null;
+  if (variant === 'internal' && extra?.taskUrl) {
+    try {
+      const QRCode = await import('qrcode');
+      qrCodeDataUrl = await QRCode.toDataURL(extra.taskUrl, {
+        width: 160,
+        margin: 1,
+        color: {
+          dark: '#002169',
+          light: '#FFFFFF',
+        },
+      });
+    } catch {
+      qrCodeDataUrl = null;
+    }
+  }
+
   const orderAttachments = attachments.filter(isOrderAttachment);
   const interestAttachments = attachments.filter(isInterestDocAttachment);
-  const generalImageAttachments = attachments.filter(
-    (a) =>
-      !isOrderAttachment(a) &&
-      !isInterestDocAttachment(a) &&
-      !isPhysicalOrderAttachment(a) &&
-      isImageAttachment(a)
-  );
+  const includePhotos = extra?.preferences?.includePhotos !== false;
+  const generalImageAttachments = includePhotos
+    ? attachments.filter(
+        (a) =>
+          !isOrderAttachment(a) &&
+          !isInterestDocAttachment(a) &&
+          !isPhysicalOrderAttachment(a) &&
+          isImageAttachment(a)
+      )
+    : [];
   const physicalImageAttachments = attachments.filter(
     (a) => isPhysicalOrderAttachment(a) && isImageAttachment(a)
   );
@@ -1913,6 +2227,14 @@ export async function downloadTaskPDF(
     logoDataUrl,
     orderAttachments,
     interestAttachments,
+    signatureImage,
+    comments: extra?.comments,
+    partsCatalog: extra?.partsCatalog,
+    cxcContext: extra?.cxcContext,
+    qrCodeDataUrl,
+    includeComments: extra?.preferences?.includeComments,
+    includeAuditTrail: extra?.preferences?.includeAuditTrail,
+    includeCrmDeliveryNote: extra?.preferences?.includeCrmDeliveryNote,
   });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

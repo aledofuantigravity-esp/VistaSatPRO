@@ -8,7 +8,14 @@ import {
   getSignatureTimestamp,
   sanitizePdfText,
 } from '@/lib/pdf-helpers';
-import type { Profile, Task, TaskHistoryItem, TaskType } from '@/types/database';
+import type {
+  PartCatalogItem,
+  Profile,
+  Task,
+  TaskComment,
+  TaskHistoryItem,
+  TaskType,
+} from '@/types/database';
 
 const coord: Profile = {
   id: 'u-1',
@@ -268,7 +275,7 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(rmaLatin1).not.toContain('ALB-NO-DEBE-SALIR');
   });
 
-  it('muestra múltiples albaranes de cotejo en PDFs cliente e interno y soporta alcance opcional en instalaciones', async () => {
+  it('muestra cotejos de mercancía y múltiples albaranes solo en PDF interno y los oculta en Copia Cliente', async () => {
     const instTask = makeTask('installation');
     instTask.problem_desc = '';
     instTask.merchandise_checks = [
@@ -302,16 +309,16 @@ describe('pdf-helpers y generateTaskPDF', () => {
     const clientText = await extractPdfText(clientBlob);
     const internalText = await extractPdfText(internalBlob);
 
-    for (const raw of [clientText, internalText]) {
-      expect(raw).toContain('COTEJOS DE MERCANC');
-      expect(raw).toContain('ALB-INST-001');
-      expect(raw).toContain('ALB-INST-002');
-      expect(raw).toContain('REALIZADO (2)');
-      expect(raw).toContain('Sin observaciones adicionales de alcance.');
-    }
-
-    // El nombre del técnico verificador aparece en interno y no en copia cliente
+    expect(internalText).toContain('COTEJOS DE MERCANC');
+    expect(internalText).toContain('ALB-INST-001');
+    expect(internalText).toContain('ALB-INST-002');
+    expect(internalText).toContain('REALIZADO (2)');
     expect(internalText).toContain('Carlos');
+
+    expect(clientText).not.toContain('COTEJOS DE MERCANC');
+    expect(clientText).not.toContain('ALB-INST-001');
+    expect(clientText).toContain('Sin observaciones adicionales de alcance.');
+    expect(internalText).toContain('Sin observaciones adicionales de alcance.');
   });
 
   it('usa terminología de Montaje en PDF individual de Project', async () => {
@@ -328,5 +335,111 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(text).toContain('PARTE DE MONTAJE PROFESIONAL');
     expect(text).toContain('PRODUCTOS A MONTAR');
     expect(text).toContain('SOLICITUD DE MONTAJE');
+  });
+
+  it('incluye contacto del técnico y tech@vistalegre.com en Copia Cliente sin prioridad ni web/razón social', async () => {
+    const rmaTask = makeTask('rma_incident');
+    const clientBlob = generateTaskPDF(rmaTask, sampleHistory, [], [], {
+      variant: 'client',
+    });
+    const clientText = await extractPdfText(clientBlob);
+
+    expect(clientText).toContain('Javier Ruiz');
+    expect(clientText).toContain('+34 600 111 222');
+    expect(clientText).toContain('tech@vistalegre.com');
+    expect(clientText).toContain('TRABAJOS REALIZADOS / RESOLUCI');
+    expect(clientText).toContain('Nombre / DNI / Fecha:');
+    expect(clientText).toContain('conformidad con los trabajos');
+    expect(clientText).not.toContain('PRIORIDAD:');
+    expect(clientText).not.toContain('shop.vistalegre.com');
+
+    // Albarán CRM oculto por defecto en Copia Cliente CXC, visible si se activa
+    const cxcTask = makeTask('cxc_incident');
+    cxcTask.materials_used = [{ id: 'm1', name: 'Tambor negro CXC', ref: 'DR-300', qty: 1 }];
+    cxcTask.crm_delivery_note = 'ALB-OPCIONAL-999';
+
+    const cxcClientDefault = await extractPdfText(
+      generateTaskPDF(cxcTask, sampleHistory, [], [], { variant: 'client' })
+    );
+    expect(cxcClientDefault).not.toContain('ALB-OPCIONAL-999');
+
+    const cxcClientWithCrm = await extractPdfText(
+      generateTaskPDF(cxcTask, sampleHistory, [], [], {
+        variant: 'client',
+        includeCrmDeliveryNote: true,
+      })
+    );
+    expect(cxcClientWithCrm).toContain('ALB-OPCIONAL-999');
+  });
+
+  it('incluye chat interno, costes de catálogo, contexto CXC y banda de papelera en Informe Interno', async () => {
+    const cxcTask = makeTask('cxc_incident');
+    cxcTask.materials_used = [{ id: 'm1', name: 'Rodillo fusor superior', ref: 'RC-FUS-01', qty: 2 }];
+    cxcTask.deleted_at = '2026-01-05T12:00:00.000Z';
+    cxcTask.deletion_reason = 'Duplicado por error';
+    cxcTask.deleter = coord;
+
+    const catalog: PartCatalogItem[] = [
+      {
+        id: 'cat-1',
+        department: 'tech',
+        name: 'Rodillo fusor superior',
+        ref: 'RC-FUS-01',
+        category: 'Fusor',
+        unit_cost: 42.5,
+        notes: null,
+        is_active: true,
+        created_by: coord.id,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+    ];
+
+    const comments: TaskComment[] = [
+      {
+        id: 'com-1',
+        task_id: cxcTask.id,
+        author_id: coord.id,
+        body: 'Confirmado con cliente cambio urgente de fusor.',
+        created_at: '2026-01-01T09:30:00Z',
+        author: coord,
+      },
+    ];
+
+    const internalWithAll = await extractPdfText(
+      generateTaskPDF(cxcTask, sampleHistory, [], [], {
+        variant: 'internal',
+        partsCatalog: catalog,
+        comments,
+        cxcContext: {
+          deltaTotal: 3400,
+          intervalDays: 28,
+          estimatedMonthlyCopies: 3643,
+          isRecurrent: true,
+          incidents60d: 4,
+        },
+      })
+    );
+
+    expect(internalWithAll).toContain('PARTE ELIMINADO (EN PAPELERA)');
+    expect(internalWithAll).toContain('Duplicado por error');
+    expect(internalWithAll).toContain('COSTE UD.');
+    expect(internalWithAll).toContain('85,00 EUR');
+    expect(internalWithAll).toContain('CHAT INTERNO DEL PARTE');
+    expect(internalWithAll).toContain('Confirmado con cliente cambio urgente de fusor.');
+    expect(internalWithAll).toContain('EQUIPO REINCIDENTE (4 incidencias en 60');
+    expect(internalWithAll).toMatch(/3\.?643 copias\/mes/);
+
+    // Respeta exclusión opcional de Chat Interno y Audit Trail
+    const internalMinimal = await extractPdfText(
+      generateTaskPDF(cxcTask, sampleHistory, [], [], {
+        variant: 'internal',
+        comments,
+        includeComments: false,
+        includeAuditTrail: false,
+      })
+    );
+    expect(internalMinimal).not.toContain('CHAT INTERNO DEL PARTE');
+    expect(internalMinimal).not.toContain('HISTORIAL CRONOL');
   });
 });
