@@ -321,7 +321,135 @@ export function searchCustomers(
   };
 }
 
-function escapeCsvCell(value: string | number | null | undefined): string {
+export interface DuplicateCustomerGroup {
+  key: string;
+  reason: 'tax_id' | 'name';
+  label: string;
+  customers: Customer[];
+}
+
+/**
+ * Agrupa clientes posiblemente duplicados del directorio usando CIF/NIF exacto
+ * o razón social normalizada coincidente / muy parecida.
+ */
+export function findPotentialDuplicateCustomerGroups(
+  customers: readonly Customer[],
+  options?: { includeInactive?: boolean }
+): DuplicateCustomerGroup[] {
+  const pool = options?.includeInactive
+    ? [...customers]
+    : customers.filter((c) => c.is_active);
+  if (pool.length < 2) return [];
+
+  const n = pool.length;
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const edgeReason = new Map<number, 'tax_id' | 'name'>();
+
+  const find = (x: number): number => {
+    let r = x;
+    while (parent[r] !== r) r = parent[r];
+    let curr = x;
+    while (parent[curr] !== r) {
+      const next = parent[curr];
+      parent[curr] = r;
+      curr = next;
+    }
+    return r;
+  };
+
+  const union = (a: number, b: number, reason: 'tax_id' | 'name') => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) {
+      parent[rb] = ra;
+    }
+    if (reason === 'tax_id' || !edgeReason.has(ra)) {
+      edgeReason.set(ra, reason);
+    }
+  };
+
+  const byTax = new Map<string, number[]>();
+  const byName = new Map<string, number[]>();
+  const normNames: string[] = new Array(n).fill('');
+
+  for (let i = 0; i < n; i += 1) {
+    const c = pool[i];
+    const tax = normalizeTaxId(c.tax_id);
+    if (tax.length >= 5) {
+      const list = byTax.get(tax) || [];
+      list.push(i);
+      byTax.set(tax, list);
+    }
+    const name = normalizeCompanyNameForDuplicate(c.name);
+    normNames[i] = name;
+    if (name.length >= 3) {
+      const list = byName.get(name) || [];
+      list.push(i);
+      byName.set(name, list);
+    }
+  }
+
+  for (const groupIndices of byTax.values()) {
+    for (let k = 1; k < groupIndices.length; k += 1) {
+      union(groupIndices[0], groupIndices[k], 'tax_id');
+    }
+  }
+
+  for (const groupIndices of byName.values()) {
+    for (let k = 1; k < groupIndices.length; k += 1) {
+      union(groupIndices[0], groupIndices[k], 'name');
+    }
+  }
+
+  // Comparar variantes muy parecidas (p. ej. "Farmacia Central" vs "Farmacia Central Huelva")
+  for (let i = 0; i < n; i += 1) {
+    const ni = normNames[i];
+    if (ni.length < 5) continue;
+    for (let j = i + 1; j < n; j += 1) {
+      const nj = normNames[j];
+      if (nj.length < 5 || ni === nj) continue;
+      if (find(i) === find(j)) continue;
+      const shorter = ni.length <= nj.length ? ni : nj;
+      const longer = ni.length <= nj.length ? nj : ni;
+      if (
+        shorter.length / longer.length >= 0.65 &&
+        longer.startsWith(shorter)
+      ) {
+        union(i, j, 'name');
+      }
+    }
+  }
+
+  const components = new Map<number, number[]>();
+  for (let i = 0; i < n; i += 1) {
+    const root = find(i);
+    const list = components.get(root) || [];
+    list.push(i);
+    components.set(root, list);
+  }
+
+  const groups: DuplicateCustomerGroup[] = [];
+  for (const [root, indices] of components.entries()) {
+    if (indices.length < 2) continue;
+    const members = indices
+      .map((idx) => pool[idx])
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const reason = edgeReason.get(root) || 'name';
+    groups.push({
+      key: `${reason}:${members[0].id}`,
+      reason,
+      label:
+        reason === 'tax_id'
+          ? `Mismo CIF / NIF (${members[0].tax_id?.trim() || 'Coincidente'})`
+          : 'Razón social coincidente o muy parecida',
+      customers: members,
+    });
+  }
+
+  return groups.sort((a, b) => a.customers[0].name.localeCompare(b.customers[0].name, 'es'));
+}
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
   const raw = value === null || value === undefined ? '' : String(value);
   const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;

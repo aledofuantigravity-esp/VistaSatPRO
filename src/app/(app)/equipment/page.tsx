@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   ArrowUpDown,
   Building2,
   Download,
@@ -35,13 +36,16 @@ import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { useAuth } from '@/hooks/useAuth';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   createEquipment,
   deleteEquipment,
   listCustomers,
   listEquipments,
+  listEquipmentTransfers,
   listTasks,
   mergeEquipments,
+  transferEquipmentToCustomer,
   updateEquipment,
 } from '@/lib/data-service';
 import { getEffectiveDepartmentScope, resolveDepartment } from '@/lib/departments';
@@ -64,6 +68,7 @@ import {
   type Customer,
   type Equipment,
   type EquipmentStatus,
+  type EquipmentTransfer,
   type Profile,
   type Task,
 } from '@/types/database';
@@ -135,11 +140,24 @@ function EquipmentContent() {
 
   // Ficha 360° de Equipo
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
+  const [selectedTransfers, setSelectedTransfers] = useState<EquipmentTransfer[]>([]);
+  const [loadingTransfers, setLoadingTransfers] = useState(false);
+  const [transfersMigrationPending, setTransfersMigrationPending] = useState(false);
   const [historyStateFilter, setHistoryStateFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | 'cxc_incident' | 'rma_incident'>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+
+  // Modal Transferir equipo entre clientes
+  const [showTransferModal, setShowTransferModal] = useState(false);
+  const [transferTargetCustomerId, setTransferTargetCustomerId] = useState('all');
+  const [transferLocation, setTransferLocation] = useState('');
+  const [transferMeterBw, setTransferMeterBw] = useState('');
+  const [transferMeterColor, setTransferMeterColor] = useState('');
+  const [transferReason, setTransferReason] = useState('');
+  const [transferring, setTransferring] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   // Modal Crear / Editar Equipo
   const [showFormModal, setShowFormModal] = useState(false);
@@ -152,6 +170,48 @@ function EquipmentContent() {
   const [formNotes, setFormNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const isEquipmentFormDirty = useMemo(() => {
+    if (!showFormModal) return false;
+    if (editingEquipment) {
+      return (
+        formModel !== editingEquipment.model ||
+        formSerial !== editingEquipment.serial_number ||
+        formCustomerId !== (editingEquipment.customer_id || 'all') ||
+        formLocation !== (editingEquipment.location || '') ||
+        formStatus !== editingEquipment.status ||
+        formNotes !== (editingEquipment.notes || '')
+      );
+    }
+    return Boolean(
+      formModel.trim() ||
+        formSerial.trim() ||
+        formCustomerId !== 'all' ||
+        formLocation.trim() ||
+        formStatus !== 'active' ||
+        formNotes.trim()
+    );
+  }, [
+    showFormModal,
+    editingEquipment,
+    formModel,
+    formSerial,
+    formCustomerId,
+    formLocation,
+    formStatus,
+    formNotes,
+  ]);
+
+  const { confirmDiscard: confirmEquipmentDiscard } = useUnsavedChangesGuard(
+    isEquipmentFormDirty,
+    'Tienes cambios sin guardar en la ficha del equipo. ¿Seguro que quieres salir?'
+  );
+
+  const handleCloseFormModal = useCallback(() => {
+    if (saving) return;
+    if (!confirmEquipmentDiscard()) return;
+    setShowFormModal(false);
+  }, [saving, confirmEquipmentDiscard]);
 
   // Modal Fusionar Equipos Duplicados
   const [showMergeModal, setShowMergeModal] = useState(false);
@@ -315,6 +375,43 @@ function EquipmentContent() {
         : null,
     [allRows, selectedEquipmentId]
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedEquipmentId) {
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setSelectedTransfers([]);
+          setLoadingTransfers(false);
+          setTransfersMigrationPending(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    queueMicrotask(() => {
+      if (!cancelled) setLoadingTransfers(true);
+    });
+
+    listEquipmentTransfers(selectedEquipmentId)
+      .then((res) => {
+        if (cancelled) return;
+        setSelectedTransfers(res.transfers);
+        setTransfersMigrationPending(Boolean(res.migrationPending));
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedTransfers([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTransfers(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEquipmentId]);
 
   const filteredDetailTasks = useMemo(() => {
     if (!selectedRow) return [];
@@ -527,10 +624,91 @@ function EquipmentContent() {
       downloadEquipmentHistoryPdf({
         equipment: row.equipment,
         history: row.history,
+        transfers: selectedTransfers,
         viewer: profile,
       });
     } finally {
       setExportingPdf(false);
+    }
+  };
+
+  const openTransferModal = (row: EquipmentDirectoryRow) => {
+    if (!isCoord) return;
+    const latestMeter = row.history.meterHistory[0] ?? null;
+    setTransferTargetCustomerId('all');
+    setTransferLocation(row.equipment.location || '');
+    setTransferMeterBw(
+      latestMeter?.meterBw !== null && latestMeter?.meterBw !== undefined
+        ? String(latestMeter.meterBw)
+        : ''
+    );
+    setTransferMeterColor(
+      latestMeter?.meterColor !== null && latestMeter?.meterColor !== undefined
+        ? String(latestMeter.meterColor)
+        : ''
+    );
+    setTransferReason('');
+    setTransferError(null);
+    setShowTransferModal(true);
+  };
+
+  const handleConfirmTransfer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRow || !profile) return;
+    setTransferError(null);
+
+    if (!transferTargetCustomerId || transferTargetCustomerId === 'all') {
+      setTransferError('Selecciona el cliente destino al que se traslada la máquina.');
+      return;
+    }
+
+    if (transferTargetCustomerId === selectedRow.equipment.customer_id) {
+      setTransferError('El cliente destino coincide con el cliente actual del equipo.');
+      return;
+    }
+
+    const targetCustomer = customers.find((c) => c.id === transferTargetCustomerId);
+    const parseOptNum = (raw: string): number | null => {
+      const clean = raw.trim();
+      if (!clean) return null;
+      const n = Number(clean);
+      if (!Number.isFinite(n) || n < 0) return Number.NaN;
+      return Math.round(n);
+    };
+
+    const parsedBw = parseOptNum(transferMeterBw);
+    const parsedColor = parseOptNum(transferMeterColor);
+    if (Number.isNaN(parsedBw) || Number.isNaN(parsedColor)) {
+      setTransferError('Los contadores B/N y Color deben ser números positivos válidos.');
+      return;
+    }
+
+    setTransferring(true);
+    try {
+      const result = await transferEquipmentToCustomer({
+        equipment: selectedRow.equipment,
+        toCustomerId: transferTargetCustomerId,
+        toCustomerName: targetCustomer?.name || null,
+        toLocation: transferLocation,
+        meterBw: parsedBw,
+        meterColor: parsedColor,
+        reason: transferReason,
+        actorId: profile.id,
+        actorName: profile.full_name,
+      });
+
+      setSelectedTransfers((prev) => [result.transfer, ...prev]);
+      setShowTransferModal(false);
+      showTempMsg(
+        `Equipo S/N ${selectedRow.equipment.serial_number} trasladado a ${targetCustomer?.name || 'nuevo cliente'}.`
+      );
+      await load(true);
+    } catch (err) {
+      setTransferError(
+        err instanceof Error ? err.message : 'No se pudo completar el traslado del equipo.'
+      );
+    } finally {
+      setTransferring(false);
     }
   };
 
@@ -959,6 +1137,17 @@ function EquipmentContent() {
                   </Button>
                 )}
                 {isCoord && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openTransferModal(selectedRow)}
+                    className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
+                  >
+                    <ArrowRightLeft size={13} /> Transferir cliente
+                  </Button>
+                )}
+                {isCoord && (
                   confirmDeleteId === selectedRow.equipment.id ? (
                     <Button
                       type="button"
@@ -1170,6 +1359,62 @@ function EquipmentContent() {
                 </section>
               )}
 
+              {/* Historial de traslados entre clientes */}
+              {(loadingTransfers || transfersMigrationPending || selectedTransfers.length > 0) && (
+                <section className="bg-white border border-border rounded-sm overflow-hidden">
+                  <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ArrowRightLeft size={15} className="text-petrol" />
+                      <h3 className="text-xs font-bold uppercase text-navy">
+                        Historial de Traslados entre Clientes ({selectedTransfers.length})
+                      </h3>
+                    </div>
+                  </div>
+                  {loadingTransfers ? (
+                    <p className="p-3.5 text-xs text-mid-grey">Cargando historial de traslados...</p>
+                  ) : transfersMigrationPending ? (
+                    <p className="p-3.5 text-xs text-amber-800 bg-amber-50">
+                      Ejecuta la migración SQL <code>0036_equipment_transfers_and_customer_merge.sql</code> para habilitar el registro de traslados entre clientes.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-border/60 text-xs">
+                      {selectedTransfers.map((tr) => (
+                        <li key={tr.id} className="px-3.5 py-2.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5 font-semibold text-charcoal">
+                              <span className="text-mid-grey">
+                                {tr.from_customer_name || 'Sin cliente'}
+                              </span>
+                              <span className="text-magenta font-bold">→</span>
+                              <span className="text-navy font-bold">
+                                {tr.to_customer_name || 'Sin cliente'}
+                              </span>
+                            </div>
+                            <span className="text-[11px] text-mid-grey">
+                              {formatDateShort(tr.transferred_at)} · {tr.transferred_by_name || 'Usuario'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-dark-grey">
+                            {tr.to_location?.trim() && (
+                              <span>Nueva ubicación: <strong>{tr.to_location}</strong></span>
+                            )}
+                            {tr.meter_bw !== null && tr.meter_bw !== undefined && (
+                              <span>Contador B/N: <strong>{tr.meter_bw.toLocaleString('es-ES')}</strong></span>
+                            )}
+                            {tr.meter_color !== null && tr.meter_color !== undefined && (
+                              <span>Color: <strong>{tr.meter_color.toLocaleString('es-ES')}</strong></span>
+                            )}
+                            {tr.reason?.trim() && (
+                              <span className="text-charcoal">Motivo: {tr.reason}</span>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
+
               {/* Historial de incidencias CXC / RMA filtrable */}
               <section className="bg-white border border-border rounded-sm overflow-hidden">
                 <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex flex-wrap items-center justify-between gap-2">
@@ -1279,7 +1524,7 @@ function EquipmentContent() {
       {showFormModal && (
         <div
           className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => !saving && setShowFormModal(false)}
+          onClick={handleCloseFormModal}
         >
           <div
             className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col"
@@ -1292,7 +1537,7 @@ function EquipmentContent() {
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setShowFormModal(false)}
+                onClick={handleCloseFormModal}
                 className="p-1 text-white/80 hover:text-white"
               >
                 <X size={18} />
@@ -1394,12 +1639,152 @@ function EquipmentContent() {
                   type="button"
                   variant="secondary"
                   disabled={saving}
-                  onClick={() => setShowFormModal(false)}
+                  onClick={handleCloseFormModal}
                 >
                   Cancelar
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>
                   Guardar equipo
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL TRANSFERIR EQUIPO ENTRE CLIENTES ──────────────────────────── */}
+      {showTransferModal && selectedRow && (
+        <div
+          className="fixed inset-0 z-[60] bg-charcoal/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !transferring && setShowTransferModal(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-4 border-b-4 border-magenta flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2">
+                  <ArrowRightLeft size={17} /> Transferir Máquina de Cliente
+                </h2>
+                <p className="text-[11px] text-white/80 mt-0.5">
+                  {selectedRow.equipment.model} · S/N {selectedRow.equipment.serial_number}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={transferring}
+                onClick={() => setShowTransferModal(false)}
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmTransfer} className="p-5 space-y-3.5 overflow-y-auto">
+              {transferError && (
+                <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
+                  {transferError}
+                </p>
+              )}
+
+              <div className="p-3 bg-off-white border border-border rounded-xs text-xs space-y-1">
+                <span className="text-[10px] font-bold uppercase text-mid-grey block">
+                  Cliente actual
+                </span>
+                <strong className="text-navy">
+                  {selectedRow.equipment.customer?.name || 'Sin cliente asignado'}
+                </strong>
+                {selectedRow.equipment.location && (
+                  <span className="block text-[11px] text-dark-grey">
+                    Ubicación actual: {selectedRow.equipment.location}
+                  </span>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Nuevo cliente destino *
+                </label>
+                <CustomerCombobox
+                  mode="filter"
+                  customers={customers.filter((c) => c.id !== selectedRow.equipment.customer_id)}
+                  selectedCustomerId={transferTargetCustomerId}
+                  onSelectCustomer={setTransferTargetCustomerId}
+                  allLabel="Selecciona el cliente destino..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Nueva ubicación en destino (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={transferLocation}
+                  onChange={(e) => setTransferLocation(e.target.value)}
+                  placeholder="Ej. Recepción · Planta Baja"
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Contador B/N traslado
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={transferMeterBw}
+                    onChange={(e) => setTransferMeterBw(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Contador Color traslado
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={transferMeterColor}
+                    onChange={(e) => setTransferMeterColor(e.target.value)}
+                    placeholder="Opcional"
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Motivo / Observaciones del traslado
+                </label>
+                <textarea
+                  rows={2}
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  placeholder="Ej. Reubicación de contrato de renting / máquina de sustitución..."
+                  className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                />
+              </div>
+
+              <p className="text-[11px] text-dark-grey bg-navy/5 border-l-4 border-petrol p-2.5">
+                Los partes históricos de este equipo conservarán su cliente original para mantener íntegra la facturación y trazabilidad pasada.
+              </p>
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={transferring}
+                  onClick={() => setShowTransferModal(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" variant="accent" isLoading={transferring}>
+                  <ArrowRightLeft size={15} /> Confirmar traslado
                 </Button>
               </div>
             </form>

@@ -2,6 +2,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveDepartment } from '@/lib/departments';
 import { useAppCache, type CustomerTaskSummaryRow } from '@/store/app-cache';
 import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
+import { isOnline } from './shared';
 
 const CUSTOMERS_CACHE_TTL_MS = 45_000;
 let inFlightCustomers: Promise<Customer[]> | null = null;
@@ -183,4 +184,64 @@ export async function updateCustomer(
     current.map((c) => (c.id === customerId ? updated : c))
   );
   return updated;
+}
+
+export interface MergeCustomersResult {
+  targetId: string;
+  mergedCount: number;
+  movedTasks: number;
+  movedEquipments: number;
+  movedTransfers: number;
+}
+
+export async function mergeDuplicateCustomers(
+  targetCustomerId: string,
+  duplicateCustomerIds: string[]
+): Promise<MergeCustomersResult> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión a internet para fusionar clientes duplicados.');
+  }
+
+  const cleanDuplicates = Array.from(
+    new Set(duplicateCustomerIds.filter((id) => id && id !== targetCustomerId))
+  );
+  if (cleanDuplicates.length === 0) {
+    throw new Error('Selecciona al menos un cliente duplicado diferente del principal.');
+  }
+
+  const { data, error } = await supabase.rpc('merge_duplicate_customers', {
+    p_target_id: targetCustomerId,
+    p_duplicate_ids: cleanDuplicates,
+  });
+
+  if (error) {
+    if (
+      error.code === '42883' ||
+      error.code === 'PGRST202' ||
+      error.message?.includes('merge_duplicate_customers')
+    ) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0036 en Supabase para habilitar la fusión atómica de clientes.'
+      );
+    }
+    throw new Error(error.message);
+  }
+
+  const cache = useAppCache.getState();
+  cache.invalidateCustomers();
+  cache.invalidateTasks();
+  cache.invalidateEquipments();
+
+  const raw = (data || {}) as Record<string, unknown>;
+  return {
+    targetId: String(raw.target_id || targetCustomerId),
+    mergedCount: Number(raw.merged_count || cleanDuplicates.length),
+    movedTasks: Number(raw.moved_tasks || 0),
+    movedEquipments: Number(raw.moved_equipments || 0),
+    movedTransfers: Number(raw.moved_transfers || 0),
+  };
 }

@@ -31,6 +31,7 @@ const pushPayloadSchema = z.union([
     body: z.string().trim().min(1).max(300),
     isNewTask: z.boolean().optional(),
     previousDepartment: z.enum(['tech', 'project']).optional(),
+    mentionedUserIds: z.array(z.string().uuid()).max(10).optional(),
   }),
 ]);
 
@@ -114,6 +115,7 @@ export async function POST(request: Request) {
       body: string;
       isNewTask?: boolean;
       previousDepartment?: Department;
+      mentionedUserIds?: string[];
     };
 
     // Derivar actorId exclusivamente de la sesión verificada
@@ -159,15 +161,43 @@ export async function POST(request: Request) {
       .eq('is_active', true);
 
     const now = new Date();
-    const pushTargetUserIds: string[] = [];
-    const inAppRecipientIds: string[] = [];
-
-    for (const candidate of (candidateProfiles || []) as Array<
+    const typedCandidateProfiles = (candidateProfiles || []) as Array<
       Pick<
         Profile,
         'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
       >
-    >) {
+    >;
+
+    const validMentionSet = new Set<string>();
+    if (
+      type === 'comment_added' &&
+      parsed.data &&
+      'mentionedUserIds' in parsed.data &&
+      parsed.data.mentionedUserIds &&
+      parsed.data.mentionedUserIds.length > 0
+    ) {
+      const requested = new Set(parsed.data.mentionedUserIds);
+      for (const candidate of typedCandidateProfiles) {
+        if (!requested.has(candidate.id)) continue;
+        if (!candidate.is_active || candidate.id === actorId) continue;
+        if (candidate.notification_level === 'none') continue;
+        if (
+          candidate.role !== 'admin' &&
+          resolveDepartment(candidate.department) !== taskDepartment
+        ) {
+          continue;
+        }
+        validMentionSet.add(candidate.id);
+      }
+    }
+
+    const pushTargetUserIds: string[] = [];
+    const inAppRecipientIds: string[] = [];
+
+    for (const candidate of typedCandidateProfiles) {
+      // Los usuarios mencionados reciben una alerta directa prioritaria (evitamos duplicar)
+      if (validMentionSet.has(candidate.id)) continue;
+
       const decision = evaluateUserNotificationDelivery({
         recipient: candidate,
         actorId,
@@ -197,10 +227,30 @@ export async function POST(request: Request) {
       route: '/api/push/send',
     });
 
-    // 6. Inserción en lote de notificaciones in-app
+    // 5b. Envío directo prioritario a los usuarios mencionados con @Nombre
+    let mentionPushCount = 0;
+    const validMentionIds = Array.from(validMentionSet);
+    const mentionTitle = truncateNotificationText(
+      `Te mencionaron en ${(task as { code?: string | null }).code || 'parte'}`,
+      120
+    );
+    let mentionPushedIds = new Set<string>();
+    if (validMentionIds.length > 0) {
+      const mentionPushRes = await sendWebPushBatch({
+        supabaseAdmin,
+        userIds: validMentionIds,
+        payload: { title: mentionTitle, body, taskId, type: 'comment_added' },
+        scope: 'mention',
+        route: '/api/push/send',
+      });
+      mentionPushCount = mentionPushRes.pushCount;
+      mentionPushedIds = mentionPushRes.pushedUserIds;
+    }
+
+    // 6. Inserción en lote de notificaciones in-app (generales + menciones)
     let inAppCount = 0;
-    if (inAppRecipientIds.length > 0) {
-      const rows = inAppRecipientIds.map((recipientId) => ({
+    const combinedInAppRows = [
+      ...inAppRecipientIds.map((recipientId) => ({
         recipient_id: recipientId,
         actor_id: actorId,
         task_id: taskId,
@@ -208,10 +258,24 @@ export async function POST(request: Request) {
         title,
         body,
         push_sent: pushedUserIds.has(recipientId),
-      }));
-      const { error: insertErr } = await supabaseAdmin.from('notifications').insert(rows);
+      })),
+      ...validMentionIds.map((recipientId) => ({
+        recipient_id: recipientId,
+        actor_id: actorId,
+        task_id: taskId,
+        type: 'comment_added' as const,
+        title: mentionTitle,
+        body,
+        push_sent: mentionPushedIds.has(recipientId),
+      })),
+    ];
+
+    if (combinedInAppRows.length > 0) {
+      const { error: insertErr } = await supabaseAdmin
+        .from('notifications')
+        .insert(combinedInAppRows);
       if (!insertErr) {
-        inAppCount = rows.length;
+        inAppCount = combinedInAppRows.length;
       } else {
         captureMonitoringError(insertErr, { route: '/api/push/send', scope: 'batch_insert' });
       }
@@ -226,12 +290,7 @@ export async function POST(request: Request) {
     ) {
       const originPushIds: string[] = [];
       const originInAppIds: string[] = [];
-      const typedCandidates = (candidateProfiles || []) as Array<
-        Pick<
-          Profile,
-          'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
-        >
-      >;
+      const typedCandidates = typedCandidateProfiles;
 
       for (const candidate of typedCandidates) {
         if (candidate.role !== 'coordinator') continue;
@@ -313,7 +372,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       recipients: inAppCount,
-      pushCount: pushCount + prevDeptPushCount,
+      pushCount: pushCount + mentionPushCount + prevDeptPushCount,
     });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/push/send' });

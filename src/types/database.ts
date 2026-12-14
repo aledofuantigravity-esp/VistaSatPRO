@@ -168,6 +168,23 @@ export interface Equipment {
   customer?: Customer | null;
 }
 
+export interface EquipmentTransfer {
+  id: string;
+  equipment_id: string;
+  from_customer_id: string | null;
+  from_customer_name: string | null;
+  to_customer_id: string | null;
+  to_customer_name: string | null;
+  from_location: string | null;
+  to_location: string | null;
+  meter_bw: number | null;
+  meter_color: number | null;
+  reason: string | null;
+  transferred_by: string | null;
+  transferred_by_name: string | null;
+  transferred_at: string;
+}
+
 export interface Customer {
   id: string;
   name: string;

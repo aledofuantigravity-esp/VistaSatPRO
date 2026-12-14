@@ -22,6 +22,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { StorageMonitorCard } from '@/components/profile/StorageMonitorCard';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
 import { UserActivityTimeline } from '@/components/users/UserActivityTimeline';
 import { useAuth } from '@/hooks/useAuth';
@@ -715,6 +716,11 @@ function ProfileContentInner({
             </Button>
           </div>
         </div>
+      )}
+
+      {/* Monitor de almacenamiento y limpieza manual (Admin global / Coordinador por departamento) */}
+      {(profile.role === 'admin' || profile.role === 'coordinator') && (
+        <StorageMonitorCard profile={profile} />
       )}
 
       {/* Manual de Usuario oficial (PDF) */}

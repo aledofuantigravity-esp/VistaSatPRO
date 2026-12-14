@@ -40,6 +40,7 @@ const EquipmentHistoryModal = dynamic(
   { ssr: false }
 );
 import { useAuth } from '@/hooks/useAuth';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   createCustomer,
   createTask,
@@ -178,6 +179,24 @@ function NewTaskContent() {
   const [activeCatalogRowKey, setActiveCatalogRowKey] = useState<string | null>(null);
 
   const isTechnician = profile?.role === 'technician';
+  const hasUnsavedDraft =
+    !submitting &&
+    Boolean(
+      problemDesc.trim() ||
+        equipmentRef.trim() ||
+        equipmentSn.trim() ||
+        manualCustomerName.trim() ||
+        manualTaxId.trim() ||
+        meterBw.trim() ||
+        meterColor.trim() ||
+        orderFile ||
+        interestFiles.length > 0 ||
+        installationProducts.some((row) => Boolean(row.name.trim()))
+    );
+  const { confirmDiscard } = useUnsavedChangesGuard(
+    hasUnsavedDraft,
+    'Tienes un borrador de parte sin guardar. ¿Seguro que quieres salir y perder los datos?'
+  );
   const effectiveDepartment: Department = isAdmin
     ? department
     : resolveDepartment(profile?.department);
@@ -720,7 +739,13 @@ function NewTaskContent() {
   return (
     <div className="p-4 pb-24 sm:p-6 sm:pb-6 max-w-2xl mx-auto space-y-4 sm:space-y-5">
       <div className="flex items-center gap-3">
-        <Link href="/tasks" className="p-2 bg-white border border-border text-navy">
+        <Link
+          href="/tasks"
+          onClick={(e) => {
+            if (!confirmDiscard()) e.preventDefault();
+          }}
+          className="p-2 bg-white border border-border text-navy"
+        >
           <ArrowLeft size={18} />
         </Link>
         <div>

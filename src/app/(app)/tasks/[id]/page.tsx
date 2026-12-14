@@ -77,6 +77,7 @@ const SignaturePadModal = dynamic(
   { ssr: false }
 );
 import { useAuth } from '@/hooks/useAuth';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   addTaskNote,
   deleteTaskNote,
@@ -171,6 +172,15 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [savingResolution, setSavingResolution] = useState(false);
   const [resolutionError, setResolutionError] = useState<string | null>(null);
   const resolutionDirtyRef = useRef(false);
+  const hasUnsavedResolution = Boolean(
+    task &&
+      !savingResolution &&
+      resolutionDraft.trim() !== (task.resolution || '').trim()
+  );
+  useUnsavedChangesGuard(
+    hasUnsavedResolution,
+    'Tienes texto sin guardar en la Resolución del parte. ¿Seguro que quieres salir?'
+  );
   const resolutionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
   const [showStatusSheet, setShowStatusSheet] = useState(false);
@@ -1131,6 +1141,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                 >
                   <TaskCommentsSection
                     taskId={task.id}
+                    taskDepartment={resolveDepartment(task.department)}
                     initialComments={comments}
                     currentUser={profile}
                     isDeleted={isDeleted}

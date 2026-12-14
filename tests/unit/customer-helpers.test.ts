@@ -3,6 +3,7 @@ import {
   buildCustomersCsv,
   buildWhatsAppUrl,
   computeCustomerStats,
+  findPotentialDuplicateCustomerGroups,
   findPotentialDuplicateCustomers,
   normalizeCompanyNameForDuplicate,
   normalizeTaxId,
@@ -326,5 +327,53 @@ describe('customer-history-pdf', () => {
 
     expect(emptyDoc.getNumberOfPages()).toBe(1);
     expect(emptyDoc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
+  });
+
+  it('agrupa clientes duplicados por CIF y por razón social normalizada sin falsos positivos', () => {
+    const dataset: Customer[] = [
+      makeCustomer({
+        id: 'c-1',
+        name: 'Farmacia Central S.L.',
+        tax_id: 'B-21001234',
+        created_at: '2026-09-01T08:00:00.000Z',
+      }),
+      makeCustomer({
+        id: 'c-2',
+        name: 'Farmácia Central S.L.U.',
+        tax_id: null,
+        created_at: '2026-10-05T08:00:00.000Z',
+      }),
+      makeCustomer({
+        id: 'c-3',
+        name: 'Clínica Dental Sur',
+        tax_id: 'B21999888',
+        created_at: '2026-09-10T08:00:00.000Z',
+      }),
+      makeCustomer({
+        id: 'c-4',
+        name: 'Grupo Clínico del Sur S.A.',
+        tax_id: 'b 21.999.888',
+        created_at: '2026-11-01T08:00:00.000Z',
+      }),
+      makeCustomer({
+        id: 'c-5',
+        name: 'Hotel Avenida',
+        tax_id: 'B11112222',
+      }),
+      makeCustomer({
+        id: 'c-6',
+        name: 'Hotel Avenida Norte de Extremadura',
+        tax_id: 'B33334444',
+      }),
+    ];
+
+    const groups = findPotentialDuplicateCustomerGroups(dataset);
+    expect(groups).toHaveLength(2);
+    expect(groups.map((g) => g.customers.map((c) => c.id))).toEqual([
+      ['c-3', 'c-4'],
+      ['c-1', 'c-2'],
+    ]);
+    expect(groups[0].reason).toBe('tax_id');
+    expect(groups[1].reason).toBe('name');
   });
 });

@@ -21,6 +21,7 @@ import {
   resolveTaskType,
   TASK_STATUS_META,
   type Equipment,
+  type EquipmentTransfer,
   type Profile,
 } from '@/types/database';
 
@@ -28,6 +29,7 @@ export interface EquipmentHistoryPdfInput {
   equipment: Equipment;
   history: EquipmentHistorySummary;
   viewer: Pick<Profile, 'full_name' | 'role' | 'department'>;
+  transfers?: EquipmentTransfer[];
   now?: Date;
 }
 
@@ -386,6 +388,70 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
         { align: 'right' }
       );
       y += 6.2;
+    });
+
+    y += 5;
+  }
+
+  // ── 5b. Historial de traslados entre clientes ──────────────────────────────
+  const transfers = input.transfers ?? [];
+  if (transfers.length > 0) {
+    drawSectionHeading(`HISTORIAL DE TRASLADOS ENTRE CLIENTES (${transfers.length})`);
+
+    transfers.forEach((tr, idx) => {
+      ensureSpace(11);
+      setFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
+      doc.rect(M, y, CW, 9.6, 'F');
+      setDraw(COLOR.BORDER);
+      doc.setLineWidth(0.18);
+      doc.line(M, y + 9.6, pageWidth - M, y + 9.6);
+
+      const fromLabel = tr.from_customer_name || 'Sin cliente asignado';
+      const toLabel = tr.to_customer_name || 'Sin cliente asignado';
+
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(7.5);
+      setText(COLOR.NAVY);
+      doc.text(
+        sanitizePdfText(`${fromLabel} -> ${toLabel}`).slice(0, 74),
+        M + 3,
+        y + 4.1
+      );
+
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(7);
+      setText(COLOR.MID_GREY);
+      doc.text(
+        sanitizePdfText(`${formatDateShort(tr.transferred_at)} · ${tr.transferred_by_name || 'Usuario'}`),
+        pageWidth - M - 3,
+        y + 4.1,
+        { align: 'right' }
+      );
+
+      const meterParts: string[] = [];
+      if (tr.meter_bw !== null && tr.meter_bw !== undefined) {
+        meterParts.push(`B/N ${tr.meter_bw.toLocaleString('es-ES')}`);
+      }
+      if (tr.meter_color !== null && tr.meter_color !== undefined) {
+        meterParts.push(`Color ${tr.meter_color.toLocaleString('es-ES')}`);
+      }
+      if (tr.to_location?.trim()) {
+        meterParts.push(`Ubic.: ${tr.to_location.trim()}`);
+      }
+      if (tr.reason?.trim()) {
+        meterParts.push(`Motivo: ${tr.reason.trim()}`);
+      }
+      doc.setFontSize(6.9);
+      setText(COLOR.DARK_GREY);
+      doc.text(
+        sanitizePdfText(
+          meterParts.length > 0 ? meterParts.join(' · ') : 'Traslado registrado sin notas adicionales'
+        ).slice(0, 110),
+        M + 3,
+        y + 8.0
+      );
+
+      y += 9.6;
     });
 
     y += 5;

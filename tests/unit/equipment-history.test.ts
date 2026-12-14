@@ -5,6 +5,7 @@ import {
   buildEquipmentHistory,
   buildEquipmentsCsv,
   findPotentialDuplicateEquipments,
+  findProblematicEquipments,
   findSerialZeroVariationMatches,
   getSerialCanonicalRoot,
   isEquipmentTrackedTask,
@@ -572,5 +573,87 @@ describe('equipment-history', () => {
       isExternalMachine: true,
     });
     expect(ext.warnings).toEqual([]);
+  });
+
+  it('detecta máquinas problemáticas con umbral >= 3 incidencias CXC/RMA en últimos 60 días', () => {
+    const now = new Date('2026-12-14T12:00:00.000Z');
+    const tasks: Task[] = [
+      // S/N problemático: 3 incidencias recientes
+      makeTask({
+        id: 'p1',
+        code: 'VS-2026-0501',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-PROB-1',
+        equipment_ref: 'Sharp MX-5071',
+        status: 'completed',
+        materials_used: [{ id: 'm1', name: 'Rodillo', qty: 2 }],
+        created_at: '2026-12-10T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'p2',
+        code: 'VS-2026-0502',
+        task_type: 'rma_incident',
+        equipment_sn: 'SN-PROB-1',
+        status: 'pending',
+        created_at: '2026-11-28T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'p3',
+        code: 'VS-2026-0503',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-PROB-1',
+        status: 'in_progress',
+        materials_used: [{ id: 'm2', name: 'Tóner', qty: 1 }],
+        created_at: '2026-11-05T10:00:00.000Z',
+      }),
+      // S/N con solo 2 recientes + 1 antigua fuera de ventana (>60d) -> no salta alerta
+      makeTask({
+        id: 'ok1',
+        code: 'VS-2026-0504',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-OK',
+        created_at: '2026-12-01T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'ok2',
+        code: 'VS-2026-0505',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-OK',
+        created_at: '2026-11-15T10:00:00.000Z',
+      }),
+      makeTask({
+        id: 'ok3',
+        code: 'VS-2026-0506',
+        task_type: 'cxc_incident',
+        equipment_sn: 'SN-OK',
+        created_at: '2026-09-01T10:00:00.000Z',
+      }),
+      // Máquina externa aunque tenga 3 incidencias se excluye
+      ...['e1', 'e2', 'e3'].map((id, idx) =>
+        makeTask({
+          id,
+          code: `VS-EXT-${idx}`,
+          task_type: 'cxc_incident',
+          equipment_sn: 'SN-EXTERNA',
+          is_external_machine: true,
+          created_at: '2026-12-12T10:00:00.000Z',
+        })
+      ),
+    ];
+
+    const alerts = findProblematicEquipments(tasks, {
+      windowDays: 60,
+      minIncidents: 3,
+      now,
+    });
+
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({
+      serialNumber: 'SN-PROB-1',
+      model: 'Sharp MX-5071',
+      incidents60d: 3,
+      openTasks: 2,
+      totalPartsReplaced60d: 3,
+    });
   });
 });

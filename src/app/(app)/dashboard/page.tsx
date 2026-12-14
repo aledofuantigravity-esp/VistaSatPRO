@@ -13,6 +13,7 @@ import {
   ChevronUp,
   Clock,
   PlusCircle,
+  Printer,
   ShieldAlert,
   Wrench,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import {
   sortOpenTasksByPriorityAndAge,
   type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
+import { findProblematicEquipments } from '@/lib/equipment-history';
 import { useAppCache } from '@/store/app-cache';
 import type { Profile, Task } from '@/types/database';
 
@@ -79,6 +81,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(!tasksLoadedAt);
   const [activeKpi, setActiveKpi] = useState<DashboardKpiFilter | null>(null);
   const [showStaleList, setShowStaleList] = useState(false);
+  const [showProblematicEquipments, setShowProblematicEquipments] = useState(false);
   const [mobileDashTab, setMobileDashTab] = useState<'ops' | 'charts'>('ops');
 
   const profileId = profile?.id;
@@ -144,6 +147,13 @@ export default function DashboardPage() {
   const staleTasks = useMemo(
     () => getStaleOpenTasks(scopedTasks),
     [scopedTasks]
+  );
+  const problematicEquipments = useMemo(
+    () =>
+      isCoord && effectiveScope !== 'project'
+        ? findProblematicEquipments(scopedTasks, { windowDays: 60, minIncidents: 3 })
+        : [],
+    [isCoord, effectiveScope, scopedTasks]
   );
 
   const drilldownTasks = useMemo(() => {
@@ -544,6 +554,77 @@ export default function DashboardPage() {
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {!loading && problematicEquipments.length > 0 && (
+        <section className="bg-magenta/[0.05] border border-magenta/30 border-l-4 border-l-magenta rounded-md shadow-card overflow-hidden">
+          <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-charcoal min-w-0">
+              <Printer size={17} className="text-magenta flex-shrink-0" />
+              <span>
+                <strong className="text-navy-dark">
+                  {problematicEquipments.length} máquina
+                  {problematicEquipments.length === 1 ? '' : 's'} reincidente
+                  {problematicEquipments.length === 1 ? '' : 's'}
+                </strong>{' '}
+                con ≥ 3 incidencias CXC/RMA en los últimos 60 días
+              </span>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowProblematicEquipments((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-magenta/35 text-magenta text-xs font-bold rounded-xs hover:bg-magenta/10 transition-colors"
+              >
+                {showProblematicEquipments ? 'Ocultar' : 'Ver detalle'}
+                {showProblematicEquipments ? (
+                  <ChevronUp size={14} />
+                ) : (
+                  <ChevronDown size={14} />
+                )}
+              </button>
+              <Link
+                href="/equipment"
+                className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy text-white text-xs font-bold rounded-xs hover:bg-navy-dark transition-colors"
+              >
+                Ver parque <ArrowRight size={13} />
+              </Link>
+            </div>
+          </div>
+
+          {showProblematicEquipments && (
+            <ul className="border-t border-magenta/20 bg-white divide-y divide-border/60">
+              {problematicEquipments.slice(0, 5).map((eq) => (
+                <li key={eq.normalizedSerial}>
+                  <Link
+                    href={`/equipment?q=${encodeURIComponent(eq.serialNumber)}`}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-magenta/[0.04] transition-colors text-xs"
+                  >
+                    <div className="min-w-0 flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-navy">{eq.model}</span>
+                      <span className="font-bold text-charcoal">
+                        · S/N {eq.serialNumber}
+                      </span>
+                      <span className="text-mid-grey truncate">
+                        · {eq.customerName}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {eq.totalPartsReplaced60d > 0 && (
+                        <span className="px-2 py-0.5 bg-off-white border border-border text-dark-grey font-semibold rounded-xs tabular-nums">
+                          {eq.totalPartsReplaced60d} pieza{eq.totalPartsReplaced60d === 1 ? '' : 's'}
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 bg-magenta/10 text-magenta font-bold rounded-xs tabular-nums">
+                        {eq.incidents60d} averías (60d)
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
         </section>

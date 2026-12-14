@@ -1523,7 +1523,8 @@ export async function listTaskComments(taskId: string): Promise<TaskComment[]> {
 export async function addTaskComment(
   taskId: string,
   body: string,
-  actor: Profile
+  actor: Profile,
+  mentionedUserIds?: string[]
 ): Promise<TaskComment & { offlineQueued?: boolean }> {
   const cleanBody = body.trim();
   if (!cleanBody) throw new Error('Escribe un mensaje antes de enviarlo.');
@@ -1578,6 +1579,7 @@ export async function addTaskComment(
     type: 'comment_added',
     title: `Nuevo mensaje en ${taskRow?.code || 'parte'}`,
     body: `${formatActorDisplayName(actor)}: "${cleanBody.slice(0, 90)}"`,
+    ...(mentionedUserIds && mentionedUserIds.length > 0 ? { mentionedUserIds } : {}),
   });
 
   return data as TaskComment;

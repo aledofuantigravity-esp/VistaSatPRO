@@ -35,6 +35,7 @@ import {
 import { StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   DEPARTMENT_META,
   DEPARTMENT_ORDER,
@@ -350,6 +351,33 @@ function PartsCatalogContent() {
       usageCounts,
     }).items;
   }, [scopedParts, mergePrimaryPart, mergeFilterQuery, usageCounts]);
+
+  const isPartFormDirty =
+    showModal &&
+    !saving &&
+    (editing
+      ? name !== editing.name ||
+        refCode !== (editing.ref || '') ||
+        category !== (editing.category || '') ||
+        unitCost !== (editing.unit_cost != null ? String(editing.unit_cost) : '') ||
+        notes !== (editing.notes || '') ||
+        (isAdmin && department !== resolveDepartment(editing.department))
+      : Boolean(
+          name.trim() ||
+            refCode.trim() ||
+            category.trim() ||
+            unitCost.trim() ||
+            notes.trim()
+        ));
+
+  const { confirmDiscard: confirmPartDiscard } = useUnsavedChangesGuard(
+    isPartFormDirty,
+    'Tienes cambios sin guardar en este producto/servicio. ¿Descartarlos?'
+  );
+
+  const handleClosePartModal = () => {
+    if (confirmPartDiscard()) setShowModal(false);
+  };
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -811,7 +839,7 @@ function PartsCatalogContent() {
       {showModal && (
         <div
           className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowModal(false)}
+          onClick={handleClosePartModal}
         >
           <div
             className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col"
@@ -823,7 +851,7 @@ function PartsCatalogContent() {
               </h2>
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
+                onClick={handleClosePartModal}
                 className="p-1 text-white/80"
               >
                 <X size={20} />
@@ -935,7 +963,7 @@ function PartsCatalogContent() {
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>
+                <Button type="button" variant="secondary" onClick={handleClosePartModal}>
                   Cancelar
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>

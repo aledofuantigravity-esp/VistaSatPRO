@@ -957,3 +957,89 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
 
   return `\uFEFF${[headers.map(escapeCsvCell).join(';'), ...csvRows].join('\r\n')}`;
 }
+
+export interface ProblematicEquipmentAlert {
+  normalizedSerial: string;
+  serialNumber: string;
+  model: string;
+  customerName: string;
+  incidents60d: number;
+  openTasks: number;
+  totalPartsReplaced60d: number;
+  latestIncidentAt: string;
+}
+
+/**
+ * Detecta equipos con reincidencia problemática (por defecto >= 3 incidencias CXC/RMA
+ * en los últimos 60 días), excluyendo máquinas externas, instalaciones y tareas generales.
+ */
+export function findProblematicEquipments(
+  tasks: readonly Task[],
+  options?: { windowDays?: number; minIncidents?: number; now?: Date }
+): ProblematicEquipmentAlert[] {
+  const windowDays = Math.max(1, options?.windowDays ?? 60);
+  const minIncidents = Math.max(2, options?.minIncidents ?? 3);
+  const now = options?.now ?? new Date();
+  const cutoffMs = now.getTime() - windowDays * 86_400_000;
+
+  const grouped = new Map<string, Task[]>();
+  for (const t of tasks) {
+    if (!isEquipmentTrackedTask(t)) continue;
+    const createdMs = Date.parse(t.created_at);
+    if (Number.isNaN(createdMs) || createdMs < cutoffMs) continue;
+    const key = normalizeSerialNumber(t.equipment_sn);
+    const bucket = grouped.get(key) || [];
+    bucket.push(t);
+    grouped.set(key, bucket);
+  }
+
+  const alerts: ProblematicEquipmentAlert[] = [];
+  for (const [normalizedSerial, list] of grouped.entries()) {
+    if (list.length < minIncidents) continue;
+
+    const sortedDesc = [...list].sort((a, b) =>
+      (b.created_at || '').localeCompare(a.created_at || '')
+    );
+
+    let openTasks = 0;
+    let totalPartsReplaced60d = 0;
+    for (const t of sortedDesc) {
+      const st = normalizeTaskStatus(t.status);
+      if (st !== 'completed' && st !== 'cancelled') openTasks += 1;
+      const mats = Array.isArray(t.materials_used) ? t.materials_used : [];
+      for (const m of mats) {
+        if ((m.name || '').trim()) {
+          totalPartsReplaced60d += Math.max(1, Number(m.qty) || 1);
+        }
+      }
+    }
+
+    const latest = sortedDesc[0];
+    const serialNumber =
+      sortedDesc.find((t) => Boolean(t.equipment_sn?.trim()))?.equipment_sn?.trim() ||
+      normalizedSerial;
+    const model =
+      sortedDesc.find((t) => Boolean(t.equipment_ref?.trim()))?.equipment_ref?.trim() ||
+      'Equipo sin modelo';
+    const customerName =
+      sortedDesc.find((t) => Boolean(t.customer?.name?.trim()))?.customer?.name?.trim() ||
+      'Sin cliente asignado';
+
+    alerts.push({
+      normalizedSerial,
+      serialNumber,
+      model,
+      customerName,
+      incidents60d: sortedDesc.length,
+      openTasks,
+      totalPartsReplaced60d,
+      latestIncidentAt: latest.created_at,
+    });
+  }
+
+  return alerts.sort((a, b) => {
+    if (b.incidents60d !== a.incidents60d) return b.incidents60d - a.incidents60d;
+    if (b.openTasks !== a.openTasks) return b.openTasks - a.openTasks;
+    return b.latestIncidentAt.localeCompare(a.latestIncidentAt);
+  });
+}

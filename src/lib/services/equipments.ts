@@ -1,7 +1,12 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { normalizeSerialNumber } from '@/lib/equipment-history';
 import { useAppCache } from '@/store/app-cache';
-import type { Equipment, EquipmentStatus, TaskType } from '@/types/database';
+import type {
+  Equipment,
+  EquipmentStatus,
+  EquipmentTransfer,
+  TaskType,
+} from '@/types/database';
 import { isOnline } from './shared';
 
 const EQUIPMENTS_CACHE_TTL_MS = 45_000;
@@ -469,4 +474,131 @@ export async function mergeEquipments(
 
   useAppCache.getState().setEquipments(nextCache);
   return { deletedCount: dupIds.length, updatedTasksCount };
+}
+
+function isMissingTransferTableError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    Boolean(error.message?.includes('equipment_transfers'))
+  );
+}
+
+export async function listEquipmentTransfers(equipmentId: string): Promise<{
+  transfers: EquipmentTransfer[];
+  migrationPending?: boolean;
+}> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return { transfers: [] };
+
+  const { data, error } = await supabase
+    .from('equipment_transfers')
+    .select('*')
+    .eq('equipment_id', equipmentId)
+    .order('transferred_at', { ascending: false });
+
+  if (error) {
+    if (isMissingTransferTableError(error)) {
+      return { transfers: [], migrationPending: true };
+    }
+    throw new Error(error.message);
+  }
+
+  return { transfers: (data || []) as EquipmentTransfer[] };
+}
+
+export interface TransferEquipmentInput {
+  equipment: Equipment;
+  toCustomerId: string | null;
+  toCustomerName: string | null;
+  toLocation?: string | null;
+  meterBw?: number | null;
+  meterColor?: number | null;
+  reason?: string | null;
+  actorId: string;
+  actorName: string;
+}
+
+export async function transferEquipmentToCustomer(
+  input: TransferEquipmentInput
+): Promise<{ equipment: Equipment; transfer: EquipmentTransfer }> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión a internet para transferir un equipo entre clientes.');
+  }
+
+  const fromCustomerId = input.equipment.customer_id ?? null;
+  const toCustomerId = input.toCustomerId || null;
+
+  if (fromCustomerId === toCustomerId) {
+    throw new Error('Selecciona un cliente destino distinto al actual.');
+  }
+
+  const cleanLocation = input.toLocation?.trim() || null;
+  const cleanReason = input.reason?.trim() || null;
+  const nowIso = new Date().toISOString();
+
+  // 1. Insertar registro histórico de trazabilidad
+  const { data: transferData, error: transferErr } = await supabase
+    .from('equipment_transfers')
+    .insert({
+      equipment_id: input.equipment.id,
+      from_customer_id: fromCustomerId,
+      from_customer_name: input.equipment.customer?.name || null,
+      to_customer_id: toCustomerId,
+      to_customer_name: input.toCustomerName || null,
+      from_location: input.equipment.location || null,
+      to_location: cleanLocation,
+      meter_bw: input.meterBw ?? null,
+      meter_color: input.meterColor ?? null,
+      reason: cleanReason,
+      transferred_by: input.actorId,
+      transferred_by_name: input.actorName,
+      transferred_at: nowIso,
+    })
+    .select('*')
+    .single();
+
+  if (transferErr) {
+    if (isMissingTransferTableError(transferErr)) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0036 en Supabase para habilitar el historial de traslados.'
+      );
+    }
+    throw new Error(transferErr.message);
+  }
+
+  // 2. Actualizar el cliente y ubicación actuales en la ficha del equipo
+  //    (las incidencias históricas conservan su customer_id original)
+  const { data: updatedEq, error: updateErr } = await supabase
+    .from('equipments')
+    .update({
+      customer_id: toCustomerId,
+      location: cleanLocation,
+      updated_at: nowIso,
+    })
+    .eq('id', input.equipment.id)
+    .select(EQUIPMENT_SELECT)
+    .single();
+
+  if (updateErr || !updatedEq) {
+    // Revertir el registro de traslado para no dejar incoherencia si falla el UPDATE
+    await supabase.from('equipment_transfers').delete().eq('id', (transferData as EquipmentTransfer).id);
+    throw new Error(updateErr?.message || 'No se pudo actualizar el cliente del equipo.');
+  }
+
+  const nextEquipment = updatedEq as Equipment;
+  const currentList = useAppCache.getState().equipments;
+  const updatedList = currentList.map((e) =>
+    e.id === nextEquipment.id ? nextEquipment : e
+  );
+  useAppCache.getState().setEquipments(updatedList);
+
+  return {
+    equipment: nextEquipment,
+    transfer: transferData as EquipmentTransfer,
+  };
 }

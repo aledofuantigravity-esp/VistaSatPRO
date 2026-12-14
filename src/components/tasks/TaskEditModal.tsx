@@ -34,6 +34,7 @@ import {
   getUnifiedTaskDateInputValue,
   normalizeOptionalTime,
 } from '@/lib/task-dates';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useAppCache } from '@/store/app-cache';
 import {
   TASK_PRIORITY_META,
@@ -139,6 +140,52 @@ export function TaskEditModal({
     (tech) => resolveDepartment(tech.department) === editDepartment
   );
   const instVocab = getInstallationVocabulary(editDepartment);
+
+  const isDirty = (() => {
+    if (savingEdit) return false;
+    if (isAdmin && editDepartment !== resolveDepartment(task.department)) return true;
+    if (isAdmin && editAssignedTo && editAssignedTo !== (task.assigned_to || '')) return true;
+    if (editCustomerId !== task.customer_id) return true;
+    if (editPriority !== task.priority) return true;
+    if (editEquipmentRef.trim() !== (task.equipment_ref || '')) return true;
+    if (editEquipmentSn.trim() !== (task.equipment_sn || '')) return true;
+    if (
+      taskType === 'cxc_incident' &&
+      editExternalMachine !== Boolean(task.is_external_machine)
+    ) {
+      return true;
+    }
+    if (editProblemDesc.trim() !== task.problem_desc) return true;
+    if (editSiteContactName.trim() !== (task.site_contact_name || '')) return true;
+    if (editSiteContactPhone.trim() !== (task.site_contact_phone || '')) return true;
+    if (editSiteAddress.trim() !== (task.site_address || '')) return true;
+    if (editSiteCity.trim() !== (task.site_city || '')) return true;
+    if (isCoord) {
+      if (taskType === 'installation') {
+        const nextSched = normalizeDateKeys(editScheduledDates);
+        const prevSched = getEffectiveInstallationScheduledDates(task);
+        if (JSON.stringify(nextSched) !== JSON.stringify(prevSched)) return true;
+        const nextSugg = normalizeDateKeys(editSuggestedDates);
+        const prevSugg = getEffectiveInstallationSuggestedDates(task);
+        if (JSON.stringify(nextSugg) !== JSON.stringify(prevSugg)) return true;
+        if (normalizeOptionalTime(editScheduledTime) !== normalizeOptionalTime(task.scheduled_time)) {
+          return true;
+        }
+      } else if (editTargetDate !== getUnifiedTaskDateInputValue(task)) {
+        return true;
+      }
+    }
+    return false;
+  })();
+
+  const { confirmDiscard } = useUnsavedChangesGuard(
+    isDirty,
+    'Tienes modificaciones sin guardar en este parte. ¿Descartar los cambios?'
+  );
+
+  const handleRequestClose = () => {
+    if (confirmDiscard()) onClose();
+  };
 
   const handleSelectEditDepartment = (nextDept: Department) => {
     if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) return;
@@ -285,7 +332,7 @@ export function TaskEditModal({
   return (
     <div
       className="fixed inset-0 z-50 bg-charcoal/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
+      onClick={handleRequestClose}
     >
       <div
         className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
@@ -295,7 +342,7 @@ export function TaskEditModal({
           <h3 className="text-base font-bold text-charcoal flex items-center gap-2">
             <Pencil size={16} className="text-magenta" /> Modificar Parte {task.code}
           </h3>
-          <button type="button" onClick={onClose} className="p-1 text-mid-grey">
+          <button type="button" onClick={handleRequestClose} className="p-1 text-mid-grey">
             <X size={20} />
           </button>
         </div>
@@ -614,7 +661,7 @@ export function TaskEditModal({
           </p>
 
           <div className="flex gap-2 justify-end pt-2">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+            <Button type="button" variant="ghost" size="sm" onClick={handleRequestClose}>
               Cancelar
             </Button>
             <Button type="submit" variant="primary" size="sm" isLoading={savingEdit}>

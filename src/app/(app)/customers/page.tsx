@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileDown,
+  GitMerge,
   LayoutGrid,
   Mail,
   MapPin,
@@ -31,10 +32,12 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   buildCustomersCsv,
   buildWhatsAppUrl,
   computeCustomerStats,
+  findPotentialDuplicateCustomerGroups,
   findPotentialDuplicateCustomers,
   sortCustomers,
   type CustomerSortOption,
@@ -45,6 +48,7 @@ import {
   listCustomerTaskCounts,
   listEquipments,
   listTasksByCustomer,
+  mergeDuplicateCustomers,
   updateCustomer,
 } from '@/lib/data-service';
 import {
@@ -130,6 +134,66 @@ function CustomersContent() {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [togglingActive, setTogglingActive] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Modal Fusionar Clientes Duplicados (Admin / Coordinadores)
+  const [showMergeModal, setShowMergeModal] = useState(false);
+  const [mergePrimaryId, setMergePrimaryId] = useState('');
+  const [mergeDuplicateIds, setMergeDuplicateIds] = useState<string[]>([]);
+  const [mergeFilterQuery, setMergeFilterQuery] = useState('');
+  const [merging, setMerging] = useState(false);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+
+  const isCustomerFormDirty = useMemo(() => {
+    if (!showModal) return false;
+    if (editing) {
+      return (
+        name !== editing.name ||
+        taxId !== (editing.tax_id || '') ||
+        address !== (editing.address || '') ||
+        city !== (editing.city || '') ||
+        postalCode !== (editing.postal_code || '') ||
+        contactName !== (editing.contact_name || '') ||
+        contactPhone !== (editing.contact_phone || '') ||
+        contactEmail !== (editing.contact_email || '') ||
+        notes !== (editing.notes || '')
+      );
+    }
+    return Boolean(
+      name.trim() ||
+        taxId.trim() ||
+        address.trim() ||
+        city.trim() ||
+        postalCode.trim() ||
+        contactName.trim() ||
+        contactPhone.trim() ||
+        contactEmail.trim() ||
+        notes.trim()
+    );
+  }, [
+    showModal,
+    editing,
+    name,
+    taxId,
+    address,
+    city,
+    postalCode,
+    contactName,
+    contactPhone,
+    contactEmail,
+    notes,
+  ]);
+
+  const { confirmDiscard: confirmCustomerDiscard } = useUnsavedChangesGuard(
+    isCustomerFormDirty,
+    'Tienes cambios sin guardar en la ficha del cliente. ¿Seguro que quieres salir?'
+  );
+
+  const handleCloseCustomerModal = useCallback(() => {
+    if (saving) return;
+    if (!confirmCustomerDiscard()) return;
+    setShowModal(false);
+  }, [saving, confirmCustomerDiscard]);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -372,8 +436,80 @@ function CustomersContent() {
     );
   }, [showModal, name, taxId, editing?.id, customers]);
 
+  const duplicateCustomerGroups = useMemo(
+    () => findPotentialDuplicateCustomerGroups(customers, { includeInactive: true }),
+    [customers]
+  );
+
+  const mergePrimaryCustomer = useMemo(
+    () => customers.find((c) => c.id === mergePrimaryId) || null,
+    [customers, mergePrimaryId]
+  );
+
+  const mergeCandidateCustomers = useMemo(() => {
+    if (!mergePrimaryCustomer) return [];
+    const q = mergeFilterQuery.trim();
+    const list = customers.filter((c) => {
+      if (c.id === mergePrimaryCustomer.id) return false;
+      if (!q) return true;
+      const text = [c.name, c.tax_id, c.city, c.contact_name, c.contact_phone]
+        .filter(Boolean)
+        .join(' ');
+      return matchesAllTokens(text, q);
+    });
+    return list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [customers, mergePrimaryCustomer, mergeFilterQuery]);
+
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
+
+  const showTempMsg = (msg: string) => {
+    setFeedback(msg);
+    setTimeout(() => setFeedback((prev) => (prev === msg ? null : prev)), 5000);
+  };
+
+  const openMergeCustomersModal = (groupIndex?: number) => {
+    if (!isCoord) return;
+    setMergeFilterQuery('');
+    setMergeError(null);
+    if (typeof groupIndex === 'number' && duplicateCustomerGroups[groupIndex]) {
+      const group = duplicateCustomerGroups[groupIndex];
+      setMergePrimaryId(group.customers[0].id);
+      setMergeDuplicateIds(group.customers.slice(1).map((c) => c.id));
+    } else if (duplicateCustomerGroups.length > 0 && groupIndex === undefined) {
+      const group = duplicateCustomerGroups[0];
+      setMergePrimaryId(group.customers[0].id);
+      setMergeDuplicateIds(group.customers.slice(1).map((c) => c.id));
+    } else {
+      setMergePrimaryId(customers[0]?.id || '');
+      setMergeDuplicateIds([]);
+    }
+    setShowMergeModal(true);
+  };
+
+  const handleConfirmMergeCustomers = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mergePrimaryCustomer || mergeDuplicateIds.length === 0) {
+      setMergeError('Selecciona un cliente principal y al menos un duplicado a absorber.');
+      return;
+    }
+    setMerging(true);
+    setMergeError(null);
+    try {
+      const res = await mergeDuplicateCustomers(mergePrimaryCustomer.id, mergeDuplicateIds);
+      setShowMergeModal(false);
+      showTempMsg(
+        `Fusión completada en «${mergePrimaryCustomer.name}»: ${res.mergedCount} ficha(s) absorbidas, ${res.movedTasks} parte(s), ${res.movedEquipments} equipo(s) y ${res.movedTransfers} traslado(s) unificados.`
+      );
+      await load(true);
+    } catch (err) {
+      setMergeError(
+        err instanceof Error ? err.message : 'No se pudieron fusionar los clientes.'
+      );
+    } finally {
+      setMerging(false);
+    }
+  };
 
   const openNew = () => {
     setEditing(null);
@@ -518,6 +654,12 @@ function CustomersContent() {
 
   return (
     <div className="p-4 sm:p-6 space-y-4">
+      {feedback && (
+        <div className="p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card">
+          {feedback}
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
@@ -528,6 +670,23 @@ function CustomersContent() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {isCoord && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={customers.length < 2}
+              onClick={() => openMergeCustomersModal()}
+            >
+              <GitMerge size={15} />
+              <span>Fusionar duplicados</span>
+              {duplicateCustomerGroups.length > 0 && (
+                <span className="ml-1 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-magenta text-white leading-none tabular-nums">
+                  {duplicateCustomerGroups.length}
+                </span>
+              )}
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -1422,15 +1581,22 @@ function CustomersContent() {
 
       {/* Modal Creación / Edición completa de Cliente */}
       {showModal && (
-        <div className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col">
+        <div
+          className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={handleCloseCustomerModal}
+        >
+          <div
+            className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="bg-navy text-white px-5 py-4 flex items-center justify-between">
               <h2 className="text-base font-bold">
                 {editing ? 'Editar Cliente' : 'Nuevo Cliente'}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
+                disabled={saving}
+                onClick={handleCloseCustomerModal}
                 className="p-1 text-white/80 cursor-pointer"
                 aria-label="Cerrar modal"
               >
@@ -1582,11 +1748,208 @@ function CustomersContent() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <Button type="button" variant="secondary" onClick={() => setShowModal(false)}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={saving}
+                  onClick={handleCloseCustomerModal}
+                >
                   Cancelar
                 </Button>
                 <Button type="submit" variant="accent" isLoading={saving}>
                   {editing ? 'Guardar Cambios' : 'Crear Cliente'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Fusionar Clientes Duplicados (Admin / Coordinadores) */}
+      {showMergeModal && isCoord && (
+        <div
+          className="fixed inset-0 z-[60] bg-charcoal/75 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => !merging && setShowMergeModal(false)}
+        >
+          <div
+            className="bg-white w-full sm:max-w-2xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-4 border-b-4 border-magenta flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-bold flex items-center gap-2">
+                  <GitMerge size={18} /> Fusionar Clientes Duplicados
+                </h2>
+                <p className="text-[11px] text-white/80 mt-0.5">
+                  Reasigna todos los partes (Tech y Project), equipos del parque y traslados al cliente principal
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={merging}
+                onClick={() => setShowMergeModal(false)}
+                className="p-1 text-white/80 hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmMergeCustomers} className="p-5 space-y-4 overflow-y-auto">
+              {mergeError && (
+                <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
+                  {mergeError}
+                </p>
+              )}
+
+              {duplicateCustomerGroups.length > 0 && (
+                <div className="space-y-2">
+                  <span className="block text-[11px] font-bold uppercase text-mid-grey">
+                    Posibles duplicados detectados ({duplicateCustomerGroups.length})
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                    {duplicateCustomerGroups.map((grp, idx) => (
+                      <button
+                        key={grp.key}
+                        type="button"
+                        onClick={() => openMergeCustomersModal(idx)}
+                        className="text-left p-2.5 bg-amber-50/70 hover:bg-amber-100/70 border border-amber-300 rounded-xs transition-colors"
+                      >
+                        <div className="text-xs font-bold text-navy truncate">
+                          {grp.customers[0].name}
+                        </div>
+                        <div className="text-[11px] text-amber-900 mt-0.5">
+                          {grp.customers.length} fichas · {grp.label}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Cliente principal que se conservará *
+                </label>
+                <select
+                  value={mergePrimaryId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setMergePrimaryId(nextId);
+                    setMergeDuplicateIds((prev) => prev.filter((id) => id !== nextId));
+                  }}
+                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal font-semibold"
+                >
+                  {[...customers]
+                    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+                    .map((c) => {
+                      const cnt = counts[c.id]?.total ?? 0;
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.tax_id ? ` · ${c.tax_id}` : ''}
+                          {c.city ? ` (${c.city})` : ''} · {cnt} partes
+                          {!c.is_active ? ' [Inactivo]' : ''}
+                        </option>
+                      );
+                    })}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase text-mid-grey">
+                    Fichas duplicadas a absorber ({mergeDuplicateIds.length} selec.)
+                  </label>
+                  <input
+                    type="search"
+                    value={mergeFilterQuery}
+                    onChange={(e) => setMergeFilterQuery(e.target.value)}
+                    placeholder="Filtrar clientes..."
+                    className="px-2.5 py-1 bg-bg-input border border-border text-xs text-charcoal rounded-xs w-52"
+                  />
+                </div>
+
+                <div className="border border-border rounded-xs divide-y divide-border/60 max-h-56 overflow-y-auto">
+                  {mergeCandidateCustomers.length === 0 ? (
+                    <p className="p-3 text-xs text-mid-grey text-center">
+                      No hay otros clientes que coincidan con el filtro.
+                    </p>
+                  ) : (
+                    mergeCandidateCustomers.map((cand) => {
+                      const checked = mergeDuplicateIds.includes(cand.id);
+                      const candTotal = counts[cand.id]?.total ?? 0;
+                      return (
+                        <label
+                          key={cand.id}
+                          className={`px-3 py-2 flex items-center justify-between gap-2 text-xs cursor-pointer hover:bg-off-white ${
+                            checked ? 'bg-magenta/5' : ''
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setMergeDuplicateIds((prev) =>
+                                  prev.includes(cand.id)
+                                    ? prev.filter((id) => id !== cand.id)
+                                    : [...prev, cand.id]
+                                )
+                              }
+                              className="accent-magenta w-4 h-4 flex-shrink-0"
+                            />
+                            <span className="min-w-0">
+                              <strong className="text-navy block truncate">
+                                {cand.name}
+                                {!cand.is_active ? ' (Desactivado)' : ''}
+                              </strong>
+                              <span className="text-[11px] text-dark-grey block truncate">
+                                {[cand.tax_id, cand.city, cand.contact_phone]
+                                  .filter(Boolean)
+                                  .join(' · ') || 'Sin datos adicionales'}
+                              </span>
+                            </span>
+                          </span>
+                          <span className="text-[11px] text-mid-grey flex-shrink-0 tabular-nums">
+                            {candTotal} parte{candTotal === 1 ? '' : 's'}
+                          </span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {mergePrimaryCustomer && mergeDuplicateIds.length > 0 && (
+                <div className="p-3 bg-navy/5 border border-navy/20 rounded-xs text-[11px] text-charcoal space-y-1">
+                  <p>
+                    Se eliminarán de forma definitiva <strong>{mergeDuplicateIds.length}</strong> ficha
+                    {mergeDuplicateIds.length === 1 ? '' : 's'} duplicada
+                    {mergeDuplicateIds.length === 1 ? '' : 's'} y toda su actividad (incluidos partes de Tech, Project y papelera, máquinas del parque y traslados) pasará a{' '}
+                    <strong>{mergePrimaryCustomer.name}</strong>.
+                  </p>
+                  <p className="text-mid-grey">
+                    Los campos vacíos del cliente principal (CIF, teléfono, email, dirección o notas) se completarán automáticamente con la información disponible en los duplicados.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={merging}
+                  onClick={() => setShowMergeModal(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  type="submit"
+                  variant="accent"
+                  isLoading={merging}
+                  disabled={!mergePrimaryCustomer || mergeDuplicateIds.length === 0}
+                >
+                  <GitMerge size={15} /> Fusionar ({mergeDuplicateIds.length})
                 </Button>
               </div>
             </form>

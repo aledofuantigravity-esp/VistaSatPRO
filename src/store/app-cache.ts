@@ -90,6 +90,7 @@ interface AppCacheState {
   invalidateTasks: () => void;
 
   setCustomers: (customers: Customer[]) => void;
+  invalidateCustomers: () => void;
   setCustomerCounts: (
     counts: Record<string, { total: number; active: number }>,
     summaries?: CustomerTaskSummaryRow[]
@@ -187,6 +188,12 @@ export const useAppCache = create<AppCacheState>((set) => ({
     set({
       customers,
       customersLoadedAt: Date.now(),
+    }),
+
+  invalidateCustomers: () =>
+    set({
+      customersLoadedAt: null,
+      customerCountsLoadedAt: null,
     }),
 
   setCustomerCounts: (counts, summaries) =>

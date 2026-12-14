@@ -17,6 +17,7 @@ export function triggerPushEndpoint(body: {
   body: string;
   isNewTask?: boolean;
   previousDepartment?: Department;
+  mentionedUserIds?: string[];
 }): void {
   if (!isSupabaseConfigured() || !isOnline()) return;
   const { actorId: _unused, title, body: msgBody, ...restBody } = body;
