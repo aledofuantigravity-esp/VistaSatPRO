@@ -7,6 +7,7 @@ import {
   sanitizePdfText,
   type PdfVariant,
 } from '@/lib/pdf-helpers';
+import { formatActorDisplayName } from '@/lib/task-notification-summary';
 import {
   PDF_COLORS,
   PDF_FONT,
@@ -495,7 +496,12 @@ export function generateTaskPDF(
       : []),
     { label: 'Apertura', value: formatDateTimeEs(task.created_at) },
     ...(variant === 'internal' && task.creator?.full_name
-      ? [{ label: 'Abierto por', value: sanitizePdfText(task.creator.full_name) }]
+      ? [
+          {
+            label: 'Abierto por',
+            value: sanitizePdfText(formatActorDisplayName(task.creator)),
+          },
+        ]
       : []),
     ...(variant === 'internal' && task.assigned_at
       ? [{ label: 'Asignado el', value: formatDateTimeEs(task.assigned_at) }]
@@ -1374,7 +1380,9 @@ export function generateTaskPDF(
         doc.circle(dotX, dotY, 1.35, 'F');
 
         const ts = formatDateTimeEs(item.created_at);
-        const actor = sanitizePdfText(item.actor?.full_name || 'Sistema');
+        const actor = sanitizePdfText(
+          item.actor?.full_name ? formatActorDisplayName(item.actor) : 'Sistema'
+        );
         doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(8);
         setColorText(COLOR.NAVY);

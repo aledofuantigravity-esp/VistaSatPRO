@@ -1,4 +1,5 @@
 import { resolveDepartment } from '@/lib/departments';
+import { formatActorDisplayName } from '@/lib/task-notification-summary';
 import { isTaskTypeAllowedForDepartment } from '@/lib/task-type-labels';
 import {
   resolveTaskType,
@@ -6,12 +7,14 @@ import {
   type Task,
   type TaskHistoryItem,
   type TaskType,
+  type UserRole,
 } from '@/types/database';
 
 export interface TechnicalNoteEntry {
   id: string;
   text: string;
   authorName: string;
+  authorRole?: UserRole | null;
   createdAt: string;
   editedAt?: string | null;
   editedByName?: string | null;
@@ -77,6 +80,7 @@ export function extractTechnicalNotes(
         id: item.id,
         text: item.note!.trim(),
         authorName: item.actor?.full_name || 'Usuario',
+        authorRole: item.actor?.role ?? null,
         createdAt: item.created_at,
         editedAt,
         editedByName,
@@ -87,10 +91,12 @@ export function extractTechnicalNotes(
 
   // Respaldo para partes antiguos que solo tuvieran resolution_notes sin registro en historial
   if (fromHistory.length === 0 && task.resolution_notes?.trim()) {
+    const legacyAuthor = task.assignee ?? task.creator;
     entries.push({
       id: `legacy-note-${task.id}`,
       text: task.resolution_notes.trim(),
-      authorName: task.assignee?.full_name || task.creator?.full_name || 'Técnico',
+      authorName: legacyAuthor?.full_name || 'Técnico',
+      authorRole: legacyAuthor?.role ?? null,
       createdAt: task.updated_at || task.created_at,
       legacy: true,
     });
@@ -152,18 +158,20 @@ export function getLastResolutionAudit(
 
   if (latestEvent) {
     return {
-      authorName: latestEvent.actor?.full_name || 'Usuario',
+      authorName: latestEvent.actor?.full_name
+        ? formatActorDisplayName(latestEvent.actor)
+        : 'Usuario',
       updatedAt: latestEvent.created_at,
     };
   }
 
   if (task.resolution_updated_at) {
+    const fallbackPerson =
+      task.resolution_updater ?? task.assignee ?? task.creator;
     return {
-      authorName:
-        task.resolution_updater?.full_name ||
-        task.assignee?.full_name ||
-        task.creator?.full_name ||
-        'Usuario',
+      authorName: fallbackPerson?.full_name
+        ? formatActorDisplayName(fallbackPerson)
+        : 'Usuario',
       updatedAt: task.resolution_updated_at,
     };
   }

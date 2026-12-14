@@ -52,7 +52,11 @@ export function TaskHistorySection({ history }: { history: TaskHistoryItem[] }) 
           </h2>
           {!expanded && latest && (
             <p className="text-xs text-mid-grey mt-1 truncate">
-              Último registro: <strong className="text-charcoal">{latest.actor?.full_name || 'Sistema'}</strong>{' '}
+              Último registro:{' '}
+              <strong className="text-charcoal">
+                {latest.actor?.full_name || 'Sistema'}
+                {latest.actor?.role === 'admin' ? ' (Admin)' : ''}
+              </strong>{' '}
               ·{' '}
               {new Date(latest.created_at).toLocaleString('es-ES', {
                 dateStyle: 'short',
@@ -95,10 +99,15 @@ export function TaskHistorySection({ history }: { history: TaskHistoryItem[] }) 
                   className={`absolute -left-[25px] top-1 w-3 h-3 rounded-full ${dotClass} border-2 border-white`}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold text-charcoal">
                       {item.actor?.full_name || 'Sistema'}
                     </span>
+                    {item.actor?.role === 'admin' && (
+                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-magenta/10 text-magenta border border-magenta/25 rounded-xs">
+                        Admin
+                      </span>
+                    )}
                     {isDeletedEv && (
                       <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/10 text-danger border border-danger/30">
                         Eliminado

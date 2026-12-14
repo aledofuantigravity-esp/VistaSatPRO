@@ -199,6 +199,11 @@ export function TaskTechnicalNotesSection({
                     <span className="text-xs font-extrabold text-navy truncate">
                       {entry.authorName}
                     </span>
+                    {entry.authorRole === 'admin' && (
+                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-magenta/10 text-magenta border border-magenta/25 rounded-xs flex-shrink-0">
+                        Admin
+                      </span>
+                    )}
                     {entry.pendingSync && (
                       <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded-xs">
                         Pendiente de sincronizar

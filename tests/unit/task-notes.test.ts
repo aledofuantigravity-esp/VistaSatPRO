@@ -342,4 +342,55 @@ describe('task-notes helpers', () => {
     expect(canEditTaskOperationalSections(deletedTask, techProfile)).toBe(false);
     expect(canEditTaskOperationalSections(deletedTask, sameDeptNewCoordProfile)).toBe(false);
   });
+
+  it('conserva nombre real y rol admin en notas técnicas y auditoría de resolución', () => {
+    const adminProfile: Profile = {
+      ...techProfile,
+      id: 'u-admin-1',
+      email: 'admin@test.com',
+      full_name: 'Carlos Mendoza',
+      role: 'admin',
+    };
+    const task = buildTask({
+      id: 'task-adm',
+      resolution: 'Sustituido módulo principal.',
+      resolution_updated_at: '2026-02-01T11:00:00.000Z',
+    });
+    const history: TaskHistoryItem[] = [
+      {
+        id: 'h-note-adm',
+        task_id: 'task-adm',
+        actor_id: 'u-admin-1',
+        event_type: 'note_added',
+        field_name: 'technical_notes',
+        old_value: null,
+        new_value: null,
+        note: 'Verificado por administración',
+        metadata: {},
+        created_at: '2026-02-01T10:30:00.000Z',
+        actor: adminProfile,
+      },
+      {
+        id: 'h-res-adm',
+        task_id: 'task-adm',
+        actor_id: 'u-admin-1',
+        event_type: 'field_updated',
+        field_name: 'resolution',
+        old_value: null,
+        new_value: 'Sustituido módulo principal.',
+        note: 'Resolución actualizada.',
+        metadata: {},
+        created_at: '2026-02-01T11:00:00.000Z',
+        actor: adminProfile,
+      },
+    ];
+
+    const notes = extractTechnicalNotes(task, history);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].authorName).toBe('Carlos Mendoza');
+    expect(notes[0].authorRole).toBe('admin');
+
+    const audit = getLastResolutionAudit(task, history);
+    expect(audit?.authorName).toBe('Carlos Mendoza (Admin)');
+  });
 });

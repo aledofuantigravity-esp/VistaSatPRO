@@ -1767,10 +1767,13 @@ function extractJoinedCustomerName(taskMeta?: JoinedTaskMeta | JoinedTaskMeta[] 
 }
 
 function extractJoinedPersonName(
-  person?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null
+  person?:
+    | { full_name?: string | null; role?: UserRole | null }
+    | Array<{ full_name?: string | null; role?: UserRole | null }>
+    | null
 ): string {
   const p = Array.isArray(person) ? person[0] : person;
-  return p?.full_name || 'Usuario';
+  return p?.full_name ? formatActorDisplayName(p) : 'Usuario';
 }
 
 function buildDualAccentIlikeOr(columns: string[], rawToken: string, normToken: string): string {
@@ -1851,7 +1854,7 @@ export async function globalSearch(
           supabase
             .from('task_history')
             .select(
-              'id, task_id, note, created_at, actor:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
+              'id, task_id, note, created_at, actor:profiles(full_name, role), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
             .eq('event_type', 'note_added')
             .or(buildDualAccentIlikeOr(['note'], rawToken, normToken))
@@ -1864,7 +1867,7 @@ export async function globalSearch(
           supabase
             .from('task_comments')
             .select(
-              'id, task_id, body, created_at, author:profiles(full_name), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
+              'id, task_id, body, created_at, author:profiles(full_name, role), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
             .or(buildDualAccentIlikeOr(['body'], rawToken, normToken))
             .order('created_at', { ascending: false })
@@ -1914,7 +1917,10 @@ export async function globalSearch(
     task_id: string;
     note: string | null;
     created_at: string;
-    actor?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null;
+    actor?:
+      | { full_name?: string | null; role?: UserRole | null }
+      | Array<{ full_name?: string | null; role?: UserRole | null }>
+      | null;
     task?: JoinedTaskMeta | JoinedTaskMeta[] | null;
   }>;
 
@@ -1923,7 +1929,10 @@ export async function globalSearch(
     task_id: string;
     body: string;
     created_at: string;
-    author?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null;
+    author?:
+      | { full_name?: string | null; role?: UserRole | null }
+      | Array<{ full_name?: string | null; role?: UserRole | null }>
+      | null;
     task?: JoinedTaskMeta | JoinedTaskMeta[] | null;
   }>;
 
