@@ -267,6 +267,26 @@ describe('search-helpers', () => {
       snippet: '08000404100',
     });
 
+    const instProdSnTask = makeTask({
+      id: 't-inst-sn',
+      task_type: 'installation',
+      equipment_ref: null,
+      equipment_sn: null,
+      installation_products: [
+        {
+          id: 'p1',
+          name: 'Monitor Profesional Maxhub 55',
+          qty: 1,
+          serial_number: 'MXH-998877',
+        },
+      ],
+    });
+    expect(matchesTaskQuery(instProdSnTask, 'MXH-998877')).toBe(true);
+    expect(detectTaskMatchContext(instProdSnTask, 'MXH-998877')).toEqual({
+      label: 'Nº de serie',
+      snippet: 'MXH-998877',
+    });
+
     const ordered = orderSearchGroupsByRelevance(
       ['Partes', 'Parque / Reparaciones', 'Clientes', 'Productos / Servicios'],
       { 'Parque / Reparaciones': 1225, Partes: 850, Clientes: 0 }

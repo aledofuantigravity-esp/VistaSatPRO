@@ -95,6 +95,7 @@ export interface InstallationProductItem {
   id: string;
   name: string;
   qty: number;
+  serial_number?: string | null;
 }
 
 export type MerchandiseCheckStatus = 'pending' | 'done' | 'not_done';

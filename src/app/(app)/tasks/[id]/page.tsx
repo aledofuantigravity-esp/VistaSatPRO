@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { CxcMetersSection } from '@/components/tasks/CxcMetersSection';
 import {
+  InstallationProductsSection,
   InstallationScheduleSection,
   InstallationWorkflowSection,
   isInstallationOrderAttachment,
@@ -842,6 +843,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       return Boolean(mobileSectionOverrides[key]);
     }
     if (key === 'description') return true;
+    if (key === 'installation_products') return true;
     if (key === 'comments') return comments.length > 0;
     if (taskType === 'rma_incident' && key === 'gallery') return true;
     if (taskType === 'cxc_incident' && key === 'cxc_meters') return true;
@@ -988,7 +990,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
                       <Wrench size={16} className="text-magenta" />{' '}
                       {taskType === 'installation'
-                        ? `Solicitud de ${instVocab.singular} y Equipo`
+                        ? `Solicitud de ${instVocab.singular}`
                         : taskType === 'cxc_incident'
                         ? 'Equipo e Incidencia CXC'
                         : taskType === 'task'
@@ -1005,7 +1007,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                       </button>
                     )}
                   </div>
-                  {taskType !== 'task' && (
+                  {taskType !== 'task' && taskType !== 'installation' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                       <div>
                         <span className="text-xs font-bold text-mid-grey block">
@@ -1068,6 +1070,17 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                     )}
                   </div>
                 </div>
+              );
+            case 'installation_products':
+              if (taskType !== 'installation') return null;
+              return (
+                <InstallationProductsSection
+                  task={task}
+                  currentUser={profile}
+                  isDeleted={isDeleted}
+                  onChanged={() => load(true)}
+                  onFeedback={showTempMessage}
+                />
               );
             case 'installation_workflow':
               if (taskType !== 'installation') return null;

@@ -4,6 +4,7 @@ import type { Department, MaterialItem, TaskType } from '@/types/database';
 
 export type TaskDetailSectionKey =
   | 'description'
+  | 'installation_products'
   | 'installation_workflow'
   | 'cxc_meters'
   | 'gallery'
@@ -23,6 +24,7 @@ export interface TaskSectionNavItem {
 
 export const SECTION_ANCHOR_IDS: Record<TaskDetailSectionKey, string> = {
   description: 'sec-description',
+  installation_products: 'sec-installation-products',
   installation_workflow: 'sec-installation',
   cxc_meters: 'sec-cxc',
   gallery: 'sec-gallery',
@@ -36,6 +38,7 @@ export const SECTION_ANCHOR_IDS: Record<TaskDetailSectionKey, string> = {
 };
 
 const QUICK_NAV_LABELS: Partial<Record<TaskDetailSectionKey, string>> = {
+  installation_products: 'Productos',
   installation_workflow: 'Instalación',
   cxc_meters: 'Contadores CXC',
   gallery: 'Fotos',
@@ -72,6 +75,7 @@ const SECTION_ORDER_BY_TYPE: Record<TaskType, TaskDetailSectionKey[]> = {
   ],
   installation: [
     'description',
+    'installation_products',
     'comments',
     'installation_workflow',
     'technical_notes',

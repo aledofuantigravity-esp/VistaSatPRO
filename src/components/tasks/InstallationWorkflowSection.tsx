@@ -30,6 +30,7 @@ import {
 import { useAppCache } from '@/store/app-cache';
 import { downloadInstallationIcs } from '@/lib/ics';
 import { resolveDepartment } from '@/lib/departments';
+import { getEffectiveInstallationProducts } from '@/lib/installation-products';
 import { searchPartsCatalog } from '@/lib/parts-catalog-helpers';
 import {
   formatInstallationDatesSummary,
@@ -65,6 +66,7 @@ interface DraftProductRow {
   id: string;
   name: string;
   qty: string;
+  serial_number: string;
 }
 
 interface DraftMerchandiseRow {
@@ -254,6 +256,7 @@ function InstallationProductsCard({
       id: p.id,
       name: p.name,
       qty: String(Math.max(1, Number(p.qty) || 1)),
+      serial_number: p.serial_number?.trim() || '',
     }))
   );
   const [activeSuggestRowId, setActiveSuggestRowId] = useState<string | null>(null);
@@ -279,23 +282,43 @@ function InstallationProductsCard({
 
   const normalizedDraft: InstallationProductItem[] = rows
     .filter((r) => r.name.trim().length > 0)
-    .map((r) => ({
-      id: r.id,
-      name: r.name.trim(),
-      qty: Math.max(1, parseInt(r.qty, 10) || 1),
-    }));
+    .map((r) => {
+      const cleanSn = r.serial_number.trim();
+      return {
+        id: r.id,
+        name: r.name.trim(),
+        qty: Math.max(1, parseInt(r.qty, 10) || 1),
+        ...(cleanSn ? { serial_number: cleanSn } : {}),
+      };
+    });
 
   const normalizedInitial = initialProducts
     .filter((p) => p.name.trim().length > 0)
-    .map((p) => ({
-      id: p.id,
-      name: p.name.trim(),
-      qty: Math.max(1, Math.floor(Number(p.qty) || 1)),
-    }));
+    .map((p) => {
+      const cleanSn = p.serial_number?.trim() || '';
+      return {
+        id: p.id,
+        name: p.name.trim(),
+        qty: Math.max(1, Math.floor(Number(p.qty) || 1)),
+        ...(cleanSn ? { serial_number: cleanSn } : {}),
+      };
+    });
 
   const isDirty =
-    JSON.stringify(normalizedDraft.map((p) => ({ name: p.name, qty: p.qty }))) !==
-    JSON.stringify(normalizedInitial.map((p) => ({ name: p.name, qty: p.qty })));
+    JSON.stringify(
+      normalizedDraft.map((p) => ({
+        name: p.name,
+        qty: p.qty,
+        serial_number: p.serial_number || '',
+      }))
+    ) !==
+    JSON.stringify(
+      normalizedInitial.map((p) => ({
+        name: p.name,
+        qty: p.qty,
+        serial_number: p.serial_number || '',
+      }))
+    );
 
   const totalUnits = normalizedInitial.reduce((sum, p) => sum + p.qty, 0);
 
@@ -303,11 +326,20 @@ function InstallationProductsCard({
     setErrorMsg(null);
     setRows((prev) => [
       ...prev,
-      { id: `inst-prod-${Date.now()}-${prev.length + 1}`, name: '', qty: '1' },
+      {
+        id: `inst-prod-${Date.now()}-${prev.length + 1}`,
+        name: '',
+        qty: '1',
+        serial_number: '',
+      },
     ]);
   };
 
-  const handleUpdateRow = (id: string, field: 'name' | 'qty', value: string) => {
+  const handleUpdateRow = (
+    id: string,
+    field: 'name' | 'qty' | 'serial_number',
+    value: string
+  ) => {
     setErrorMsg(null);
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
   };
@@ -397,9 +429,16 @@ function InstallationProductsCard({
             {normalizedInitial.map((prod) => (
               <div
                 key={prod.id}
-                className="flex items-center justify-between px-3 py-2.5 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
               >
-                <span className="font-bold text-charcoal">{prod.name}</span>
+                <div className="min-w-0">
+                  <span className="font-bold text-charcoal block">{prod.name}</span>
+                  {prod.serial_number && (
+                    <span className="text-xs font-semibold text-navy">
+                      S/N: {prod.serial_number}
+                    </span>
+                  )}
+                </div>
                 <span className="text-xs font-bold bg-off-white px-2 py-1 border border-border text-navy">
                   x{prod.qty}
                 </span>
@@ -414,14 +453,23 @@ function InstallationProductsCard({
               No se han añadido {instVocab.productsLower} todavía.
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
+              <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold uppercase text-mid-grey">
+                <span className="col-span-6">Producto / Equipo *</span>
+                <span className="col-span-3">Nº de Serie (opc.)</span>
+                <span className="col-span-1 text-center">Cant.</span>
+                <span className="col-span-2 text-right">Acciones</span>
+              </div>
               {rows.map((row, idx) => {
                 const rowSuggestions = getRowSuggestions(row.name);
                 const showDropdown =
                   activeSuggestRowId === row.id && rowSuggestions.length > 0;
                 return (
-                  <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-7 sm:col-span-8 relative">
+                  <div
+                    key={row.id}
+                    className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 bg-off-white/60 sm:bg-transparent border border-border/70 sm:border-0 rounded-xs"
+                  >
+                    <div className="col-span-12 sm:col-span-6 relative">
                       <input
                         type="text"
                         value={row.name}
@@ -439,7 +487,7 @@ function InstallationProductsCard({
                           handleUpdateRow(row.id, 'name', e.target.value);
                           setActiveSuggestRowId(row.id);
                         }}
-                        placeholder={`Producto ${idx + 1} (escribe o elige del catálogo)`}
+                        placeholder={`Producto / equipo ${idx + 1} (escribe o elige del catálogo)`}
                         aria-label={`Producto a instalar ${idx + 1}`}
                         className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
                       />
@@ -468,14 +516,24 @@ function InstallationProductsCard({
                       )}
                     </div>
                     <input
+                      type="text"
+                      value={row.serial_number}
+                      onChange={(e) =>
+                        handleUpdateRow(row.id, 'serial_number', e.target.value)
+                      }
+                      placeholder="Nº de Serie (opc.)"
+                      aria-label={`Nº de Serie del producto ${idx + 1}`}
+                      className="col-span-6 sm:col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs sm:text-sm text-charcoal"
+                    />
+                    <input
                       type="number"
                       min={1}
                       value={row.qty}
                       onChange={(e) => handleUpdateRow(row.id, 'qty', e.target.value)}
                       aria-label={`Cantidad producto ${idx + 1}`}
-                      className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal"
+                      className="col-span-3 sm:col-span-1 px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal"
                     />
-                    <div className="col-span-2 flex items-center gap-1">
+                    <div className="col-span-3 sm:col-span-2 flex items-center gap-1">
                       {idx === rows.length - 1 && (
                         <button
                           type="button"
@@ -1366,6 +1424,39 @@ export function InstallationScheduleSection({
   );
 }
 
+export function InstallationProductsSection({
+  task,
+  currentUser,
+  isDeleted,
+  onChanged,
+  onFeedback,
+}: {
+  task: Task;
+  currentUser: Profile;
+  isDeleted: boolean;
+  onChanged: () => Promise<void>;
+  onFeedback: (msg: string) => void;
+}) {
+  const effectiveProducts = getEffectiveInstallationProducts(task);
+  const productsKey = JSON.stringify(effectiveProducts);
+  const dept = resolveDepartment(task.department);
+  const instVocab = getInstallationVocabulary(dept);
+
+  return (
+    <InstallationProductsCard
+      key={productsKey}
+      taskId={task.id}
+      department={dept}
+      initialProducts={effectiveProducts}
+      instVocab={instVocab}
+      currentUser={currentUser}
+      isDeleted={isDeleted}
+      onChanged={onChanged}
+      onFeedback={onFeedback}
+    />
+  );
+}
+
 export function InstallationWorkflowSection({
   task,
   orderAttachments,
@@ -1464,10 +1555,6 @@ export function InstallationWorkflowSection({
     }
   };
 
-  const savedProducts = (task.installation_products || []).filter(
-    (p) => p.name.trim().length > 0
-  );
-  const productsKey = JSON.stringify(savedProducts);
   const effectiveChecks = getEffectiveMerchandiseChecks(task);
   const checksKey = JSON.stringify(effectiveChecks);
 
@@ -1475,19 +1562,6 @@ export function InstallationWorkflowSection({
 
   return (
     <div className="space-y-4">
-      {/* 0. Productos a Instalar / Montar */}
-      <InstallationProductsCard
-        key={productsKey}
-        taskId={task.id}
-        department={resolveDepartment(task.department)}
-        initialProducts={savedProducts}
-        instVocab={instVocab}
-        currentUser={currentUser}
-        isDeleted={isDeleted}
-        onChanged={onChanged}
-        onFeedback={onFeedback}
-      />
-
       {/* 1. Pedido de Instalación / Montaje adjunto */}
       <InstallationDocumentsCard
         title={instVocab.orderDoc}

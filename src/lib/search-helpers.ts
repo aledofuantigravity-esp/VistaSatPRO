@@ -93,7 +93,7 @@ export function buildTaskSearchHaystack(task: Task): string {
   }
 
   for (const prod of task.installation_products || []) {
-    parts.push(prod.name);
+    parts.push(prod.name, prod.serial_number);
   }
 
   for (const check of task.merchandise_checks || []) {
@@ -154,7 +154,15 @@ export function detectTaskMatchContext(
         .join(', '),
     },
     { label: 'Albarán CRM', value: task.crm_delivery_note },
-    { label: 'Nº de serie', value: task.equipment_sn },
+    {
+      label: 'Nº de serie',
+      value: [
+        task.equipment_sn,
+        ...(task.installation_products || []).map((p) => p.serial_number),
+      ]
+        .filter(Boolean)
+        .join(', '),
+    },
     {
       label: 'Repuesto',
       value: (task.materials_used || [])
@@ -164,7 +172,11 @@ export function detectTaskMatchContext(
     {
       label: 'Producto a instalar',
       value: (task.installation_products || [])
-        .map((p) => `${p.name} (x${p.qty})`)
+        .map((p) =>
+          p.serial_number
+            ? `${p.name} (S/N ${p.serial_number} · x${p.qty})`
+            : `${p.name} (x${p.qty})`
+        )
         .join(', '),
     },
     { label: 'Resolución', value: task.resolution || task.resolution_notes },
@@ -272,20 +284,29 @@ export function scoreTaskSearchRelevance(task: Task, query: string): number {
     }
   }
 
-  // Coincidencia de Nº de Serie en el parte (con tolerancia a 00 / 0 inicial / guiones)
-  if (task.equipment_sn) {
+  // Coincidencia de Nº de Serie en el parte o productos a instalar (con tolerancia a 00 / 0 inicial / guiones)
+  const allTaskSerials = [
+    task.equipment_sn,
+    ...(task.installation_products || []).map((p) => p.serial_number),
+  ].filter((sn): sn is string => Boolean(sn?.trim()));
+
+  if (allTaskSerials.length > 0) {
     const compactQ = normalizeSerialNumber(query);
-    const normSn = normalizeSerialNumber(task.equipment_sn);
-    const zeroCheck = areSerialsLikelySameMachine(task.equipment_sn, query);
-    if (zeroCheck.match && zeroCheck.reason === 'exact') {
-      score += 1000;
-    } else if (zeroCheck.match) {
-      score += 850;
-    } else if (compactQ.length >= 3 && normSn.startsWith(compactQ)) {
-      score += 600;
-    } else if (compactQ.length >= 3 && normSn.includes(compactQ)) {
-      score += 420;
+    let bestSerialScore = 0;
+    for (const rawSn of allTaskSerials) {
+      const normSn = normalizeSerialNumber(rawSn);
+      const zeroCheck = areSerialsLikelySameMachine(rawSn, query);
+      if (zeroCheck.match && zeroCheck.reason === 'exact') {
+        bestSerialScore = Math.max(bestSerialScore, 1000);
+      } else if (zeroCheck.match) {
+        bestSerialScore = Math.max(bestSerialScore, 850);
+      } else if (compactQ.length >= 3 && normSn.startsWith(compactQ)) {
+        bestSerialScore = Math.max(bestSerialScore, 600);
+      } else if (compactQ.length >= 3 && normSn.includes(compactQ)) {
+        bestSerialScore = Math.max(bestSerialScore, 420);
+      }
     }
+    score += bestSerialScore;
   }
 
   const primaryText = [task.customer?.name, task.equipment_ref]
@@ -300,7 +321,7 @@ export function scoreTaskSearchRelevance(task: Task, query: string): number {
     task.resolution,
     task.resolution_notes,
     ...(task.materials_used || []).flatMap((m) => [m.name, m.ref]),
-    ...(task.installation_products || []).map((p) => p.name),
+    ...(task.installation_products || []).flatMap((p) => [p.name, p.serial_number]),
   ]
     .map(normalizeSearchText)
     .filter(Boolean)

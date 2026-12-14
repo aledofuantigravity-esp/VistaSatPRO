@@ -204,8 +204,10 @@ describe('pdf-helpers y generateTaskPDF', () => {
     }
   });
 
-  it('incluye Productos a Instalar en PDF cliente e interno solo para partes de instalación', async () => {
+  it('incluye Productos a Instalar con Nº de Serie en PDF cliente e interno solo para partes de instalación', async () => {
     const emptyInst = makeTask('installation');
+    emptyInst.equipment_ref = null;
+    emptyInst.equipment_sn = null;
     emptyInst.installation_products = [];
     const clientWithout = generateTaskPDF(emptyInst, sampleHistory, [], [], { variant: 'client' });
     const internalWithout = generateTaskPDF(emptyInst, sampleHistory, [], [], {
@@ -213,8 +215,10 @@ describe('pdf-helpers y generateTaskPDF', () => {
     });
 
     const withProducts = makeTask('installation');
+    withProducts.equipment_ref = null;
+    withProducts.equipment_sn = null;
     withProducts.installation_products = [
-      { id: 'p1', name: 'Multifuncion Ricoh IM C3500', qty: 2 },
+      { id: 'p1', name: 'Multifuncion Ricoh IM C3500', qty: 2, serial_number: 'SN-INST-7700' },
       { id: 'p2', name: 'Finisher SR3260', qty: 1 },
     ];
     const clientWith = generateTaskPDF(withProducts, sampleHistory, [], [], { variant: 'client' });
@@ -232,7 +236,21 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(clientText).toContain('PRODUCTOS A INSTALAR');
     expect(internalText).toContain('PRODUCTOS A INSTALAR');
     expect(clientText).toContain('Multifuncion Ricoh IM C3500');
+    expect(clientText).toContain('SN-INST-7700');
+    expect(internalText).toContain('SN-INST-7700');
     expect(internalText).toContain('Finisher SR3260');
+    expect(clientText).not.toContain('EQUIPO / MODELO');
+
+    // Retrocompatibilidad con partes de instalación antiguos que solo tenían equipment_ref/sn
+    const legacyInst = makeTask('installation');
+    legacyInst.installation_products = [];
+    legacyInst.equipment_ref = 'Monitor Maxhub Antiguo';
+    legacyInst.equipment_sn = 'SN-LEG-100';
+    const legacyText = await extractPdfText(
+      generateTaskPDF(legacyInst, sampleHistory, [], [], { variant: 'client' })
+    );
+    expect(legacyText).toContain('Monitor Maxhub Antiguo');
+    expect(legacyText).toContain('SN-LEG-100');
 
     // En otros tipos de parte nunca debe renderizarse Productos a Instalar aunque existiera dato
     for (const nonInstType of ['rma_incident', 'cxc_incident', 'task'] as TaskType[]) {

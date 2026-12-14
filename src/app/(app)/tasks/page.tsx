@@ -45,6 +45,10 @@ import {
   resolveDepartment,
 } from '@/lib/departments';
 import {
+  formatInstallationProductsSummary,
+  getEffectiveInstallationProducts,
+} from '@/lib/installation-products';
+import {
   getTaskTypeLabel,
   getTaskTypeShortLabel,
   getVisibleTaskTypesForScope,
@@ -403,7 +407,9 @@ function TasksContent() {
       DEPARTMENT_META[resolveDepartment(t.department)].label,
       getTaskTypeLabel(resolveTaskType(t), resolveDepartment(t.department)),
       t.customer?.name || '',
-      t.equipment_ref || '',
+      resolveTaskType(t) === 'installation'
+        ? formatInstallationProductsSummary(getEffectiveInstallationProducts(t))
+        : t.equipment_ref || '',
       TASK_STATUS_META[t.status].label,
       TASK_PRIORITY_META[t.priority].label,
       t.assignee?.full_name || 'Sin asignar',
@@ -1714,7 +1720,13 @@ function TasksContent() {
                       </div>
                     </td>
                     <td className="p-3 font-semibold text-charcoal">{t.customer?.name}</td>
-                    <td className="p-3 text-dark-grey">{t.equipment_ref || '—'}</td>
+                    <td className="p-3 text-dark-grey">
+                      {resolveTaskType(t) === 'installation'
+                        ? formatInstallationProductsSummary(
+                            getEffectiveInstallationProducts(t)
+                          ) || '—'
+                        : t.equipment_ref || '—'}
+                    </td>
                     <td className="p-3">
                       <StatusBadge status={t.status} />
                     </td>

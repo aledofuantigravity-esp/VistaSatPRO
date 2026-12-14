@@ -448,66 +448,68 @@ export function TaskEditModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                Equipo / Modelo
-              </label>
-              <input
-                type="text"
-                value={editEquipmentRef}
-                onChange={(e) => setEditEquipmentRef(e.target.value)}
-                placeholder="Ej. Enfriadora Daikin EWYT-B"
-                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                Nº de Serie{' '}
-                {taskType === 'cxc_incident'
-                  ? editExternalMachine
-                    ? '(opcional · máquina externa)'
-                    : '(obligatorio al cerrar)'
-                  : ''}
-              </label>
-              {(taskType === 'cxc_incident' && !editExternalMachine) ||
-              taskType === 'rma_incident' ? (
-                <SerialNumberAutocomplete
-                  value={editEquipmentSn}
-                  onChange={setEditEquipmentSn}
-                  equipments={equipments}
-                  customerId={editCustomerId || null}
-                  required={
-                    taskType === 'cxc_incident' &&
-                    task.status === 'completed' &&
-                    !editExternalMachine
-                  }
-                  onSelectEquipment={(eq) => {
-                    setEditEquipmentSn(eq.serial_number);
-                    if (eq.model && eq.model !== 'Equipo sin modelo') {
-                      setEditEquipmentRef(eq.model);
-                    }
-                  }}
-                  placeholder="Ej. 08000404100"
-                  inputClassName="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-                  hideVariationWarning
-                />
-              ) : (
+          {taskType !== 'installation' && taskType !== 'task' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Equipo / Modelo
+                </label>
                 <input
                   type="text"
-                  required={
-                    taskType === 'cxc_incident' &&
-                    task.status === 'completed' &&
-                    !editExternalMachine
-                  }
-                  value={editEquipmentSn}
-                  onChange={(e) => setEditEquipmentSn(e.target.value)}
-                  placeholder="Ej. SN-12345"
+                  value={editEquipmentRef}
+                  onChange={(e) => setEditEquipmentRef(e.target.value)}
+                  placeholder="Ej. Enfriadora Daikin EWYT-B"
                   className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
                 />
-              )}
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                  Nº de Serie{' '}
+                  {taskType === 'cxc_incident'
+                    ? editExternalMachine
+                      ? '(opcional · máquina externa)'
+                      : '(obligatorio al cerrar)'
+                    : ''}
+                </label>
+                {(taskType === 'cxc_incident' && !editExternalMachine) ||
+                taskType === 'rma_incident' ? (
+                  <SerialNumberAutocomplete
+                    value={editEquipmentSn}
+                    onChange={setEditEquipmentSn}
+                    equipments={equipments}
+                    customerId={editCustomerId || null}
+                    required={
+                      taskType === 'cxc_incident' &&
+                      task.status === 'completed' &&
+                      !editExternalMachine
+                    }
+                    onSelectEquipment={(eq) => {
+                      setEditEquipmentSn(eq.serial_number);
+                      if (eq.model && eq.model !== 'Equipo sin modelo') {
+                        setEditEquipmentRef(eq.model);
+                      }
+                    }}
+                    placeholder="Ej. 08000404100"
+                    inputClassName="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                    hideVariationWarning
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    required={
+                      taskType === 'cxc_incident' &&
+                      task.status === 'completed' &&
+                      !editExternalMachine
+                    }
+                    value={editEquipmentSn}
+                    onChange={(e) => setEditEquipmentSn(e.target.value)}
+                    placeholder="Ej. SN-12345"
+                    className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+                  />
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {((taskType === 'cxc_incident' && !editExternalMachine) ||
             taskType === 'rma_incident') && (

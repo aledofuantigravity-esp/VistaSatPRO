@@ -22,6 +22,7 @@ import {
   normalizeMerchandiseChecks,
 } from '@/lib/merchandise-checks';
 import { normalizeDateKeys } from '@/lib/installation-dates';
+import { normalizeInstallationProductsList } from '@/lib/installation-products';
 import {
   dateAndTimeToMadridIso,
   normalizeOptionalTime,
@@ -90,14 +91,7 @@ const LIST_TASKS_SELECT =
 function normalizeInstallationProducts(
   items?: InstallationProductItem[]
 ): InstallationProductItem[] {
-  if (!Array.isArray(items)) return [];
-  return items
-    .map((item, idx) => ({
-      id: (item.id || `inst-prod-${Date.now()}-${idx}`).trim() || `inst-prod-${Date.now()}-${idx}`,
-      name: (item.name || '').trim(),
-      qty: Math.max(1, Math.floor(Number(item.qty) || 1)),
-    }))
-    .filter((item) => item.name.length > 0);
+  return normalizeInstallationProductsList(items);
 }
 
 function isMissingColumnError(
@@ -1318,12 +1312,21 @@ export async function updateTaskFields(
   }
 
   if (normalizedPatch.installation_products !== undefined) {
+    const totalUnits = normalizedPatch.installation_products.reduce(
+      (sum, p) => sum + Math.max(1, Number(p.qty) || 1),
+      0
+    );
+    const serialCount = normalizedPatch.installation_products.filter((p) =>
+      Boolean(p.serial_number?.trim())
+    ).length;
     await supabase.from('task_history').insert({
       task_id: taskId,
       actor_id: actor.id,
       event_type: 'field_updated',
       field_name: 'installation_products',
-      note: `Productos a instalar actualizados (${normalizedPatch.installation_products.length} producto/s)`,
+      note: `Productos a instalar actualizados (${normalizedPatch.installation_products.length} producto/s · ${totalUnits} ud.${
+        serialCount > 0 ? ` · ${serialCount} con S/N` : ''
+      })`,
     });
   }
 

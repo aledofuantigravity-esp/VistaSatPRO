@@ -28,6 +28,7 @@ import {
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
+import { getEffectiveInstallationProducts } from '@/lib/installation-products';
 import {
   deriveLegacyMerchandiseSummary,
   getEffectiveMerchandiseChecks,
@@ -194,9 +195,7 @@ export function generateTaskPDF(
   const taskDept = resolveDepartment(task.department);
   const instVocab = getInstallationVocabulary(taskDept);
   const installationProducts =
-    taskType === 'installation'
-      ? (task.installation_products || []).filter((p) => p.name.trim().length > 0)
-      : [];
+    taskType === 'installation' ? getEffectiveInstallationProducts(task) : [];
   const typeLabel = getTaskTypeLabel(taskType, taskDept);
   const statusLabel = getTaskStatusLabel(task.status);
   const priorityLabel = TASK_PRIORITY_META[task.priority]?.label ?? task.priority;
@@ -680,8 +679,8 @@ export function generateTaskPDF(
   addSectionTitle(
     taskType === 'installation'
       ? variant === 'client'
-        ? `Equipo y Planificación de ${instVocab.singular}`
-        : 'Equipo, Planificación y Cotejo de Mercancía'
+        ? `Planificación, Solicitud y Productos de ${instVocab.singular}`
+        : 'Planificación, Solicitud, Productos y Cotejo'
       : taskType === 'cxc_incident'
       ? 'Equipo, Contadores y Resolución CXC'
       : taskType === 'task'
@@ -689,8 +688,8 @@ export function generateTaskPDF(
       : 'Equipo, Avería y Resolución'
   );
 
-  // Recuadro Equipo y Nº de Serie (para RMA, CXC e Instalación)
-  if (taskType !== 'task') {
+  // Recuadro Equipo y Nº de Serie (para RMA y CXC; en Instalación va unificado en Productos)
+  if (taskType !== 'task' && taskType !== 'installation') {
     ensureSpace(16);
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
@@ -1198,6 +1197,85 @@ export function generateTaskPDF(
 
   y += descBoxH + 4;
 
+  // ─── 4B. PRODUCTOS Y EQUIPOS A INSTALAR / MONTAR (INMEDIATAMENTE TRAS SOLICITUD) ─
+  if (taskType === 'installation' && installationProducts.length > 0) {
+    addSectionTitle(instVocab.productsTitle);
+
+    const colProdW = 108;
+    const colSnW = 48;
+
+    const drawProductsHeader = () => {
+      setColorFill(COLOR.NAVY);
+      doc.rect(M, y, CW, 7.2, 'F');
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(8);
+      setColorText(COLOR.WHITE);
+      doc.text(
+        taskDept === 'project' ? 'PRODUCTO / EQUIPO A MONTAR' : 'PRODUCTO / EQUIPO A INSTALAR',
+        M + 3,
+        y + 4.8
+      );
+      doc.text('Nº DE SERIE', M + colProdW + 2, y + 4.8);
+      doc.text('CANT.', pageWidth - M - 3, y + 4.8, { align: 'right' });
+      y += 7.2;
+    };
+
+    drawProductsHeader();
+
+    let totalProductUnits = 0;
+    installationProducts.forEach((prod, idx) => {
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(8.4);
+      const nameLines = doc.splitTextToSize(sanitizePdfText(prod.name), colProdW - 5) as string[];
+      const snLines = doc.splitTextToSize(
+        sanitizePdfText(prod.serial_number?.trim() || '—'),
+        colSnW - 4
+      ) as string[];
+      const maxLines = Math.max(nameLines.length, snLines.length, 1);
+      const rowH = maxLines * 4.2 + 3.2;
+
+      if (y + rowH > MAX_Y) {
+        addContinuationPage();
+        drawProductsHeader();
+      }
+
+      setColorFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
+      setColorDraw(COLOR.BORDER);
+      doc.setLineWidth(0.22);
+      doc.rect(M, y, CW, rowH, 'FD');
+
+      setColorText(COLOR.CHARCOAL);
+      doc.text(nameLines, M + 3, y + 4.6);
+
+      setColorText(prod.serial_number?.trim() ? COLOR.NAVY : COLOR.MID_GREY);
+      doc.text(snLines, M + colProdW + 2, y + 4.6);
+
+      doc.setFont(PDF_FONT, 'bold');
+      setColorText(COLOR.NAVY);
+      const qty = Math.max(1, Math.floor(Number(prod.qty) || 1));
+      totalProductUnits += qty;
+      doc.text(String(qty), pageWidth - M - 3, y + 4.6, { align: 'right' });
+
+      y += rowH;
+    });
+
+    ensureSpace(8);
+    setColorFill(COLOR.SOFT_NAVY);
+    setColorDraw(COLOR.BORDER);
+    doc.rect(M, y, CW, 7, 'FD');
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(8);
+    setColorText(COLOR.NAVY);
+    doc.text(
+      `Total: ${installationProducts.length} producto(s)`,
+      M + 3,
+      y + 4.7
+    );
+    doc.text(`${totalProductUnits} ud.`, pageWidth - M - 3, y + 4.7, { align: 'right' });
+
+    y += 10;
+  }
+
   // Caja destacada de Resolución (obligatoria en RMA, CXC y Tareas; excluida en Instalaciones)
   if (isResolutionRequiredForClosure(taskType)) {
     const cleanResolution = task.resolution?.trim() ? sanitizePdfText(task.resolution) : '';
@@ -1291,76 +1369,6 @@ export function generateTaskPDF(
 
       y += 3;
     }
-  }
-
-  // ─── 5B. PRODUCTOS A INSTALAR / MONTAR (SOLO INSTALACIONES/MONTAJES) ─────
-  if (taskType === 'installation' && installationProducts.length > 0) {
-    addSectionTitle(instVocab.productsTitle);
-
-    const colProdW = CW - 28;
-
-    const drawProductsHeader = () => {
-      setColorFill(COLOR.NAVY);
-      doc.rect(M, y, CW, 7.2, 'F');
-      doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(8);
-      setColorText(COLOR.WHITE);
-      doc.text(
-        taskDept === 'project' ? 'PRODUCTO A MONTAR' : 'PRODUCTO A INSTALAR',
-        M + 3,
-        y + 4.8
-      );
-      doc.text('CANT.', pageWidth - M - 3, y + 4.8, { align: 'right' });
-      y += 7.2;
-    };
-
-    drawProductsHeader();
-
-    let totalProductUnits = 0;
-    installationProducts.forEach((prod, idx) => {
-      doc.setFont(PDF_FONT, 'normal');
-      doc.setFontSize(8.4);
-      const nameLines = doc.splitTextToSize(sanitizePdfText(prod.name), colProdW - 4) as string[];
-      const maxLines = Math.max(nameLines.length, 1);
-      const rowH = maxLines * 4.2 + 3.2;
-
-      if (y + rowH > MAX_Y) {
-        addContinuationPage();
-        drawProductsHeader();
-      }
-
-      setColorFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
-      setColorDraw(COLOR.BORDER);
-      doc.setLineWidth(0.22);
-      doc.rect(M, y, CW, rowH, 'FD');
-
-      setColorText(COLOR.CHARCOAL);
-      doc.text(nameLines, M + 3, y + 4.6);
-
-      doc.setFont(PDF_FONT, 'bold');
-      setColorText(COLOR.NAVY);
-      const qty = Math.max(1, Math.floor(Number(prod.qty) || 1));
-      totalProductUnits += qty;
-      doc.text(String(qty), pageWidth - M - 3, y + 4.6, { align: 'right' });
-
-      y += rowH;
-    });
-
-    ensureSpace(8);
-    setColorFill(COLOR.SOFT_NAVY);
-    setColorDraw(COLOR.BORDER);
-    doc.rect(M, y, CW, 7, 'FD');
-    doc.setFont(PDF_FONT, 'bold');
-    doc.setFontSize(8);
-    setColorText(COLOR.NAVY);
-    doc.text(
-      `Total: ${installationProducts.length} producto(s)`,
-      M + 3,
-      y + 4.7
-    );
-    doc.text(`${totalProductUnits} ud.`, pageWidth - M - 3, y + 4.7, { align: 'right' });
-
-    y += 12;
   }
 
   // ─── 6. TABLA DE MATERIALES Y REPUESTOS UTILIZADOS ─────────────────────────

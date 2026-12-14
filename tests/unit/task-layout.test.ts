@@ -26,11 +26,15 @@ describe('task-layout helpers', () => {
     expect(pwoIdx).toBe(galIdx + 1);
     expect(instClosureIdx).toBe(pwoIdx + 1);
 
-    for (const tType of ['rma_incident', 'cxc_incident', 'installation', 'task'] as TaskType[]) {
+    for (const tType of ['rma_incident', 'cxc_incident', 'task'] as TaskType[]) {
       const order = getTaskSectionOrder(tType);
       expect(order[0]).toBe('description');
       expect(order[1]).toBe('comments');
     }
+
+    expect(instOrder[0]).toBe('description');
+    expect(instOrder[1]).toBe('installation_products');
+    expect(instOrder[2]).toBe('comments');
   });
 
   it('ordena cada parte según su flujo operativo (RMA fotos arriba, CXC repuestos tras contadores)', () => {

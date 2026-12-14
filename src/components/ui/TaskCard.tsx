@@ -17,6 +17,10 @@ import {
   getEffectiveInstallationScheduledDates,
   getEffectiveInstallationSuggestedDates,
 } from '@/lib/installation-dates';
+import {
+  formatInstallationProductsSummary,
+  getEffectiveInstallationProducts,
+} from '@/lib/installation-products';
 import { getSlaStatus } from '@/lib/sla';
 import type { TaskListTab } from '@/lib/task-list-helpers';
 import {
@@ -220,15 +224,32 @@ export const TaskCard = memo(function TaskCard({
               return null;
             })()}
 
-          {task.equipment_ref && (
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1.5">
-              <Wrench size={13} className="flex-shrink-0" />
-              <span className="truncate">
-                {task.equipment_ref}
-                {taskType === 'cxc_incident' && task.equipment_sn ? ` · S/N ${task.equipment_sn}` : ''}
-              </span>
-            </div>
-          )}
+          {(() => {
+            if (taskType === 'installation') {
+              const instSummary = formatInstallationProductsSummary(
+                getEffectiveInstallationProducts(task)
+              );
+              if (!instSummary) return null;
+              return (
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1.5">
+                  <Wrench size={13} className="flex-shrink-0" />
+                  <span className="truncate">{instSummary}</span>
+                </div>
+              );
+            }
+            if (!task.equipment_ref) return null;
+            return (
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-petrol mb-1.5">
+                <Wrench size={13} className="flex-shrink-0" />
+                <span className="truncate">
+                  {task.equipment_ref}
+                  {taskType === 'cxc_incident' && task.equipment_sn
+                    ? ` · S/N ${task.equipment_sn}`
+                    : ''}
+                </span>
+              </div>
+            );
+          })()}
 
           {task.problem_desc?.trim() && (
             <p

@@ -95,6 +95,7 @@ interface DraftInstallationProductRow {
   id: string;
   name: string;
   qty: string;
+  serial_number: string;
 }
 
 export default function NewTaskPage() {
@@ -154,7 +155,7 @@ function NewTaskContent() {
   // Instalación
   const [installationProducts, setInstallationProducts] = useState<
     DraftInstallationProductRow[]
-  >([{ id: 'inst-prod-1', name: '', qty: '1' }]);
+  >([{ id: 'inst-prod-1', name: '', qty: '1', serial_number: '' }]);
   const [orderFile, setOrderFile] = useState<File | null>(null);
   const [interestFiles, setInterestFiles] = useState<File[]>([]);
 
@@ -191,7 +192,9 @@ function NewTaskContent() {
         meterColor.trim() ||
         orderFile ||
         interestFiles.length > 0 ||
-        installationProducts.some((row) => Boolean(row.name.trim()))
+        installationProducts.some((row) =>
+          Boolean(row.name.trim() || row.serial_number.trim())
+        )
     );
   const { confirmDiscard } = useUnsavedChangesGuard(
     hasUnsavedDraft,
@@ -397,7 +400,12 @@ function NewTaskContent() {
   const addInstallationProductRow = () => {
     setInstallationProducts((prev) => [
       ...prev,
-      { id: `inst-prod-${Date.now()}-${prev.length + 1}`, name: '', qty: '1' },
+      {
+        id: `inst-prod-${Date.now()}-${prev.length + 1}`,
+        name: '',
+        qty: '1',
+        serial_number: '',
+      },
     ]);
   };
 
@@ -414,7 +422,14 @@ function NewTaskContent() {
   const removeInstallationProductRow = (id: string) => {
     setInstallationProducts((prev) => {
       if (prev.length <= 1) {
-        return [{ id: prev[0]?.id || 'inst-prod-1', name: '', qty: '1' }];
+        return [
+          {
+            id: prev[0]?.id || 'inst-prod-1',
+            name: '',
+            qty: '1',
+            serial_number: '',
+          },
+        ];
       }
       return prev.filter((r) => r.id !== id);
     });
@@ -483,11 +498,15 @@ function NewTaskContent() {
 
   const normalizedInstallationProducts: InstallationProductItem[] = installationProducts
     .filter((r) => r.name.trim().length > 0)
-    .map((r) => ({
-      id: r.id,
-      name: r.name.trim(),
-      qty: Math.max(1, parseInt(r.qty, 10) || 1),
-    }));
+    .map((r) => {
+      const cleanSn = r.serial_number.trim();
+      return {
+        id: r.id,
+        name: r.name.trim(),
+        qty: Math.max(1, parseInt(r.qty, 10) || 1),
+        ...(cleanSn ? { serial_number: cleanSn } : {}),
+      };
+    });
 
   const step2Valid = taskType === 'installation' || problemDesc.trim().length > 0;
 
@@ -562,8 +581,14 @@ function NewTaskContent() {
           site_contact_phone: siteContactPhone || undefined,
           site_address: siteAddress || undefined,
           site_city: siteCity || undefined,
-          equipment_ref: taskType === 'task' ? undefined : equipmentRef || undefined,
-          equipment_sn: taskType === 'task' ? undefined : equipmentSn.trim() || undefined,
+          equipment_ref:
+            taskType === 'task' || taskType === 'installation'
+              ? undefined
+              : equipmentRef || undefined,
+          equipment_sn:
+            taskType === 'task' || taskType === 'installation'
+              ? undefined
+              : equipmentSn.trim() || undefined,
           problem_desc: problemDesc.trim(),
           priority,
           assigned_to: resolvedAssignee,
@@ -1092,52 +1117,26 @@ function NewTaskContent() {
             {taskType === 'installation' && (
               <>
                 <div className="p-3 bg-petrol/10 border-l-4 border-petrol text-xs text-charcoal">
-                  <strong>Solicitud de {instVocab.singular}:</strong> Adjunta el{' '}
-                  {instVocab.orderDoc.toLowerCase()} y los documentos de interés (PDF o
-                  imágenes). La fecha acordada se fijará dentro del parte una vez creado.
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Equipo / Sistema ({instVocab.lowerSingular})
-                    </label>
-                    <input
-                      type="text"
-                      value={equipmentRef}
-                      onChange={(e) => setEquipmentRef(e.target.value)}
-                      placeholder="Ej. Ricoh IM C3500 + Finisher"
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                      Nº de Serie (si disponible)
-                    </label>
-                    <input
-                      type="text"
-                      value={equipmentSn}
-                      onChange={(e) => setEquipmentSn(e.target.value)}
-                      placeholder="Opcional"
-                      className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
-                    />
-                  </div>
+                  <strong>Solicitud de {instVocab.singular}:</strong> explica el contexto o
+                  requisitos del trabajo y añade debajo los{' '}
+                  {instVocab.productsLower} (con cantidad y Nº de serie si aplica). También
+                  podrás completarlos o editarlos con el parte abierto.
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-                    Solicitud de {instVocab.lowerSingular} / Alcance (opcional)
+                    Solicitud de {instVocab.lowerSingular} / Contexto (opcional)
                   </label>
                   <textarea
                     rows={3}
                     value={problemDesc}
                     onChange={(e) => setProblemDesc(e.target.value)}
-                    placeholder={`Indica detalles de la solicitud de ${instVocab.lowerSingular}, ubicación, red, requisitos (opcional)...`}
+                    placeholder={`Indica detalles de la solicitud de ${instVocab.lowerSingular}, ubicación, horario, red, requisitos previos...`}
                     className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                   />
                 </div>
 
-                {/* Productos a instalar/montar */}
+                {/* Productos y equipos a instalar/montar (unificado con Nº de Serie opcional) */}
                 <div className="space-y-2 pt-2 border-t border-border">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-bold uppercase text-navy flex items-center gap-1.5">
@@ -1155,14 +1154,23 @@ function NewTaskContent() {
                   </div>
 
                   <div className="space-y-2">
+                    <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold uppercase text-mid-grey">
+                      <span className="col-span-6">Producto / Equipo</span>
+                      <span className="col-span-3">Nº de Serie (opc.)</span>
+                      <span className="col-span-1 text-center">Cant.</span>
+                      <span className="col-span-2 text-right">Acciones</span>
+                    </div>
                     {installationProducts.map((row, idx) => {
                       const rowKey = `inst-${row.id}`;
                       const rowSuggestions = getCatalogSuggestions(row.name);
                       const showDropdown =
                         activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
                       return (
-                        <div key={row.id} className="grid grid-cols-12 gap-2 items-center">
-                          <div className="col-span-7 sm:col-span-8 relative">
+                        <div
+                          key={row.id}
+                          className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 bg-off-white/60 sm:bg-transparent border border-border/70 sm:border-0 rounded-xs"
+                        >
+                          <div className="col-span-12 sm:col-span-6 relative">
                             <input
                               type="text"
                               value={row.name}
@@ -1180,7 +1188,7 @@ function NewTaskContent() {
                                 updateInstallationProductRow(row.id, 'name', e.target.value);
                                 setActiveCatalogRowKey(rowKey);
                               }}
-                              placeholder={`Producto ${idx + 1} (escribe o elige del catálogo)`}
+                              placeholder={`Producto / equipo ${idx + 1} (escribe o elige del catálogo)`}
                               aria-label={`Nombre del producto ${idx + 1}`}
                               className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
                             />
@@ -1209,6 +1217,20 @@ function NewTaskContent() {
                             )}
                           </div>
                           <input
+                            type="text"
+                            value={row.serial_number}
+                            onChange={(e) =>
+                              updateInstallationProductRow(
+                                row.id,
+                                'serial_number',
+                                e.target.value
+                              )
+                            }
+                            placeholder="Nº de Serie (opc.)"
+                            aria-label={`Nº de Serie del producto ${idx + 1}`}
+                            className="col-span-6 sm:col-span-3 px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                          />
+                          <input
                             type="number"
                             inputMode="numeric"
                             min={1}
@@ -1217,9 +1239,9 @@ function NewTaskContent() {
                               updateInstallationProductRow(row.id, 'qty', e.target.value)
                             }
                             aria-label={`Cantidad del producto ${idx + 1}`}
-                            className="col-span-3 sm:col-span-2 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
+                            className="col-span-3 sm:col-span-1 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
                           />
-                          <div className="col-span-2 flex items-center gap-1">
+                          <div className="col-span-3 sm:col-span-2 flex items-center gap-1">
                             {idx === installationProducts.length - 1 && (
                               <button
                                 type="button"
@@ -1231,7 +1253,9 @@ function NewTaskContent() {
                                 <Plus size={15} />
                               </button>
                             )}
-                            {(installationProducts.length > 1 || row.name.trim().length > 0) && (
+                            {(installationProducts.length > 1 ||
+                              row.name.trim().length > 0 ||
+                              row.serial_number.trim().length > 0) && (
                               <button
                                 type="button"
                                 onClick={() => removeInstallationProductRow(row.id)}
@@ -1807,7 +1831,12 @@ function NewTaskContent() {
                       <dd className="text-xs sm:text-sm font-semibold text-charcoal mt-0.5 break-words">
                         {normalizedInstallationProducts.length > 0
                           ? normalizedInstallationProducts
-                              .map((p) => `${p.name} (x${p.qty})`)
+                              .map(
+                                (p) =>
+                                  `${p.name} (x${p.qty}${
+                                    p.serial_number ? ` · S/N ${p.serial_number}` : ''
+                                  })`
+                              )
                               .join(', ')
                           : 'Sin productos especificados'}
                       </dd>
