@@ -9,6 +9,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  History,
   KeyRound,
   Pencil,
   Plus,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
+import { UserActivityTimeline } from '@/components/users/UserActivityTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import {
   canDeleteTargetUser,
@@ -102,7 +104,9 @@ function UsersContent() {
   const [department, setDepartment] = useState<Department>('tech');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [modalTab, setModalTab] = useState<'profile' | 'notifications' | 'password'>('profile');
+  const [modalTab, setModalTab] = useState<
+    'profile' | 'notifications' | 'password' | 'activity'
+  >('profile');
 
   // Restablecimiento de contraseña por el Administrador
   const [resetPassword, setResetPassword] = useState('');
@@ -277,7 +281,7 @@ function UsersContent() {
 
   const openEditModal = async (
     u: Profile,
-    initialTab: 'profile' | 'notifications' | 'password' = 'profile'
+    initialTab: 'profile' | 'notifications' | 'password' | 'activity' = 'profile'
   ) => {
     if (u.id !== profile.id && !canManageTargetUser(profile, u)) {
       return;
@@ -734,6 +738,14 @@ function UsersContent() {
                   >
                     <button
                       type="button"
+                      onClick={() => openEditModal(u, 'activity')}
+                      className="px-2.5 py-1.5 text-xs font-bold border border-navy/30 text-navy hover:bg-navy/5 inline-flex items-center gap-1"
+                    >
+                      <History size={13} /> Actividad
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => openEditModal(u, 'notifications')}
                       className="px-2.5 py-1.5 text-xs font-bold border border-magenta/40 text-magenta hover:bg-magenta/5 inline-flex items-center gap-1"
                     >
@@ -878,7 +890,7 @@ function UsersContent() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 border-b border-border bg-off-white flex-shrink-0">
+                <div className="grid grid-cols-2 sm:grid-cols-4 border-b border-border bg-off-white flex-shrink-0">
                   <button
                     type="button"
                     onClick={() => setModalTab('profile')}
@@ -889,6 +901,17 @@ function UsersContent() {
                     }`}
                   >
                     <Pencil size={13} /> <span className="truncate">Datos y Rol</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModalTab('activity')}
+                    className={`py-2.5 px-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                      modalTab === 'activity'
+                        ? 'border-navy text-navy bg-white'
+                        : 'border-transparent text-mid-grey hover:text-charcoal'
+                    }`}
+                  >
+                    <History size={13} /> <span className="truncate">Actividad</span>
                   </button>
                   <button
                     type="button"
@@ -1325,14 +1348,24 @@ function UsersContent() {
                   </div>
                 )}
 
-                {formError && (
+                {editingUser && modalTab === 'activity' && (
+                  <UserActivityTimeline
+                    key={editingUser.id}
+                    targetUser={editingUser}
+                    viewer={profile}
+                    onNavigateTask={() => setShowCreate(false)}
+                    compact
+                  />
+                )}
+
+                {formError && modalTab !== 'activity' && (
                   <p className="text-xs font-semibold text-danger bg-danger/10 p-2.5 border-l-4 border-danger">
                     {formError}
                   </p>
                 )}
               </div>
 
-              {(!editingUser || modalTab !== 'password') ? (
+              {(!editingUser || (modalTab !== 'password' && modalTab !== 'activity')) ? (
                 <div className="px-5 py-3.5 bg-off-white border-t border-border grid grid-cols-2 gap-3 flex-shrink-0">
                   <Button type="button" variant="secondary" onClick={() => setShowCreate(false)}>
                     Cancelar

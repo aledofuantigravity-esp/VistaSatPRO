@@ -7,9 +7,12 @@ import {
   BellRing,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   DatabaseBackup,
   Download,
   ExternalLink,
+  History,
   KeyRound,
   LogOut,
   Send,
@@ -20,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
+import { UserActivityTimeline } from '@/components/users/UserActivityTimeline';
 import { useAuth } from '@/hooks/useAuth';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import {
@@ -110,6 +114,7 @@ function ProfileContentInner({
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
+  const [showMyActivity, setShowMyActivity] = useState(false);
 
   const handleDownloadAdminBackup = async () => {
     if (profile.role !== 'admin') return;
@@ -630,6 +635,45 @@ function ProfileContentInner({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Mi actividad reciente (últimas 20 acciones del propio usuario) */}
+      <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <History size={18} className="text-magenta flex-shrink-0" />
+            <div>
+              <h2 className="text-base font-bold text-charcoal">
+                Mi actividad reciente (últimas 20 acciones)
+              </h2>
+              <p className="text-xs text-mid-grey">
+                Consulta qué actuaciones has realizado y pulsa cualquiera para ir directo al parte correspondiente.
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowMyActivity((prev) => !prev)}
+          >
+            {showMyActivity ? (
+              <>
+                <ChevronUp size={14} /> Ocultar
+              </>
+            ) : (
+              <>
+                <ChevronDown size={14} /> Ver mis últimas 20 acciones
+              </>
+            )}
+          </Button>
+        </div>
+
+        {showMyActivity && (
+          <div className="pt-3 border-t border-border">
+            <UserActivityTimeline targetUser={profile} viewer={profile} compact />
           </div>
         )}
       </div>

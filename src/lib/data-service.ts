@@ -8,3 +8,4 @@ export * from './services/tasks';
 export * from './services/attachments';
 export * from './services/notifications';
 export * from './services/offline-sync';
+export * from './services/activity';
