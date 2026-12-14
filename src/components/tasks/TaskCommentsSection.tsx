@@ -22,6 +22,7 @@ interface TaskCommentsSectionProps {
   initialComments: TaskComment[];
   currentUser: Profile;
   isDeleted: boolean;
+  previewLimit?: number;
 }
 
 export function TaskCommentsSection({
@@ -30,6 +31,7 @@ export function TaskCommentsSection({
   initialComments,
   currentUser,
   isDeleted,
+  previewLimit = 3,
 }: TaskCommentsSectionProps) {
   const channelUid = useId();
   const cachedProfiles = useAppCache((s) => s.profiles);
@@ -41,6 +43,7 @@ export function TaskCommentsSection({
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fetchedProfilesRef = useRef(cachedProfiles.length > 0);
@@ -232,95 +235,131 @@ export function TaskCommentsSection({
       ? Math.min(activeMentionIdx, mentionCandidates.length - 1)
       : 0;
 
+  const hiddenCount = Math.max(0, comments.length - previewLimit);
+  const visibleComments =
+    expanded || hiddenCount === 0 ? comments : comments.slice(-previewLimit);
+
   return (
-    <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <div
+      className={`bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 border-l-4 ${
+        comments.length > 0 ? 'border-l-magenta' : 'border-l-navy/35'
+      } space-y-3`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
           <MessageSquare size={16} className="text-magenta" /> Chat Interno del Parte (
           {comments.length})
         </h2>
-        <span className="text-[11px] font-semibold text-mid-grey">
-          Tiempo real · Usa @Nombre para avisar
-        </span>
+        {hiddenCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="text-[11px] font-bold text-navy hover:text-magenta hover:underline cursor-pointer"
+          >
+            {expanded
+              ? `Mostrar últimos ${previewLimit}`
+              : `Ver conversación completa (${comments.length})`}
+          </button>
+        ) : (
+          <span className="text-[11px] font-semibold text-mid-grey">
+            Tiempo real · Usa @Nombre para avisar
+          </span>
+        )}
       </div>
 
       {comments.length === 0 ? (
-        <p className="text-xs text-mid-grey py-2">
-          Sin mensajes internos todavía. Usa este hilo (y <strong>@Nombre</strong> para mencionar) para coordinarte con el equipo.
+        <p className="text-xs text-mid-grey">
+          Sin mensajes internos todavía. Usa <strong>@Nombre</strong> abajo para avisar a un compañero.
         </p>
       ) : (
-        <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-          {comments.map((c) => {
-            const isOwn = c.author_id === currentUser.id;
-            const segments = splitCommentByMentions(c.body, knownHighlightNames);
-            return (
-              <div
-                key={c.id}
-                className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
-              >
+        <div className="space-y-2.5">
+          {!expanded && hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="w-full py-1.5 px-3 bg-off-white hover:bg-navy/5 border border-border rounded-xs text-[11px] font-bold text-navy transition-colors"
+            >
+              Ver {hiddenCount} mensaje{hiddenCount === 1 ? '' : 's'} anterior
+              {hiddenCount === 1 ? '' : 'es'} ↑
+            </button>
+          )}
+          <div
+            className={`space-y-2.5 ${
+              expanded ? 'max-h-96 overflow-y-auto pr-1' : ''
+            }`}
+          >
+            {visibleComments.map((c) => {
+              const isOwn = c.author_id === currentUser.id;
+              const segments = splitCommentByMentions(c.body, knownHighlightNames);
+              return (
                 <div
-                  className={`max-w-[88%] sm:max-w-[78%] px-3.5 py-2.5 rounded-md text-xs leading-relaxed ${
-                    isOwn
-                      ? 'bg-navy text-white rounded-br-none'
-                      : 'bg-off-white text-charcoal border border-border rounded-bl-none'
-                  }`}
+                  key={c.id}
+                  className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
                 >
-                  <div className="flex items-center gap-2 mb-1">
-                    <span
-                      className={`font-bold ${
-                        isOwn ? 'text-white' : 'text-navy'
-                      }`}
-                    >
-                      {c.author?.full_name || 'Usuario'}
-                    </span>
-                    {c.author?.role && (
-                      <span
-                        className={`text-[10px] uppercase font-semibold ${
-                          isOwn ? 'text-white/70' : 'text-mid-grey'
-                        }`}
-                      >
-                        {getUserRoleDisplayLabel({
-                          role: c.author.role,
-                          department: c.author.department ?? null,
-                        })}
-                      </span>
-                    )}
-                  </div>
-                  <p className="whitespace-pre-wrap">
-                    {segments.map((seg, idx) =>
-                      seg.isMention ? (
-                        <span
-                          key={idx}
-                          className={`font-extrabold px-1 py-0.5 rounded-xs ${
-                            isOwn
-                              ? 'bg-magenta text-white'
-                              : 'bg-magenta/12 text-magenta'
-                          }`}
-                        >
-                          {seg.text}
-                        </span>
-                      ) : (
-                        <span key={idx}>{seg.text}</span>
-                      )
-                    )}
-                  </p>
-                  <p
-                    className={`text-[10px] mt-1 text-right ${
-                      isOwn ? 'text-white/65' : 'text-mid-grey'
+                  <div
+                    className={`max-w-[90%] sm:max-w-[82%] px-3 py-2 rounded-md text-xs leading-relaxed ${
+                      isOwn
+                        ? 'bg-navy text-white rounded-br-none'
+                        : 'bg-off-white text-charcoal border border-border rounded-bl-none'
                     }`}
                   >
-                    {new Date(c.created_at).toLocaleString('es-ES', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
+                    <div className="flex items-center gap-2 mb-0.5">
+                      <span
+                        className={`font-bold ${
+                          isOwn ? 'text-white' : 'text-navy'
+                        }`}
+                      >
+                        {c.author?.full_name || 'Usuario'}
+                      </span>
+                      {c.author?.role && (
+                        <span
+                          className={`text-[10px] uppercase font-semibold ${
+                            isOwn ? 'text-white/70' : 'text-mid-grey'
+                          }`}
+                        >
+                          {getUserRoleDisplayLabel({
+                            role: c.author.role,
+                            department: c.author.department ?? null,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <p className="whitespace-pre-wrap">
+                      {segments.map((seg, idx) =>
+                        seg.isMention ? (
+                          <span
+                            key={idx}
+                            className={`font-extrabold px-1 py-0.5 rounded-xs ${
+                              isOwn
+                                ? 'bg-magenta text-white'
+                                : 'bg-magenta/12 text-magenta'
+                            }`}
+                          >
+                            {seg.text}
+                          </span>
+                        ) : (
+                          <span key={idx}>{seg.text}</span>
+                        )
+                      )}
+                    </p>
+                    <p
+                      className={`text-[10px] mt-0.5 text-right ${
+                        isOwn ? 'text-white/65' : 'text-mid-grey'
+                      }`}
+                    >
+                      {new Date(c.created_at).toLocaleString('es-ES', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-          <div ref={listEndRef} />
+              );
+            })}
+            <div ref={listEndRef} />
+          </div>
         </div>
       )}
 

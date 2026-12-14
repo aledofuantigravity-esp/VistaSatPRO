@@ -25,6 +25,12 @@ describe('task-layout helpers', () => {
     expect(galIdx).toBeGreaterThan(instOrder.indexOf('installation_workflow'));
     expect(pwoIdx).toBe(galIdx + 1);
     expect(instClosureIdx).toBe(pwoIdx + 1);
+
+    for (const tType of ['rma_incident', 'cxc_incident', 'installation', 'task'] as TaskType[]) {
+      const order = getTaskSectionOrder(tType);
+      expect(order[0]).toBe('description');
+      expect(order[1]).toBe('comments');
+    }
   });
 
   it('ordena cada parte según su flujo operativo (RMA fotos arriba, CXC repuestos tras contadores)', () => {

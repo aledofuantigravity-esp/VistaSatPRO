@@ -842,6 +842,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       return Boolean(mobileSectionOverrides[key]);
     }
     if (key === 'description') return true;
+    if (key === 'comments') return comments.length > 0;
     if (taskType === 'rma_incident' && key === 'gallery') return true;
     if (taskType === 'cxc_incident' && key === 'cxc_meters') return true;
     if (taskType === 'installation' && key === 'installation_workflow') return true;
