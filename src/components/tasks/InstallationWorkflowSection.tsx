@@ -18,6 +18,7 @@ import {
   XSquare,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import {
   deleteTaskAttachment,
@@ -568,6 +569,7 @@ function InstallationMerchandiseChecksCard({
   });
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [pendingDeleteRow, setPendingDeleteRow] = useState<DraftMerchandiseRow | null>(null);
 
   const summary = deriveLegacyMerchandiseSummary(initialChecks);
   const deliveryNotes = getMerchandiseDeliveryNotes({ merchandise_checks: initialChecks });
@@ -702,7 +704,7 @@ function InstallationMerchandiseChecksCard({
     );
   };
 
-  const handleRemoveBlock = async (row: DraftMerchandiseRow) => {
+  const handleRemoveBlock = (row: DraftMerchandiseRow) => {
     const isSaved = savedById.has(row.id);
     if (!isSaved) {
       setRows((prev) => {
@@ -712,14 +714,14 @@ function InstallationMerchandiseChecksCard({
       return;
     }
 
-    const label = row.delivery_note.trim()
-      ? `albarán ${row.delivery_note.trim()}`
-      : 'este cotejo';
-    if (!window.confirm(`¿Eliminar el cotejo de mercancía (${label})?`)) {
-      return;
-    }
+    setPendingDeleteRow(row);
+  };
 
+  const confirmRemoveBlock = async () => {
+    if (!pendingDeleteRow) return;
+    const row = pendingDeleteRow;
     const nextRows = rows.filter((r) => r.id !== row.id);
+    setPendingDeleteRow(null);
     await persistChecks(
       nextRows,
       `Cotejo de mercancía eliminado${row.delivery_note.trim() ? ` · Albarán ${row.delivery_note.trim()}` : ''}`,
@@ -984,6 +986,27 @@ function InstallationMerchandiseChecksCard({
           </button>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(pendingDeleteRow)}
+        title="Eliminar cotejo de mercancía"
+        subtitle={
+          pendingDeleteRow?.delivery_note.trim()
+            ? `Albarán ${pendingDeleteRow.delivery_note.trim()}`
+            : undefined
+        }
+        description={`¿Seguro que quieres eliminar el cotejo de mercancía (${
+          pendingDeleteRow?.delivery_note.trim()
+            ? `albarán ${pendingDeleteRow.delivery_note.trim()}`
+            : 'este registro'
+        })?`}
+        warningNote="Se guardará un registro de la eliminación en el historial del parte."
+        confirmLabel="Eliminar cotejo"
+        tone="danger"
+        isLoading={savingRowId !== null}
+        onCancel={() => setPendingDeleteRow(null)}
+        onConfirm={confirmRemoveBlock}
+      />
     </div>
   );
 }
@@ -1308,6 +1331,41 @@ function InstallationScheduleCard({
   );
 }
 
+export function InstallationScheduleSection({
+  task,
+  currentUser,
+  isDeleted,
+  onChanged,
+  onFeedback,
+}: {
+  task: Task;
+  currentUser: Profile;
+  isDeleted: boolean;
+  onChanged: () => Promise<void>;
+  onFeedback: (msg: string) => void;
+}) {
+  const savedScheduledDates = getEffectiveInstallationScheduledDates(task);
+  const savedSuggestedDates = getEffectiveInstallationSuggestedDates(task);
+  const scheduleKey = JSON.stringify({
+    sched: savedScheduledDates,
+    sugg: savedSuggestedDates,
+    time: normalizeOptionalTime(task.scheduled_time),
+  });
+
+  return (
+    <InstallationScheduleCard
+      key={scheduleKey}
+      task={task}
+      scheduledDates={savedScheduledDates}
+      suggestedDates={savedSuggestedDates}
+      currentUser={currentUser}
+      isDeleted={isDeleted}
+      onChanged={onChanged}
+      onFeedback={onFeedback}
+    />
+  );
+}
+
 export function InstallationWorkflowSection({
   task,
   orderAttachments,
@@ -1412,13 +1470,6 @@ export function InstallationWorkflowSection({
   const productsKey = JSON.stringify(savedProducts);
   const effectiveChecks = getEffectiveMerchandiseChecks(task);
   const checksKey = JSON.stringify(effectiveChecks);
-  const savedScheduledDates = getEffectiveInstallationScheduledDates(task);
-  const savedSuggestedDates = getEffectiveInstallationSuggestedDates(task);
-  const scheduleKey = JSON.stringify({
-    sched: savedScheduledDates,
-    sugg: savedSuggestedDates,
-    time: normalizeOptionalTime(task.scheduled_time),
-  });
 
   const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
 
@@ -1480,19 +1531,7 @@ export function InstallationWorkflowSection({
         }
       />
 
-      {/* 3. Planificación multi-día para la instalación */}
-      <InstallationScheduleCard
-        key={scheduleKey}
-        task={task}
-        scheduledDates={savedScheduledDates}
-        suggestedDates={savedSuggestedDates}
-        currentUser={currentUser}
-        isDeleted={isDeleted}
-        onChanged={onChanged}
-        onFeedback={onFeedback}
-      />
-
-      {/* 4. Checklist: Cotejo de mercancía con múltiples albaranes */}
+      {/* 3. Checklist: Cotejo de mercancía con múltiples albaranes */}
       <InstallationMerchandiseChecksCard
         key={checksKey}
         task={task}

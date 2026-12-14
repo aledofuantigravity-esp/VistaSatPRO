@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { CxcMetersSection } from '@/components/tasks/CxcMetersSection';
 import {
+  InstallationScheduleSection,
   InstallationWorkflowSection,
   isInstallationOrderAttachment,
   isInterestDocumentAttachment,
@@ -908,6 +909,18 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       />
 
       <TaskDatesSummarySection task={task} />
+
+      {taskType === 'installation' && (
+        <div id="sec-installation-schedule" className="scroll-mt-24">
+          <InstallationScheduleSection
+            task={task}
+            currentUser={profile}
+            isDeleted={isDeleted}
+            onChanged={() => load(true)}
+            onFeedback={showTempMessage}
+          />
+        </div>
+      )}
 
       {/* Índice rápido clicable: 1 fila deslizable en móvil, envolvente en escritorio */}
       <nav

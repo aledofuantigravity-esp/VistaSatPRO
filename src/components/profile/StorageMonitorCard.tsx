@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { resolveDepartment } from '@/lib/departments';
 import {
   formatBytesEs,
@@ -24,11 +25,30 @@ import type { Profile } from '@/types/database';
 
 interface StorageMonitorCardProps {
   profile: Profile;
+  embedded?: boolean;
 }
 
 type ActiveTab = 'trash' | 'heavy' | 'orphans';
 
-export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
+interface PendingCleanupConfirm {
+  payload: StorageCleanupActionRequest;
+  title: string;
+  subtitle: string;
+  description: string;
+  details: string[];
+  warningNote: string;
+  confirmLabel: string;
+}
+
+function summarizeSelectedLabels(items: string[], maxItems = 5): string[] {
+  if (items.length <= maxItems) return items;
+  return [...items.slice(0, maxItems), `… y ${items.length - maxItems} elemento(s) más`];
+}
+
+export function StorageMonitorCard({
+  profile,
+  embedded = false,
+}: StorageMonitorCardProps) {
   const isAdmin = profile.role === 'admin';
   const isCoord = profile.role === 'coordinator';
   const canView = isAdmin || isCoord;
@@ -39,6 +59,7 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('trash');
+  const [pendingCleanup, setPendingCleanup] = useState<PendingCleanupConfirm | null>(null);
 
   const [selectedTrashIds, setSelectedTrashIds] = useState<string[]>([]);
   const [selectedAttachmentIds, setSelectedAttachmentIds] = useState<string[]>([]);
@@ -73,13 +94,8 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
     }
   };
 
-  const runManualCleanup = async (
-    payload: StorageCleanupActionRequest,
-    confirmText: string
-  ) => {
-    if (typeof window !== 'undefined' && !window.confirm(confirmText)) {
-      return;
-    }
+  const executePendingCleanup = async () => {
+    if (!pendingCleanup) return;
     setExecuting(true);
     setError(null);
     setFeedback(null);
@@ -87,19 +103,95 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
       const res = await fetch('/api/admin/storage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(pendingCleanup.payload),
       });
       const json = (await res.json()) as StorageCleanupActionResult & { error?: string };
       if (!res.ok) {
         throw new Error(json.error || 'No se pudo ejecutar la limpieza manual.');
       }
+      setPendingCleanup(null);
       setFeedback(json.message);
       await analyzeStorage();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al eliminar elementos.');
+      setPendingCleanup(null);
     } finally {
       setExecuting(false);
     }
+  };
+
+  const openPurgeTrashConfirm = () => {
+    if (!report || selectedTrashIds.length === 0) return;
+    const selectedItems = report.oldTrashCandidates.filter((t) =>
+      selectedTrashIds.includes(t.taskId)
+    );
+    const totalBytes = selectedItems.reduce((acc, t) => acc + t.estimatedBytes, 0);
+    setPendingCleanup({
+      payload: {
+        action: 'purge_old_trash',
+        confirm: true,
+        taskIds: selectedTrashIds,
+      },
+      title: 'Purgar partes de la papelera',
+      subtitle: `${selectedItems.length} parte(s) · ~${formatBytesEs(totalBytes)} en adjuntos`,
+      description: `Se eliminarán definitivamente ${selectedItems.length} parte(s) seleccionados de la papelera junto con todos sus archivos adjuntos y firmas asociadas.`,
+      details: summarizeSelectedLabels(
+        selectedItems.map(
+          (t) => `${t.code} · ${t.customerName} (${formatBytesEs(t.estimatedBytes)})`
+        )
+      ),
+      warningNote:
+        'Esta acción es irreversible: los partes seleccionados dejarán de existir y no podrán restaurarse.',
+      confirmLabel: `Purgar (${selectedItems.length})`,
+    });
+  };
+
+  const openDeleteAttachmentsConfirm = () => {
+    if (!report || selectedAttachmentIds.length === 0) return;
+    const selectedItems = report.heavyAttachments.filter((a) =>
+      selectedAttachmentIds.includes(a.id)
+    );
+    const totalBytes = selectedItems.reduce((acc, a) => acc + a.fileSize, 0);
+    setPendingCleanup({
+      payload: {
+        action: 'delete_attachments',
+        confirm: true,
+        attachmentIds: selectedAttachmentIds,
+      },
+      title: 'Eliminar archivos adjuntos',
+      subtitle: `${selectedItems.length} archivo(s) · ${formatBytesEs(totalBytes)} a liberar`,
+      description: `Se eliminarán manualmente ${selectedItems.length} archivo(s) adjunto(s) del almacenamiento. Los partes correspondientes permanecerán intactos.`,
+      details: summarizeSelectedLabels(
+        selectedItems.map(
+          (a) => `${a.fileName} · ${a.taskCode} (${formatBytesEs(a.fileSize)})`
+        )
+      ),
+      warningNote: 'Los archivos borrados no podrán recuperarse desde la ficha del parte.',
+      confirmLabel: `Borrar adjuntos (${selectedItems.length})`,
+    });
+  };
+
+  const openDeleteOrphansConfirm = () => {
+    if (!report || selectedOrphanPaths.length === 0) return;
+    const selectedItems = report.orphanFiles.filter((o) =>
+      selectedOrphanPaths.includes(o.path)
+    );
+    const totalBytes = selectedItems.reduce((acc, o) => acc + o.fileSize, 0);
+    setPendingCleanup({
+      payload: {
+        action: 'delete_orphan_files',
+        confirm: true,
+        paths: selectedOrphanPaths,
+      },
+      title: 'Eliminar archivos huérfanos',
+      subtitle: `${selectedItems.length} archivo(s) · ${formatBytesEs(totalBytes)} a liberar`,
+      description: `Se eliminarán del bucket Storage los ${selectedItems.length} archivo(s) huérfano(s) seleccionados. Ninguno está enlazado a partes ni firmas en la base de datos.`,
+      details: summarizeSelectedLabels(
+        selectedItems.map((o) => `${o.fileName} (${formatBytesEs(o.fileSize)})`)
+      ),
+      warningNote: 'Se eliminarán físicamente del bucket Storage de Supabase.',
+      confirmLabel: `Borrar huérfanos (${selectedItems.length})`,
+    });
   };
 
   const effectiveUsedBytes =
@@ -112,13 +204,25 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
     : 0;
 
   return (
-    <div className="bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-border pb-3">
+    <div
+      className={
+        embedded
+          ? 'space-y-4'
+          : 'bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60'
+      }
+    >
+      <div
+        className={`flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 ${
+          embedded ? '' : 'border-b border-border pb-3'
+        }`}
+      >
         <div>
-          <h2 className="font-bold text-navy flex items-center gap-2">
-            <HardDrive size={18} className="text-magenta" /> Monitor de Almacenamiento y Limpieza Manual
-          </h2>
-          <p className="text-xs text-mid-grey mt-0.5">
+          {!embedded && (
+            <h2 className="font-bold text-navy flex items-center gap-2">
+              <HardDrive size={18} className="text-magenta" /> Monitor de Almacenamiento y Limpieza Manual
+            </h2>
+          )}
+          <p className={`text-xs text-mid-grey ${embedded ? '' : 'mt-0.5'}`}>
             Ámbito: <strong className="text-charcoal">{scopeLabel}</strong> · Referencia Supabase Free Tier (1 GB)
           </p>
         </div>
@@ -335,16 +439,7 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
                       size="sm"
                       disabled={selectedTrashIds.length === 0}
                       isLoading={executing}
-                      onClick={() =>
-                        runManualCleanup(
-                          {
-                            action: 'purge_old_trash',
-                            confirm: true,
-                            taskIds: selectedTrashIds,
-                          },
-                          `¿Eliminar DEFINITIVAMENTE ${selectedTrashIds.length} parte(s) seleccionados de la papelera y sus archivos en Storage? Esta acción no se puede deshacer.`
-                        )
-                      }
+                      onClick={openPurgeTrashConfirm}
                     >
                       <Trash2 size={14} /> Purgar seleccionados ({selectedTrashIds.length})
                     </Button>
@@ -429,16 +524,7 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
                       size="sm"
                       disabled={selectedAttachmentIds.length === 0}
                       isLoading={executing}
-                      onClick={() =>
-                        runManualCleanup(
-                          {
-                            action: 'delete_attachments',
-                            confirm: true,
-                            attachmentIds: selectedAttachmentIds,
-                          },
-                          `¿Eliminar manualmente ${selectedAttachmentIds.length} archivo(s) adjunto(s) seleccionados? Los partes seguirán existiendo sin esos adjuntos.`
-                        )
-                      }
+                      onClick={openDeleteAttachmentsConfirm}
                     >
                       <Trash2 size={14} /> Borrar adjuntos ({selectedAttachmentIds.length})
                     </Button>
@@ -513,16 +599,7 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
                       size="sm"
                       disabled={selectedOrphanPaths.length === 0}
                       isLoading={executing}
-                      onClick={() =>
-                        runManualCleanup(
-                          {
-                            action: 'delete_orphan_files',
-                            confirm: true,
-                            paths: selectedOrphanPaths,
-                          },
-                          `¿Eliminar del bucket Storage los ${selectedOrphanPaths.length} archivo(s) huérfano(s) seleccionados?`
-                        )
-                      }
+                      onClick={openDeleteOrphansConfirm}
                     >
                       <Trash2 size={14} /> Borrar huérfanos ({selectedOrphanPaths.length})
                     </Button>
@@ -533,6 +610,20 @@ export function StorageMonitorCard({ profile }: StorageMonitorCardProps) {
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(pendingCleanup)}
+        title={pendingCleanup?.title || ''}
+        subtitle={pendingCleanup?.subtitle}
+        description={pendingCleanup?.description || ''}
+        details={pendingCleanup?.details}
+        warningNote={pendingCleanup?.warningNote}
+        confirmLabel={pendingCleanup?.confirmLabel || 'Confirmar'}
+        tone="danger"
+        isLoading={executing}
+        onCancel={() => setPendingCleanup(null)}
+        onConfirm={executePendingCleanup}
+      />
     </div>
   );
 }

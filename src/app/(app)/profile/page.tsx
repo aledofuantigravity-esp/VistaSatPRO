@@ -1,17 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Bell,
   BellRing,
   BookOpen,
   Check,
   ChevronDown,
-  ChevronUp,
   DatabaseBackup,
   Download,
   ExternalLink,
+  HardDrive,
   History,
   KeyRound,
   LogOut,
@@ -69,6 +69,89 @@ function ProfileContent() {
   );
 }
 
+type ProfileSectionId =
+  | 'personal'
+  | 'notifications'
+  | 'security'
+  | 'devices'
+  | 'activity'
+  | 'backup'
+  | 'storage'
+  | 'pwa';
+
+const SCOPE_LABELS: Record<NotificationPreferences['scope'], string> = {
+  all: 'Todos los partes',
+  assigned_or_created: 'Asignados o creados',
+  assigned_only: 'Solo asignados',
+  none: 'Silenciado',
+};
+
+function ProfileAccordionCard({
+  icon,
+  title,
+  subtitle,
+  badge,
+  isOpen,
+  onToggle,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  badge?: { label: string; className: string };
+  isOpen: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={`bg-white rounded-md shadow-card border transition-colors ${
+        isOpen
+          ? 'border-navy/35 border-l-4 border-l-magenta'
+          : 'border-border/60 hover:border-navy/30'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left"
+      >
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-sm bg-off-white border border-border/70 flex items-center justify-center flex-shrink-0">
+            {icon}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-charcoal truncate">
+                {title}
+              </h2>
+              {badge && (
+                <span
+                  className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-sm whitespace-nowrap ${badge.className}`}
+                >
+                  {badge.label}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-mid-grey truncate mt-0.5">{subtitle}</p>
+          </div>
+        </div>
+        <ChevronDown
+          size={18}
+          className={`text-mid-grey flex-shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-navy' : ''
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="px-4 sm:px-5 pb-5 pt-3 border-t border-border/70">{children}</div>
+      )}
+    </div>
+  );
+}
+
 function ProfileContentInner({
   profile,
   signOut,
@@ -115,7 +198,11 @@ function ProfileContentInner({
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
-  const [showMyActivity, setShowMyActivity] = useState(false);
+  const [openSection, setOpenSection] = useState<ProfileSectionId | null>(null);
+
+  const toggleSection = (sectionId: ProfileSectionId) => {
+    setOpenSection((prev) => (prev === sectionId ? null : sectionId));
+  };
 
   const handleDownloadAdminBackup = async () => {
     if (profile.role !== 'admin') return;
@@ -319,10 +406,16 @@ function ProfileContentInner({
     }
   };
 
+  const scopeSummaryLabel = SCOPE_LABELS[notifPrefs.scope] || 'Configurado';
+  const pushSummaryLabel = notifPrefs.push_enabled ? 'Push activo' : 'Push desactivado';
+  const storageScopeText = isAdmin
+    ? 'Ámbito global (Tech + Project + huérfanos)'
+    : `Departamento ${resolveDepartment(profile.department) === 'tech' ? 'Tech SAT' : 'Project'}`;
+
   return (
-    <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-2xl mx-auto space-y-4">
       {/* Tarjeta cabecera de usuario */}
-      <div className="bg-navy text-white rounded-md p-5 flex items-center gap-4 shadow-card">
+      <div className="bg-navy text-white rounded-md p-5 flex items-center gap-4 shadow-card border-b-4 border-magenta">
         <div className="w-14 h-14 rounded-full bg-magenta flex items-center justify-center text-xl font-bold flex-shrink-0">
           {profile.full_name.slice(0, 2).toUpperCase()}
         </div>
@@ -335,395 +428,408 @@ function ProfileContentInner({
         </div>
       </div>
 
-      {/* Formulario de datos y nivel de notificaciones (Decisión 2) */}
-      <form
-        onSubmit={handleSaveProfile}
-        className="bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60"
-      >
-        <div className="flex items-center gap-2 border-b border-border pb-3">
-          <UserIcon size={18} className="text-navy" />
-          <h2 className="text-base font-bold text-charcoal">Datos Personales</h2>
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-dark-grey mb-1">
-            Nombre completo
-          </label>
-          <input
-            type="text"
-            required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-dark-grey mb-1">
-            Teléfono de contacto
-          </label>
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+34 600 000 000"
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
-          />
-        </div>
-
-        {savedMsg && (
-          <div className="p-3 bg-success/10 border-l-4 border-success text-xs font-semibold text-success flex items-center gap-2">
-            <Check size={15} /> {savedMsg}
-          </div>
-        )}
-
-        <Button type="submit" isLoading={saving} className="w-full sm:w-auto">
-          Guardar datos personales
-        </Button>
-      </form>
-
-      {/* Preferencias detalladas de notificaciones y Push (editable para Admin/Coordinador) */}
-      <div className="bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <Bell size={18} className="text-magenta" />
-            <h2 className="text-base font-bold text-charcoal">
-              Configuración de Notificaciones y Push
-            </h2>
-          </div>
-          {(isAdmin || profile.role === 'coordinator') && (
-            <Link
-              href="/users"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-navy text-white hover:bg-navy-dark rounded-sm"
-            >
-              <Shield size={13} />{' '}
-              {isAdmin ? 'Gestionar equipo en Usuarios' : 'Ver equipo en Usuarios'}
-            </Link>
-          )}
-        </div>
-
-        <NotificationPreferencesEditor
-          value={notifPrefs}
-          onChange={setNotifPrefs}
-          readOnly={!canEditOwnNotifications}
-          showMorningDigest={profile.role !== 'technician'}
-          targetDepartment={
-            profile?.role === 'admin' ? null : resolveDepartment(profile?.department)
-          }
-        />
-
-        {canEditOwnNotifications && (
-          <div className="space-y-3 pt-2 border-t border-border/60">
-            {notifErrorMsg && (
-              <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs font-semibold text-danger">
-                {notifErrorMsg}
-              </div>
-            )}
-            {notifSavedMsg && (
-              <div className="p-3 bg-success/10 border-l-4 border-success text-xs font-semibold text-success flex items-center gap-2">
-                <Check size={15} /> {notifSavedMsg}
-              </div>
-            )}
-            <Button
-              type="button"
-              onClick={handleSaveNotifications}
-              isLoading={savingNotifs}
-              className="w-full sm:w-auto"
-            >
-              Guardar preferencias de notificaciones
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Seguridad — Cambiar contraseña */}
-      <form
-        onSubmit={handleChangePassword}
-        className="bg-white rounded-md shadow-card p-5 space-y-4 border border-border/60"
-      >
-        <div className="flex items-center gap-2 border-b border-border pb-3">
-          <KeyRound size={18} className="text-navy" />
-          <h2 className="text-base font-bold text-charcoal">Seguridad y Contraseña</h2>
-        </div>
-
-        <div>
-          <label className="block text-sm font-semibold text-dark-grey mb-1">
-            Contraseña actual *
-          </label>
-          <input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="••••••••"
-            className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
-          />
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-          <div>
-            <label className="block text-sm font-semibold text-dark-grey mb-1">
-              Nueva contraseña *
-            </label>
-            <input
-              type="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="••••••••••"
-              className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold text-dark-grey mb-1">
-              Confirmar contraseña *
-            </label>
-            <input
-              type="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••••"
-              className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
-            />
-          </div>
-        </div>
-
-        <p className="text-xs text-mid-grey">
-          Mínimo 10 caracteres, combinando letras y números.
-        </p>
-
-        {passMsg && (
-          <div
-            className={`p-3 border-l-4 text-xs font-semibold ${
-              passMsg.type === 'ok'
-                ? 'bg-success/10 border-success text-success'
-                : 'bg-danger/10 border-danger text-danger'
-            }`}
-          >
-            {passMsg.text}
-          </div>
-        )}
-
-        <Button type="submit" variant="primary" isLoading={changingPass} className="w-full sm:w-auto">
-          Actualizar contraseña
-        </Button>
-      </form>
-
-      {/* Dispositivos Push (vinculación de dispositivo propio para entrega con la app cerrada) */}
-      <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-          <div className="flex items-center gap-2">
-            <Smartphone size={18} className="text-magenta" />
-            <h2 className="text-base font-bold text-charcoal">
-              Dispositivos Push vinculados ({subs.length})
-            </h2>
-          </div>
-          {isCurrentDeviceLinked ? (
-            <span className="px-2 py-0.5 text-[11px] font-bold uppercase bg-success/15 text-success rounded-sm">
-              Este dispositivo activo
-            </span>
-          ) : (
-            <span className="px-2 py-0.5 text-[11px] font-bold uppercase bg-amber-100 text-amber-800 rounded-sm">
-              Este dispositivo sin vincular
-            </span>
-          )}
-        </div>
-
-        <p className="text-xs text-mid-grey leading-relaxed">
-          Si has cambiado de móvil o ordenador, activa las notificaciones Push aquí para vincular
-          este dispositivo y recibir alertas <strong>aunque tengas la aplicación cerrada</strong>.
-          Las reglas sobre qué tipos de aviso recibes las sigue gestionando el Administrador.
-        </p>
-
-        {!notifPrefs.push_enabled && (
-          <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-xs text-charcoal">
-            Puedes vincular este dispositivo ahora, pero actualmente el Administrador tiene
-            desactivado el canal Push para tu usuario.
-          </div>
-        )}
-
-        {pushSupportStatus === 'ios_requires_install' && (
-          <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-dark-grey">
-            <strong>iPhone / iPad:</strong> para recibir avisos con la app cerrada, pulsa{' '}
-            <em>Compartir → Añadir a pantalla de inicio</em> en Safari y abre VistaSatPRO desde el
-            icono instalado.
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="accent"
-            size="sm"
-            isLoading={activatingPush}
-            onClick={() => handleActivatePushDevice(true)}
-          >
-            <BellRing size={15} />{' '}
-            {isCurrentDeviceLinked
-              ? 'Re-vincular este dispositivo'
-              : 'Activar Push en este dispositivo'}
-          </Button>
-
-          {subs.length > 0 && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              isLoading={testingPush}
-              onClick={handleTestPush}
-            >
-              <Send size={14} /> Probar Push
-            </Button>
-          )}
-        </div>
-
-        {pushFeedback && (
-          <div
-            className={`p-3 border-l-4 text-xs font-semibold ${
-              pushFeedback.type === 'ok'
-                ? 'bg-success/10 border-success text-success'
-                : 'bg-danger/10 border-danger text-danger'
-            }`}
-          >
-            {pushFeedback.text}
-          </div>
-        )}
-
-        {subs.length === 0 ? (
-          <p className="text-xs text-mid-grey bg-off-white p-3 border border-border rounded-sm">
-            No hay dispositivos Push vinculados actualmente a tu cuenta.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {subs.map((sub) => {
-              const isThisDevice = Boolean(currentEndpoint && sub.endpoint === currentEndpoint);
-              return (
-                <div
-                  key={sub.id}
-                  className="flex items-center justify-between gap-2.5 p-2.5 bg-off-white border border-border rounded-sm"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Smartphone size={16} className="text-navy flex-shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-charcoal truncate flex items-center gap-1.5">
-                        {sub.device_label || 'Dispositivo registrado'}
-                        {isThisDevice && (
-                          <span className="text-[10px] px-1.5 py-0.5 bg-success/15 text-success rounded-xs uppercase">
-                            Actual
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-mid-grey">
-                        Activo desde {new Date(sub.created_at).toLocaleDateString('es-ES')}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveDevice(sub.id)}
-                    className="p-1.5 text-mid-grey hover:text-danger flex-shrink-0"
-                    aria-label={`Desvincular ${sub.device_label || 'dispositivo'}`}
-                    title="Desvincular dispositivo antiguo"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Mi actividad reciente (últimas 20 acciones del propio usuario) */}
-      <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <History size={18} className="text-magenta flex-shrink-0" />
+      {/* Acordeón compacto de configuración (plegado por defecto para evitar scroll largo) */}
+      <div className="space-y-2.5">
+        {/* 1. Datos Personales */}
+        <ProfileAccordionCard
+          icon={<UserIcon size={18} className="text-navy" />}
+          title="Datos Personales"
+          subtitle={`${profile.full_name} · ${profile.phone?.trim() || 'Sin teléfono de contacto'}`}
+          isOpen={openSection === 'personal'}
+          onToggle={() => toggleSection('personal')}
+        >
+          <form onSubmit={handleSaveProfile} className="space-y-4">
             <div>
-              <h2 className="text-base font-bold text-charcoal">
-                Mi actividad reciente (últimas 20 acciones)
-              </h2>
-              <p className="text-xs text-mid-grey">
-                Consulta qué actuaciones has realizado y pulsa cualquiera para ir directo al parte correspondiente.
-              </p>
+              <label className="block text-sm font-semibold text-dark-grey mb-1">
+                Nombre completo
+              </label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+              />
             </div>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setShowMyActivity((prev) => !prev)}
-          >
-            {showMyActivity ? (
-              <>
-                <ChevronUp size={14} /> Ocultar
-              </>
-            ) : (
-              <>
-                <ChevronDown size={14} /> Ver mis últimas 20 acciones
-              </>
-            )}
-          </Button>
-        </div>
 
-        {showMyActivity && (
-          <div className="pt-3 border-t border-border">
-            <UserActivityTimeline targetUser={profile} viewer={profile} compact />
-          </div>
-        )}
-      </div>
-
-      {/* Copia de seguridad global (solo Administradores) */}
-      {profile.role === 'admin' && (
-        <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
-          <div className="flex items-center gap-2 border-b border-border pb-3">
-            <DatabaseBackup size={18} className="text-magenta" />
             <div>
-              <h2 className="text-base font-bold text-charcoal">
-                Copia de Seguridad Global (Admin)
-              </h2>
-              <p className="text-xs text-mid-grey">
+              <label className="block text-sm font-semibold text-dark-grey mb-1">
+                Teléfono de contacto
+              </label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+34 600 000 000"
+                className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+
+            {savedMsg && (
+              <div className="p-3 bg-success/10 border-l-4 border-success text-xs font-semibold text-success flex items-center gap-2">
+                <Check size={15} /> {savedMsg}
+              </div>
+            )}
+
+            <Button type="submit" isLoading={saving} className="w-full sm:w-auto">
+              Guardar datos personales
+            </Button>
+          </form>
+        </ProfileAccordionCard>
+
+        {/* 2. Configuración de Notificaciones y Push */}
+        <ProfileAccordionCard
+          icon={<Bell size={18} className="text-magenta" />}
+          title="Configuración de Notificaciones y Push"
+          subtitle={`${scopeSummaryLabel} · ${pushSummaryLabel}`}
+          isOpen={openSection === 'notifications'}
+          onToggle={() => toggleSection('notifications')}
+        >
+          <div className="space-y-4">
+            {(isAdmin || profile.role === 'coordinator') && (
+              <div className="flex justify-end">
+                <Link
+                  href="/users"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-navy text-white hover:bg-navy-dark rounded-sm"
+                >
+                  <Shield size={13} />{' '}
+                  {isAdmin ? 'Gestionar equipo en Usuarios' : 'Ver equipo en Usuarios'}
+                </Link>
+              </div>
+            )}
+
+            <NotificationPreferencesEditor
+              value={notifPrefs}
+              onChange={setNotifPrefs}
+              readOnly={!canEditOwnNotifications}
+              showMorningDigest={profile.role !== 'technician'}
+              targetDepartment={
+                profile?.role === 'admin' ? null : resolveDepartment(profile?.department)
+              }
+            />
+
+            {canEditOwnNotifications && (
+              <div className="space-y-3 pt-2 border-t border-border/60">
+                {notifErrorMsg && (
+                  <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs font-semibold text-danger">
+                    {notifErrorMsg}
+                  </div>
+                )}
+                {notifSavedMsg && (
+                  <div className="p-3 bg-success/10 border-l-4 border-success text-xs font-semibold text-success flex items-center gap-2">
+                    <Check size={15} /> {notifSavedMsg}
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  onClick={handleSaveNotifications}
+                  isLoading={savingNotifs}
+                  className="w-full sm:w-auto"
+                >
+                  Guardar preferencias de notificaciones
+                </Button>
+              </div>
+            )}
+          </div>
+        </ProfileAccordionCard>
+
+        {/* 3. Seguridad y Contraseña */}
+        <ProfileAccordionCard
+          icon={<KeyRound size={18} className="text-navy" />}
+          title="Seguridad y Contraseña"
+          subtitle="Actualiza tu contraseña de acceso (mín. 10 caracteres)"
+          isOpen={openSection === 'security'}
+          onToggle={() => toggleSection('security')}
+        >
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            <div>
+              <label className="block text-sm font-semibold text-dark-grey mb-1">
+                Contraseña actual *
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="block text-sm font-semibold text-dark-grey mb-1">
+                  Nueva contraseña *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={10}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••••"
+                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-dark-grey mb-1">
+                  Confirmar contraseña *
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={10}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••••"
+                  className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal focus:outline-none focus:ring-2 focus:ring-navy"
+                />
+              </div>
+            </div>
+
+            <p className="text-xs text-mid-grey">
+              Mínimo 10 caracteres, combinando letras y números.
+            </p>
+
+            {passMsg && (
+              <div
+                className={`p-3 border-l-4 text-xs font-semibold ${
+                  passMsg.type === 'ok'
+                    ? 'bg-success/10 border-success text-success'
+                    : 'bg-danger/10 border-danger text-danger'
+                }`}
+              >
+                {passMsg.text}
+              </div>
+            )}
+
+            <Button type="submit" variant="primary" isLoading={changingPass} className="w-full sm:w-auto">
+              Actualizar contraseña
+            </Button>
+          </form>
+        </ProfileAccordionCard>
+
+        {/* 4. Dispositivos Push vinculados */}
+        <ProfileAccordionCard
+          icon={<Smartphone size={18} className="text-magenta" />}
+          title={`Dispositivos Push vinculados (${subs.length})`}
+          subtitle="Vincula este móvil o PC para recibir alertas con la app cerrada"
+          badge={
+            isCurrentDeviceLinked
+              ? { label: 'Este dispositivo activo', className: 'bg-success/15 text-success' }
+              : { label: 'Sin vincular', className: 'bg-amber-100 text-amber-800' }
+          }
+          isOpen={openSection === 'devices'}
+          onToggle={() => toggleSection('devices')}
+        >
+          <div className="space-y-3">
+            <p className="text-xs text-mid-grey leading-relaxed">
+              Si has cambiado de móvil o ordenador, activa las notificaciones Push aquí para vincular
+              este dispositivo y recibir alertas <strong>aunque tengas la aplicación cerrada</strong>.
+              Las reglas sobre qué tipos de aviso recibes las sigue gestionando el Administrador.
+            </p>
+
+            {!notifPrefs.push_enabled && (
+              <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-xs text-charcoal">
+                Puedes vincular este dispositivo ahora, pero actualmente el Administrador tiene
+                desactivado el canal Push para tu usuario.
+              </div>
+            )}
+
+            {pushSupportStatus === 'ios_requires_install' && (
+              <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-dark-grey">
+                <strong>iPhone / iPad:</strong> para recibir avisos con la app cerrada, pulsa{' '}
+                <em>Compartir → Añadir a pantalla de inicio</em> en Safari y abre VistaSatPRO desde el
+                icono instalado.
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="accent"
+                size="sm"
+                isLoading={activatingPush}
+                onClick={() => handleActivatePushDevice(true)}
+              >
+                <BellRing size={15} />{' '}
+                {isCurrentDeviceLinked
+                  ? 'Re-vincular este dispositivo'
+                  : 'Activar Push en este dispositivo'}
+              </Button>
+
+              {subs.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={testingPush}
+                  onClick={handleTestPush}
+                >
+                  <Send size={14} /> Probar Push
+                </Button>
+              )}
+            </div>
+
+            {pushFeedback && (
+              <div
+                className={`p-3 border-l-4 text-xs font-semibold ${
+                  pushFeedback.type === 'ok'
+                    ? 'bg-success/10 border-success text-success'
+                    : 'bg-danger/10 border-danger text-danger'
+                }`}
+              >
+                {pushFeedback.text}
+              </div>
+            )}
+
+            {subs.length === 0 ? (
+              <p className="text-xs text-mid-grey bg-off-white p-3 border border-border rounded-sm">
+                No hay dispositivos Push vinculados actualmente a tu cuenta.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {subs.map((sub) => {
+                  const isThisDevice = Boolean(currentEndpoint && sub.endpoint === currentEndpoint);
+                  return (
+                    <div
+                      key={sub.id}
+                      className="flex items-center justify-between gap-2.5 p-2.5 bg-off-white border border-border rounded-sm"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Smartphone size={16} className="text-navy flex-shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-charcoal truncate flex items-center gap-1.5">
+                            {sub.device_label || 'Dispositivo registrado'}
+                            {isThisDevice && (
+                              <span className="text-[10px] px-1.5 py-0.5 bg-success/15 text-success rounded-xs uppercase">
+                                Actual
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-mid-grey">
+                            Activo desde {new Date(sub.created_at).toLocaleDateString('es-ES')}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDevice(sub.id)}
+                        className="p-1.5 text-mid-grey hover:text-danger flex-shrink-0"
+                        aria-label={`Desvincular ${sub.device_label || 'dispositivo'}`}
+                        title="Desvincular dispositivo antiguo"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </ProfileAccordionCard>
+
+        {/* 5. Mi actividad reciente */}
+        <ProfileAccordionCard
+          icon={<History size={18} className="text-magenta" />}
+          title="Mi actividad reciente (últimas 20 acciones)"
+          subtitle="Consulta tus últimos cambios y pulsa para ir directo al parte"
+          isOpen={openSection === 'activity'}
+          onToggle={() => toggleSection('activity')}
+        >
+          <UserActivityTimeline targetUser={profile} viewer={profile} compact />
+        </ProfileAccordionCard>
+
+        {/* 6. Copia de seguridad global (solo Administradores) */}
+        {profile.role === 'admin' && (
+          <ProfileAccordionCard
+            icon={<DatabaseBackup size={18} className="text-magenta" />}
+            title="Copia de Seguridad Global (Admin)"
+            subtitle="Descarga en JSON todos los partes, clientes, equipos, productos y usuarios"
+            isOpen={openSection === 'backup'}
+            onToggle={() => toggleSection('backup')}
+          >
+            <div className="space-y-3">
+              <p className="text-xs text-mid-grey leading-relaxed">
                 Descarga en 1 clic un respaldo completo en JSON con todos los partes (incluyendo Papelera), clientes, Parque / Reparaciones, catálogo de productos y usuarios.
               </p>
+              {backupFeedback && (
+                <p
+                  className={`text-xs px-3 py-2 border-l-4 rounded-xs ${
+                    backupFeedback.type === 'ok'
+                      ? 'bg-emerald-50 border-success text-charcoal'
+                      : 'bg-red-50 border-danger text-danger'
+                  }`}
+                >
+                  {backupFeedback.text}
+                </p>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                isLoading={exportingBackup}
+                onClick={handleDownloadAdminBackup}
+              >
+                <DatabaseBackup size={14} /> Descargar Backup Completo (.json)
+              </Button>
             </div>
-          </div>
-          {backupFeedback && (
-            <p
-              className={`text-xs px-3 py-2 border-l-4 rounded-xs ${
-                backupFeedback.type === 'ok'
-                  ? 'bg-emerald-50 border-success text-charcoal'
-                  : 'bg-red-50 border-danger text-danger'
-              }`}
-            >
-              {backupFeedback.text}
+          </ProfileAccordionCard>
+        )}
+
+        {/* 7. Monitor de almacenamiento y limpieza manual (Admin / Coordinador) */}
+        {(profile.role === 'admin' || profile.role === 'coordinator') && (
+          <ProfileAccordionCard
+            icon={<HardDrive size={18} className="text-magenta" />}
+            title="Monitor de Almacenamiento y Limpieza Manual"
+            subtitle={`${storageScopeText} · Control 100% manual`}
+            isOpen={openSection === 'storage'}
+            onToggle={() => toggleSection('storage')}
+          >
+            <StorageMonitorCard profile={profile} embedded />
+          </ProfileAccordionCard>
+        )}
+
+        {/* 8. Instalación como App (PWA) */}
+        <ProfileAccordionCard
+          icon={<Download size={18} className="text-navy" />}
+          title="Instalación como App (PWA)"
+          subtitle={
+            isInstalled
+              ? 'Ejecutándose como aplicación instalada en este dispositivo'
+              : isIOSBrowser
+              ? 'En iPhone: usa Compartir → Añadir a pantalla de inicio en Safari'
+              : 'Instala VistaSatPRO en la pantalla de inicio para acceso directo'
+          }
+          badge={
+            isInstalled
+              ? { label: 'Instalada', className: 'bg-success/15 text-success' }
+              : undefined
+          }
+          isOpen={openSection === 'pwa'}
+          onToggle={() => toggleSection('pwa')}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-mid-grey">
+              {isInstalled
+                ? 'Ejecutándose en modo nativo instalado (standalone).'
+                : isIOSBrowser
+                ? 'En iPhone: usa Compartir → Añadir a pantalla de inicio en Safari.'
+                : 'Instala VistaSatPRO en la pantalla de inicio para acceso directo.'}
             </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              isLoading={exportingBackup}
-              onClick={handleDownloadAdminBackup}
-            >
-              <DatabaseBackup size={14} /> Descargar Backup Completo (.json)
-            </Button>
+            {canInstall && !isInstalled && (
+              <Button size="sm" variant="secondary" onClick={triggerInstall}>
+                <Download size={15} /> Instalar App
+              </Button>
+            )}
           </div>
-        </div>
-      )}
+        </ProfileAccordionCard>
+      </div>
 
-      {/* Monitor de almacenamiento y limpieza manual (Admin global / Coordinador por departamento) */}
-      {(profile.role === 'admin' || profile.role === 'coordinator') && (
-        <StorageMonitorCard profile={profile} />
-      )}
-
-      {/* Manual de Usuario oficial (PDF) */}
+      {/* Manual de Usuario oficial (PDF) — Siempre visible */}
       <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
         <div className="flex items-center gap-2 border-b border-border pb-3">
           <BookOpen size={18} className="text-navy" />
@@ -753,28 +859,7 @@ function ProfileContentInner({
         </div>
       </div>
 
-      {/* Estado PWA */}
-      <div className="bg-white rounded-md shadow-card p-5 space-y-3 border border-border/60">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-charcoal">Instalación como App (PWA)</h2>
-            <p className="text-xs text-mid-grey mt-0.5">
-              {isInstalled
-                ? 'Ejecutándose en modo nativo instalado (standalone).'
-                : isIOSBrowser
-                ? 'En iPhone: usa Compartir → Añadir a pantalla de inicio en Safari.'
-                : 'Instala VistaSatPRO en la pantalla de inicio para acceso directo.'}
-            </p>
-          </div>
-          {canInstall && !isInstalled && (
-            <Button size="sm" variant="secondary" onClick={triggerInstall}>
-              <Download size={15} /> Instalar
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Cerrar sesión */}
+      {/* Cerrar sesión — Siempre visible */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Button variant="secondary" className="w-full" onClick={signOutAllDevices}>
           <KeyRound size={16} /> Cerrar sesión en todos los dispositivos
