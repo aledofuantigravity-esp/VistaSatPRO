@@ -810,7 +810,7 @@ function PartsCatalogContent() {
       {/* Modal Crear / Editar Producto / Servicio */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setShowModal(false)}
         >
           <div
@@ -1390,7 +1390,7 @@ function PartsCatalogContent() {
       {/* Modal Fusionar Duplicados */}
       {showMergeModal && (
         <div
-          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !merging && setShowMergeModal(false)}
         >
           <div

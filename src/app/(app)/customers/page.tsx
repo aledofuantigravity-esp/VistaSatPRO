@@ -1422,7 +1422,7 @@ function CustomersContent() {
 
       {/* Modal Creación / Edición completa de Cliente */}
       {showModal && (
-        <div className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[90dvh] flex flex-col">
             <div className="bg-navy text-white px-5 py-4 flex items-center justify-between">
               <h2 className="text-base font-bold">

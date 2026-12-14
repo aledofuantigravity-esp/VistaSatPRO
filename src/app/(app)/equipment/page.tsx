@@ -1278,7 +1278,7 @@ function EquipmentContent() {
       {/* ── MODAL CREAR / EDITAR EQUIPO ───────────────────────────────────────── */}
       {showFormModal && (
         <div
-          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !saving && setShowFormModal(false)}
         >
           <div
@@ -1410,7 +1410,7 @@ function EquipmentContent() {
       {/* ── MODAL FUSIONAR EQUIPOS DUPLICADOS ─────────────────────────────────── */}
       {showMergeModal && isCoord && (
         <div
-          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[60] bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => !merging && setShowMergeModal(false)}
         >
           <div
