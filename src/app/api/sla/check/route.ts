@@ -6,6 +6,7 @@ import { resolveDepartment } from '@/lib/departments';
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
+import { purgeExpiredTrashedTasks } from '@/lib/trash-purge-server';
 import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -176,7 +177,42 @@ async function runSlaCheck(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, checked: tasks?.length || 0, notified, pushCount });
+    let trashPurge: {
+      purgedCount: number;
+      attachmentsDeleted: number;
+      storageObjectsDeleted: number;
+      freedBytes: number;
+      cutoffIso?: string;
+      error?: string;
+    } = {
+      purgedCount: 0,
+      attachmentsDeleted: 0,
+      storageObjectsDeleted: 0,
+      freedBytes: 0,
+    };
+
+    try {
+      const res = await purgeExpiredTrashedTasks(supabaseAdmin);
+      trashPurge = {
+        purgedCount: res.purgedCount,
+        attachmentsDeleted: res.attachmentsDeleted,
+        storageObjectsDeleted: res.storageObjectsDeleted,
+        freedBytes: res.freedBytes,
+        cutoffIso: res.cutoffIso,
+      };
+    } catch (purgeErr) {
+      captureMonitoringError(purgeErr, { route: '/api/sla/check', scope: 'trash_auto_purge' });
+      trashPurge.error =
+        purgeErr instanceof Error ? purgeErr.message : 'Error en purga automática de papelera';
+    }
+
+    return NextResponse.json({
+      ok: true,
+      checked: tasks?.length || 0,
+      notified,
+      pushCount,
+      trashPurge,
+    });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/sla/check' });
     return NextResponse.json(

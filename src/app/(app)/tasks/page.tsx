@@ -9,6 +9,7 @@ import {
   Calendar,
   CheckCircle2,
   CheckSquare,
+  Clock,
   Download,
   FileDown,
   Filter,
@@ -54,6 +55,11 @@ import {
   getVisibleTaskTypesForScope,
 } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
+import {
+  getTrashExpirationInfo,
+  isTaskExpiredInTrash,
+  TRASH_RETENTION_DAYS,
+} from '@/lib/trash-purge';
 import {
   computeDateRangeFromPreset,
   DEFAULT_TAB_SORT_LABEL,
@@ -164,6 +170,8 @@ function TasksContent() {
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [exportingPdf, setExportingPdf] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [purgingExpired, setPurgingExpired] = useState(false);
+  const [confirmPurgeModalOpen, setConfirmPurgeModalOpen] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   // Paginación incremental
@@ -331,6 +339,12 @@ function TasksContent() {
   const hasLegacyUnassignedInTab = useMemo(
     () => isCoord && partitioned[tab].some((t) => !t.assigned_to),
     [isCoord, partitioned, tab]
+  );
+
+  const isAdmin = profile?.role === 'admin';
+  const expiredTrashCount = useMemo(
+    () => partitioned.trash.filter((t) => isTaskExpiredInTrash(t.deleted_at)).length,
+    [partitioned.trash]
   );
 
   const visibleTaskTypes = useMemo(
@@ -578,6 +592,45 @@ function TasksContent() {
       setTimeout(() => setFeedbackBanner(null), 4000);
     } finally {
       setRestoringId(null);
+    }
+  };
+
+  const handlePurgeExpiredTrash = async () => {
+    setPurgingExpired(true);
+    try {
+      const res = await fetch('/api/admin/trash/purge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          department:
+            effectiveScope === 'tech' || effectiveScope === 'project' ? effectiveScope : 'all',
+        }),
+      });
+      const data = (await res.json()) as {
+        purgedCount?: number;
+        freedFormatted?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'No se pudo completar la purga de la papelera.');
+      }
+      setConfirmPurgeModalOpen(false);
+      const count = data.purgedCount ?? 0;
+      setFeedbackBanner(
+        count > 0
+          ? `Purgados definitivamente ${count} parte(s) con más de ${TRASH_RETENTION_DAYS} días en la papelera (${data.freedFormatted || '0 B'} liberados en adjuntos).`
+          : `No había partes con más de ${TRASH_RETENTION_DAYS} días pendientes de purga.`
+      );
+      setTimeout(() => setFeedbackBanner(null), 5000);
+      await load(true);
+    } catch (err) {
+      setConfirmPurgeModalOpen(false);
+      setFeedbackBanner(
+        err instanceof Error ? err.message : 'Error al purgar partes vencidos de la papelera.'
+      );
+      setTimeout(() => setFeedbackBanner(null), 5000);
+    } finally {
+      setPurgingExpired(false);
     }
   };
 
@@ -1613,13 +1666,28 @@ function TasksContent() {
       </div>
 
       {tab === 'trash' && (
-        <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs text-charcoal flex items-start gap-2">
-          <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
-          <div>
-            <strong>Papelera de partes eliminados:</strong> Todos los partes borrados aparecen
-            ordenados desde el eliminado más recientemente hasta el último. Conservan su
-            historial cronológico completo y puedes restaurarlos en cualquier momento.
+        <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs text-charcoal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
+            <div>
+              <strong>Papelera de partes eliminados:</strong> Los partes permanecen en la papelera
+              durante <strong>{TRASH_RETENTION_DAYS} días naturales</strong> conservando su
+              historial completo para poder restaurarlos. Pasados {TRASH_RETENTION_DAYS} días sin
+              restaurarse, se eliminan automáticamente de forma definitiva junto con sus adjuntos y
+              firmas.
+            </div>
           </div>
+          {isAdmin && expiredTrashCount > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={() => setConfirmPurgeModalOpen(true)}
+              className="flex-shrink-0 w-full sm:w-auto"
+            >
+              <Trash2 size={14} /> Purgar vencidos ({expiredTrashCount})
+            </Button>
+          )}
         </div>
       )}
 
@@ -1690,6 +1758,7 @@ function TasksContent() {
                 const refDate = getTaskTabReferenceDate(t, tab);
                 const formattedRefDate = new Date(refDate).toLocaleDateString('es-ES');
                 const openStatus = isOpenTask(t);
+                const trashExp = tab === 'trash' ? getTrashExpirationInfo(t.deleted_at) : null;
                 return (
                   <tr
                     key={t.id}
@@ -1748,11 +1817,25 @@ function TasksContent() {
                           <span className="font-bold text-danger block">
                             {t.deleter?.full_name || 'Usuario'}
                           </span>
-                          <span className="text-mid-grey">
+                          <span className="text-mid-grey block">
                             {t.deleted_at ? new Date(t.deleted_at).toLocaleString('es-ES') : ''}
                           </span>
+                          {trashExp && (
+                            <span
+                              className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-xs text-[10px] font-bold border ${
+                                trashExp.isExpired
+                                  ? 'bg-danger/10 text-danger border-danger/30'
+                                  : trashExp.isUrgent
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-off-white text-dark-grey border-border'
+                              }`}
+                            >
+                              <Clock size={10} />
+                              {trashExp.label}
+                            </span>
+                          )}
                           {t.deletion_reason && (
-                            <span className="block text-[11px] italic text-dark-grey">
+                            <span className="block text-[11px] italic text-dark-grey mt-0.5">
                               &ldquo;{t.deletion_reason}&rdquo;
                             </span>
                           )}
@@ -1791,8 +1874,9 @@ function TasksContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-          {paginatedTasks.map((t) =>
-            tab === 'trash' ? (
+          {paginatedTasks.map((t) => {
+            const trashExp = tab === 'trash' ? getTrashExpirationInfo(t.deleted_at) : null;
+            return tab === 'trash' ? (
               <TaskCard
                 key={t.id}
                 task={t}
@@ -1808,6 +1892,22 @@ function TasksContent() {
                           ? ` · ${new Date(t.deleted_at).toLocaleString('es-ES')}`
                           : ''}
                       </p>
+                      {trashExp && (
+                        <div className="mt-1 flex justify-center">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[10px] font-bold border ${
+                              trashExp.isExpired
+                                ? 'bg-danger/10 text-danger border-danger/30'
+                                : trashExp.isUrgent
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-white/90 text-dark-grey border-border'
+                            }`}
+                          >
+                            <Clock size={10} />
+                            {trashExp.label}
+                          </span>
+                        </div>
+                      )}
                       {t.deletion_reason && (
                         <p className="text-[11px] text-dark-grey italic truncate mt-0.5">
                           Motivo: {t.deletion_reason}
@@ -1840,8 +1940,8 @@ function TasksContent() {
                 selected={selectedIds.has(t.id)}
                 onToggleSelect={() => toggleSelect(t.id)}
               />
-            )
-          )}
+            );
+          })}
         </div>
       )}
 
@@ -2180,6 +2280,77 @@ function TasksContent() {
                 onClick={() => setMobileFilterSheetOpen(false)}
               >
                 Ver {filteredTasks.length} resultado{filteredTasks.length === 1 ? '' : 's'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmPurgeModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/50 backdrop-blur-[1px] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="purge-trash-modal-title"
+          onClick={() => {
+            if (!purgingExpired) setConfirmPurgeModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-border shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-magenta">
+              <div className="flex items-center gap-2">
+                <Trash2 size={18} className="text-magenta" />
+                <h2 id="purge-trash-modal-title" className="text-sm font-bold tracking-wide uppercase">
+                  Purgar partes vencidos (&gt;{TRASH_RETENTION_DAYS} días)
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={purgingExpired}
+                onClick={() => setConfirmPurgeModalOpen(false)}
+                className="text-white/80 hover:text-white p-1 disabled:opacity-50 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-sm text-charcoal">
+              <div className="p-3 bg-danger/5 border border-danger/25 border-l-4 border-l-danger text-xs text-charcoal flex items-start gap-2.5">
+                <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
+                <div>
+                  Se van a eliminar de forma <strong>definitiva e irreversible</strong>{' '}
+                  <strong>{expiredTrashCount} parte(s)</strong> que llevan más de{' '}
+                  {TRASH_RETENTION_DAYS} días naturales en la papelera sin restaurarse.
+                </div>
+              </div>
+              <p className="text-xs text-dark-grey leading-relaxed">
+                También se borrarán permanentemente sus archivos adjuntos y firmas digitales del
+                almacenamiento (Storage). Esta acción no se puede deshacer.
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 bg-off-white border-t border-border flex items-center justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={purgingExpired}
+                onClick={() => setConfirmPurgeModalOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                isLoading={purgingExpired}
+                onClick={() => void handlePurgeExpiredTrash()}
+              >
+                <Trash2 size={14} /> Purgar definitivamente
               </Button>
             </div>
           </div>

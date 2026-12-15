@@ -5,6 +5,7 @@ import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { resolveDepartment } from '@/lib/departments';
+import { purgeTrashedTasksByIds } from '@/lib/trash-purge-server';
 import {
   ATTACHMENT_BUCKET_NAME,
   ATTACHMENT_KIND_LABELS,
@@ -489,54 +490,13 @@ export async function POST(request: Request) {
       }
 
       const allowedIds = allowedTasks.map((t) => t.id);
-      const { data: attRows, error: attErr } = await auth.supabaseAdmin
-        .from('attachments')
-        .select('id, storage_path, file_size')
-        .in('task_id', allowedIds);
-      if (attErr) throw new Error(attErr.message);
-
-      const attList = (attRows || []) as Array<{
-        id: string;
-        storage_path: string;
-        file_size: number | null;
-      }>;
-      const freedBytes = attList.reduce(
-        (acc, row) => acc + Math.max(0, Number(row.file_size || 0)),
-        0
-      );
-
-      const storagePaths: string[] = [];
-      for (const att of attList) {
-        const clean = extractStoragePathFromUrlOrPath(att.storage_path);
-        if (clean) storagePaths.push(clean);
-      }
-      for (const task of allowedTasks) {
-        const sig = extractStoragePathFromUrlOrPath(task.client_signature_url);
-        if (sig) storagePaths.push(sig);
-      }
-
-      await removeStoragePathsInChunks(auth.supabaseAdmin, storagePaths);
-
-      if (attList.length > 0) {
-        const { error: delAttErr } = await auth.supabaseAdmin
-          .from('attachments')
-          .delete()
-          .in('task_id', allowedIds);
-        if (delAttErr) throw new Error(delAttErr.message);
-      }
-
-      const { error: delTasksErr } = await auth.supabaseAdmin
-        .from('tasks')
-        .delete()
-        .in('id', allowedIds)
-        .not('deleted_at', 'is', null);
-      if (delTasksErr) throw new Error(delTasksErr.message);
+      const summary = await purgeTrashedTasksByIds(auth.supabaseAdmin, allowedIds);
 
       const result: StorageCleanupActionResult = {
         action: 'purge_old_trash',
-        deletedCount: allowedIds.length,
-        freedBytes,
-        message: `Eliminados definitivamente ${allowedIds.length} parte(s) de la papelera (${formatBytesEs(freedBytes)} en adjuntos).`,
+        deletedCount: summary.purgedCount,
+        freedBytes: summary.freedBytes,
+        message: `Eliminados definitivamente ${summary.purgedCount} parte(s) de la papelera (${formatBytesEs(summary.freedBytes)} en adjuntos).`,
       };
       return NextResponse.json(result);
     }
