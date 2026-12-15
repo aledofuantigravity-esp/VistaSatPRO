@@ -71,8 +71,9 @@ export function TaskHeaderSection({
 
   return (
     <div className="bg-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 border border-border/60">
-      <div className="flex flex-wrap items-start justify-between gap-2.5 sm:gap-3 mb-2.5 sm:mb-3">
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+      {/* Fila 1: Código + Nombre del cliente y botones de acción */}
+      <div className="flex items-start justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
           <Link
             href="/tasks"
             className="p-2 bg-off-white border border-border rounded-lg sm:rounded-none text-navy hover:bg-navy/5 flex-shrink-0"
@@ -80,104 +81,85 @@ export function TaskHeaderSection({
           >
             <ArrowLeft size={18} />
           </Link>
-          <div className="min-w-0">
-            <span className="text-[11px] sm:text-xs font-extrabold tracking-widest text-navy uppercase block">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] sm:text-xs font-extrabold tracking-widest text-navy uppercase block whitespace-nowrap">
               {task.code}
             </span>
-            <h1 className="text-base sm:text-xl font-bold text-charcoal leading-tight truncate">
+            <h1 className="text-base sm:text-xl font-bold text-charcoal leading-snug break-words">
               {task.customer?.name || 'Cliente'}
             </h1>
           </div>
         </div>
 
-        {/* Menú compacto Editar / Eliminar en móvil */}
+        {/* Acciones: menú compacto en móvil y botones directos en escritorio */}
         {!isDeleted && (
-          <div className="sm:hidden relative flex-shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label="Acciones del parte"
-              aria-expanded={mobileMenuOpen}
-              className="w-9 h-9 rounded-lg bg-off-white border border-border text-charcoal flex items-center justify-center hover:bg-navy/5"
-            >
-              <MoreVertical size={17} />
-            </button>
-            {mobileMenuOpen && (
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-hidden="true"
-              />
-            )}
-            {mobileMenuOpen && (
-              <div className="absolute right-0 top-10 z-50 w-48 bg-white border border-border rounded-xl shadow-elevated py-1 text-xs">
-                {canShareTracking && onOpenTracking && (
+          <div className="flex-shrink-0">
+            <div className="sm:hidden relative">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((prev) => !prev)}
+                aria-label="Acciones del parte"
+                aria-expanded={mobileMenuOpen}
+                className="w-9 h-9 rounded-lg bg-off-white border border-border text-charcoal flex items-center justify-center hover:bg-navy/5"
+              >
+                <MoreVertical size={17} />
+              </button>
+              {mobileMenuOpen && (
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-hidden="true"
+                />
+              )}
+              {mobileMenuOpen && (
+                <div className="absolute right-0 top-10 z-50 w-48 bg-white border border-border rounded-xl shadow-elevated py-1 text-xs">
+                  {canShareTracking && onOpenTracking && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileMenuOpen(false);
+                        onOpenTracking();
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-petrol flex items-center justify-between gap-2"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Link2 size={13} /> Enlace cliente
+                      </span>
+                      {trackingEnabled && (
+                        <span className="w-2 h-2 rounded-full bg-success" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      onOpenTracking();
+                      onOpenEdit();
                     }}
-                    className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-petrol flex items-center justify-between gap-2"
+                    className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-navy flex items-center gap-2"
                   >
-                    <span className="inline-flex items-center gap-2">
-                      <Link2 size={13} /> Enlace cliente
-                    </span>
-                    {trackingEnabled && (
-                      <span className="w-2 h-2 rounded-full bg-success" />
-                    )}
+                    <Pencil size={13} /> Editar datos
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenEdit();
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-navy flex items-center gap-2"
-                >
-                  <Pencil size={13} /> Editar datos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onOpenDelete();
-                  }}
-                  className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-danger flex items-center gap-2"
-                >
-                  <Trash2 size={13} /> Eliminar parte
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenDelete();
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-danger flex items-center gap-2"
+                  >
+                    <Trash2 size={13} /> Eliminar parte
+                  </button>
+                </div>
+              )}
+            </div>
 
-        <div className="w-full sm:w-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {deptMeta && (
-            <span
-              className={`px-2 py-0.5 text-[11px] font-extrabold uppercase border rounded-sm ${deptMeta.badgeClass}`}
-            >
-              {deptMeta.label}
-            </span>
-          )}
-          <TaskTypeBadge taskType={taskType} department={task.department} />
-          <StatusBadge status={task.status} />
-          <PriorityBadge priority={task.priority} />
-          {sla && (
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-sm text-[11px] sm:text-xs font-bold uppercase tracking-wide ${sla.badgeClass}`}
-            >
-              <Clock size={12} /> {sla.label}
-            </span>
-          )}
-          {!isDeleted && (
             <div className="hidden sm:flex items-center gap-2">
               {canShareTracking && onOpenTracking && (
                 <button
                   type="button"
                   onClick={onOpenTracking}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border min-h-[34px] ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border min-h-[34px] whitespace-nowrap ${
                     trackingEnabled
                       ? 'border-success bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                       : 'border-petrol text-petrol hover:bg-petrol/5'
@@ -193,20 +175,41 @@ export function TaskHeaderSection({
               <button
                 type="button"
                 onClick={onOpenEdit}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border border-navy text-navy hover:bg-navy/5 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border border-navy text-navy hover:bg-navy/5 min-h-[34px] whitespace-nowrap"
               >
                 <Pencil size={13} /> Editar
               </button>
               <button
                 type="button"
                 onClick={onOpenDelete}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border border-danger text-danger hover:bg-danger/5 min-h-[34px]"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border border-danger text-danger hover:bg-danger/5 min-h-[34px] whitespace-nowrap"
               >
                 <Trash2 size={13} /> Eliminar
               </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+      </div>
+
+      {/* Fila 2: Badges de departamento, tipo, estado, prioridad y SLA */}
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-2.5 sm:mt-3 mb-2.5 sm:mb-3">
+        {deptMeta && (
+          <span
+            className={`px-2 py-0.5 text-[11px] font-extrabold uppercase border rounded-sm ${deptMeta.badgeClass}`}
+          >
+            {deptMeta.label}
+          </span>
+        )}
+        <TaskTypeBadge taskType={taskType} department={task.department} />
+        <StatusBadge status={task.status} />
+        <PriorityBadge priority={task.priority} />
+        {sla && (
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-sm text-[11px] sm:text-xs font-bold uppercase tracking-wide ${sla.badgeClass}`}
+          >
+            <Clock size={12} /> {sla.label}
+          </span>
+        )}
       </div>
 
       {/* Acciones directas de campo: en móvil 1 fila compacta de hasta 3 columnas */}
