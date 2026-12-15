@@ -86,7 +86,7 @@ const inFlightTaskDetails = new Map<string, Promise<TaskDetailResult>>();
 const inFlightBackgroundDetailRefresh = new Set<string>();
 
 const LIST_TASKS_SELECT =
-  '*, customer:customers(id, name, tax_id, address, city, contact_name, contact_phone, contact_email), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, role, department, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role, department), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role), attachments(id)';
+  '*, customer:customers(id, name, tax_id, address, city, contact_name, contact_phone, contact_email), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, email, role, department, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role, department), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role), attachments(id)';
 
 function normalizeInstallationProducts(
   items?: InstallationProductItem[]
@@ -360,7 +360,7 @@ export async function getTaskDetail(
       supabase
         .from('tasks')
         .select(
-          '*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, role, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role)'
+          '*, customer:customers(*), assignee:profiles!tasks_assigned_to_fkey(id, full_name, phone, email, role, avatar_url), creator:profiles!tasks_created_by_fkey(id, full_name, role), deleter:profiles!tasks_deleted_by_fkey(id, full_name, role)'
         )
         .eq('id', taskId)
         .single(),

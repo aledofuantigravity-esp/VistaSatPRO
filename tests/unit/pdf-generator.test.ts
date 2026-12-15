@@ -355,7 +355,7 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(text).toContain('SOLICITUD DE MONTAJE');
   });
 
-  it('incluye contacto del técnico y tech@vistalegre.com en Copia Cliente sin prioridad ni web/razón social', async () => {
+  it('incluye contacto y email del técnico asignado en Copia Cliente sin prioridad ni web/razón social', async () => {
     const rmaTask = makeTask('rma_incident');
     const clientBlob = generateTaskPDF(rmaTask, sampleHistory, [], [], {
       variant: 'client',
@@ -364,7 +364,8 @@ describe('pdf-helpers y generateTaskPDF', () => {
 
     expect(clientText).toContain('Javier Ruiz');
     expect(clientText).toContain('+34 600 111 222');
-    expect(clientText).toContain('tech@vistalegre.com');
+    expect(clientText).toContain('tech@test.com');
+    expect(clientText).not.toContain('tech@vistalegre.com');
     expect(clientText).toContain('TRABAJOS REALIZADOS / RESOLUCI');
     expect(clientText).toContain('Nombre / DNI / Fecha:');
     expect(clientText).toContain('conformidad con los trabajos');

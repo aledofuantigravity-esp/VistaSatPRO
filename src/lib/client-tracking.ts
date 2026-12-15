@@ -30,8 +30,6 @@ export const TRACKABLE_TASK_TYPES = [
 
 export type TrackableTaskType = (typeof TRACKABLE_TASK_TYPES)[number];
 
-export const PUBLIC_TRACKING_SUPPORT_EMAIL = 'tech@vistalegre.com';
-
 const TRACKING_TOKEN_REGEX = /^[a-f0-9]{32,64}$/;
 
 export interface PublicTrackingPayload {
@@ -56,7 +54,7 @@ export interface PublicTrackingPayload {
   signer_name: string | null;
   technician_name: string | null;
   technician_phone: string | null;
-  support_email: string;
+  technician_email: string | null;
 }
 
 export interface RawTaskForPublicTracking {
@@ -88,8 +86,8 @@ export interface RawTaskForPublicTracking {
     | Array<{ name?: string | null; city?: string | null }>
     | null;
   assignee?:
-    | { full_name?: string | null; phone?: string | null }
-    | Array<{ full_name?: string | null; phone?: string | null }>
+    | { full_name?: string | null; phone?: string | null; email?: string | null }
+    | Array<{ full_name?: string | null; phone?: string | null; email?: string | null }>
     | null;
 }
 
@@ -204,7 +202,7 @@ export function projectTaskToPublicTracking(
     signer_name: isSigned ? (rawTask.signer_name || '').trim() || null : null,
     technician_name: (assigneeObj?.full_name || '').trim() || null,
     technician_phone: (assigneeObj?.phone || '').trim() || null,
-    support_email: PUBLIC_TRACKING_SUPPORT_EMAIL,
+    technician_email: (assigneeObj?.email || '').trim() || null,
   };
 }
 
@@ -353,7 +351,7 @@ export function buildPublicInstallationIcs(
     optTime ? `Hora prevista: ${optTime}` : null,
     payload.technician_name ? `Técnico asignado: ${payload.technician_name}` : null,
     payload.technician_phone ? `Teléfono técnico: ${payload.technician_phone}` : null,
-    `Soporte: ${payload.support_email}`,
+    payload.technician_email ? `Email técnico: ${payload.technician_email}` : null,
     payload.problem_desc ? `Detalle: ${payload.problem_desc}` : null,
   ].filter(Boolean);
 
@@ -467,12 +465,13 @@ export function buildSyntheticTaskForClientPdf(
       created_at: payload.created_at,
       updated_at: payload.updated_at,
     },
-    assignee: payload.technician_name
-      ? {
-          id: 'public-tech',
-          email: payload.support_email,
-          full_name: payload.technician_name,
-          phone: payload.technician_phone,
+    assignee:
+      payload.technician_name || payload.technician_phone || payload.technician_email
+        ? {
+            id: 'public-tech',
+            email: payload.technician_email || '',
+            full_name: payload.technician_name || 'Técnico asignado',
+            phone: payload.technician_phone,
           avatar_url: null,
           role: 'technician',
           department: payload.department,

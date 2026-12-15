@@ -96,8 +96,8 @@ export function PdfExportModal({
               </span>
             </div>
             <p className="text-xs text-mid-grey leading-relaxed">
-              Copia limpia lista para entregar al cliente: contacto directo del técnico y{' '}
-              <strong>tech@vistalegre.com</strong>, trabajos realizados, materiales/productos,
+              Copia limpia lista para entregar al cliente: contacto directo y{' '}
+              <strong>email del técnico asignado</strong>, trabajos realizados, materiales/productos,
               fotografías y firma de conformidad (sin prioridad, cotejos ni historial interno).
             </p>
           </button>

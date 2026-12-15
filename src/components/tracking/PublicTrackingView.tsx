@@ -204,14 +204,7 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
                 'Este enlace de seguimiento no existe, corresponde a un parte finalizado internamente o ha sido desactivado.'}
             </p>
             <div className="pt-2 border-t border-border text-xs text-mid-grey">
-              Si necesitas más información, escribe a{' '}
-              <a
-                href="mailto:tech@vistalegre.com"
-                className="font-bold text-navy underline"
-              >
-                tech@vistalegre.com
-              </a>
-              .
+              Si necesitas más información, contacta con tu técnico asignado.
             </div>
           </div>
         </main>
@@ -608,13 +601,15 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
                   {tracking.technician_phone}
                 </a>
               )}
-              <a
-                href={`mailto:${tracking.support_email}`}
-                className="inline-flex items-center gap-1 font-semibold text-dark-grey hover:text-navy hover:underline"
-              >
-                <Mail size={13} />
-                {tracking.support_email}
-              </a>
+              {tracking.technician_email && (
+                <a
+                  href={`mailto:${tracking.technician_email}`}
+                  className="inline-flex items-center gap-1 font-semibold text-dark-grey hover:text-navy hover:underline"
+                >
+                  <Mail size={13} />
+                  {tracking.technician_email}
+                </a>
+              )}
             </div>
           </div>
 
@@ -631,10 +626,19 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
       </main>
 
       <footer className="max-w-3xl w-full mx-auto px-4 py-4 text-center text-[11px] text-mid-grey border-t border-border/60">
-        VistaSatPRO · Información de seguimiento solo lectura · Soporte técnico:{' '}
-        <a href={`mailto:${tracking.support_email}`} className="font-semibold text-navy underline">
-          {tracking.support_email}
-        </a>
+        VistaSatPRO · Información de seguimiento solo lectura
+        {tracking.technician_email && (
+          <>
+            {' '}
+            · Contacto técnico:{' '}
+            <a
+              href={`mailto:${tracking.technician_email}`}
+              className="font-semibold text-navy underline"
+            >
+              {tracking.technician_email}
+            </a>
+          </>
+        )}
       </footer>
     </div>
   );

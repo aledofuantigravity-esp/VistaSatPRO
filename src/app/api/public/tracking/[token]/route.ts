@@ -39,7 +39,7 @@ const PUBLIC_TRACKING_COLUMNS = [
   'tracking_token',
   'deleted_at',
   'customer:customers(name, city)',
-  'assignee:profiles!tasks_assigned_to_fkey(full_name, phone)',
+  'assignee:profiles!tasks_assigned_to_fkey(full_name, phone, email)',
 ].join(', ');
 
 export async function GET(

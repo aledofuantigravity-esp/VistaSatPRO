@@ -60,8 +60,6 @@ import {
 
 export type { PdfVariant };
 
-const SAT_SUPPORT_EMAIL = 'tech@vistalegre.com';
-
 export interface PdfImageItem {
   dataUrl: string;
   format: 'JPEG' | 'PNG';
@@ -193,6 +191,7 @@ export function generateTaskPDF(
 
   const taskType = resolveTaskType(task);
   const taskDept = resolveDepartment(task.department);
+  const technicianEmail = (task.assignee?.email || '').trim() || null;
   const instVocab = getInstallationVocabulary(taskDept);
   const installationProducts =
     taskType === 'installation' ? getEffectiveInstallationProducts(task) : [];
@@ -320,10 +319,12 @@ export function generateTaskPDF(
   setColorText(COLOR.MID_GREY);
   doc.text(sanitizePdfText(headerSubtitle), brandX, 19.6);
 
-  doc.setFont(PDF_FONT, 'normal');
-  doc.setFontSize(7.6);
-  setColorText(COLOR.PETROL);
-  doc.text(sanitizePdfText(`Soporte SAT: ${SAT_SUPPORT_EMAIL}`), brandX, 24.4);
+  if (technicianEmail) {
+    doc.setFont(PDF_FONT, 'normal');
+    doc.setFontSize(7.6);
+    setColorText(COLOR.PETROL);
+    doc.text(sanitizePdfText(`Contacto técnico: ${technicianEmail}`), brandX, 24.4);
+  }
 
   // Píldora de edición (Copia Cliente vs Informe Interno SAT)
   const editionText =
@@ -486,10 +487,9 @@ export function generateTaskPDF(
     ...(task.assignee?.phone
       ? [{ label: 'Tel. técnico', value: sanitizePdfText(task.assignee.phone), bold: true }]
       : []),
-    {
-      label: 'Email SAT',
-      value: SAT_SUPPORT_EMAIL,
-    },
+    ...(technicianEmail
+      ? [{ label: 'Email técnico', value: sanitizePdfText(technicianEmail) }]
+      : []),
     {
       label: 'Dpto.',
       value: DEPARTMENT_META[resolveDepartment(task.department)].label,
@@ -1960,7 +1960,9 @@ export function generateTaskPDF(
   if (task.assignee?.phone) {
     drawRightField('Teléfono:', task.assignee.phone, true);
   }
-  drawRightField('Email SAT:', SAT_SUPPORT_EMAIL, false);
+  if (technicianEmail) {
+    drawRightField('Email:', technicianEmail, false);
+  }
   drawRightField('Referencia:', task.code, true);
   drawRightField(
     'Cierre:',

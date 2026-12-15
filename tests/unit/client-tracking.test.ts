@@ -8,7 +8,6 @@ import {
   isTrackableTaskType,
   isValidTrackingToken,
   projectTaskToPublicTracking,
-  PUBLIC_TRACKING_SUPPORT_EMAIL,
   type RawTaskForPublicTracking,
 } from '@/lib/client-tracking';
 
@@ -45,7 +44,11 @@ function makeRawTask(
     tracking_token: VALID_TOKEN,
     deleted_at: null,
     customer: { name: 'Colegio Ejemplo', city: 'Huelva' },
-    assignee: { full_name: 'Felipe Técnico', phone: '+34 600 111 222' },
+    assignee: {
+      full_name: 'Felipe Técnico',
+      phone: '+34 600 111 222',
+      email: 'felipe@vistalegre.com',
+    },
     // Campos internos que jamás deben aparecer en el payload público
     id: 'secret-uuid',
     customer_id: 'secret-cust-id',
@@ -97,7 +100,7 @@ describe('client-tracking', () => {
     expect(projected.installation_products).toHaveLength(2);
     expect(projected.technician_name).toBe('Felipe Técnico');
     expect(projected.technician_phone).toBe('+34 600 111 222');
-    expect(projected.support_email).toBe(PUBLIC_TRACKING_SUPPORT_EMAIL);
+    expect(projected.technician_email).toBe('felipe@vistalegre.com');
 
     // Mientras no esté completado no expone borrador de resolución ni los campos internos
     expect(projected.resolution).toBeNull();
@@ -165,6 +168,8 @@ describe('client-tracking', () => {
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain('UID:vistasat-VS-2026-0142-seg-1@vistalegre');
     expect(ics).toContain('DTSTART;VALUE=DATE:20261221');
+    expect(ics).toContain('felipe@vistalegre.com');
+    expect(ics).not.toContain('tech@vistalegre.com');
     expect(ics).not.toContain('ALB-INTERNO-999');
 
     const statusMeta = getPublicStatusPresentation('cancelled', 'rma_incident', 'tech');
@@ -173,6 +178,7 @@ describe('client-tracking', () => {
 
     const pdfTask = buildSyntheticTaskForClientPdf(payload);
     expect(pdfTask.code).toBe('VS-2026-0142');
+    expect(pdfTask.assignee?.email).toBe('felipe@vistalegre.com');
     expect(pdfTask.materials_used).toEqual([]);
     expect(pdfTask.client_signature_url).toBeNull();
   });
