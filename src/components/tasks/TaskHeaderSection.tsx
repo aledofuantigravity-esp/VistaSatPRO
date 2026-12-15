@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   Clock,
+  Link2,
   MapPin,
   MoreVertical,
   Pencil,
@@ -29,10 +30,13 @@ interface TaskHeaderSectionProps {
   isCoord: boolean;
   isDeleted: boolean;
   showDepartment?: boolean;
+  canShareTracking?: boolean;
+  trackingEnabled?: boolean;
   technicians: Profile[];
   fullAddress: string;
   phone: string | null | undefined;
   mapsUrl: string | null;
+  onOpenTracking?: () => void;
   onOpenEdit: () => void;
   onOpenDelete: () => void;
   onOpenStatusSheet: () => void;
@@ -47,10 +51,13 @@ export function TaskHeaderSection({
   isCoord,
   isDeleted,
   showDepartment = false,
+  canShareTracking = false,
+  trackingEnabled = false,
   technicians,
   fullAddress,
   phone,
   mapsUrl,
+  onOpenTracking,
   onOpenEdit,
   onOpenDelete,
   onOpenStatusSheet,
@@ -103,7 +110,24 @@ export function TaskHeaderSection({
               />
             )}
             {mobileMenuOpen && (
-              <div className="absolute right-0 top-10 z-50 w-44 bg-white border border-border rounded-xl shadow-elevated py-1 text-xs">
+              <div className="absolute right-0 top-10 z-50 w-48 bg-white border border-border rounded-xl shadow-elevated py-1 text-xs">
+                {canShareTracking && onOpenTracking && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenTracking();
+                    }}
+                    className="w-full text-left px-3.5 py-2.5 hover:bg-off-white font-bold text-petrol flex items-center justify-between gap-2"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Link2 size={13} /> Enlace cliente
+                    </span>
+                    {trackingEnabled && (
+                      <span className="w-2 h-2 rounded-full bg-success" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -149,6 +173,23 @@ export function TaskHeaderSection({
           )}
           {!isDeleted && (
             <div className="hidden sm:flex items-center gap-2">
+              {canShareTracking && onOpenTracking && (
+                <button
+                  type="button"
+                  onClick={onOpenTracking}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold border min-h-[34px] ${
+                    trackingEnabled
+                      ? 'border-success bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                      : 'border-petrol text-petrol hover:bg-petrol/5'
+                  }`}
+                >
+                  <Link2 size={13} />
+                  <span>Enlace cliente</span>
+                  {trackingEnabled && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenEdit}

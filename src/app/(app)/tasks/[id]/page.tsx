@@ -78,8 +78,19 @@ const SignaturePadModal = dynamic(
   () => import('@/components/ui/SignaturePadModal').then((m) => m.SignaturePadModal),
   { ssr: false }
 );
+const ClientTrackingModal = dynamic(
+  () =>
+    import('@/components/tasks/ClientTrackingModal').then(
+      (m) => m.ClientTrackingModal
+    ),
+  { ssr: false }
+);
 import { useAuth } from '@/hooks/useAuth';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import {
+  buildClientTrackingUrl,
+  isTrackableTaskType,
+} from '@/lib/client-tracking';
 import {
   addTaskNote,
   deleteTaskNote,
@@ -194,6 +205,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [finishingInstall, setFinishingInstall] = useState(false);
   const [finishInstallError, setFinishInstallError] = useState<string | null>(null);
   const [showPdfModal, setShowPdfModal] = useState(false);
+  const [showTrackingModal, setShowTrackingModal] = useState(false);
   const [generatingPdfVariant, setGeneratingPdfVariant] = useState<PdfVariant | null>(null);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -773,7 +785,11 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
 
       const taskUrl =
         typeof window !== 'undefined'
-          ? `${window.location.origin}/tasks/${task.id}`
+          ? variant === 'client'
+            ? freshTask.tracking_enabled && freshTask.tracking_token
+              ? buildClientTrackingUrl(window.location.origin, freshTask.tracking_token)
+              : undefined
+            : `${window.location.origin}/tasks/${task.id}`
           : undefined;
 
       await downloadTaskPDF(freshTask, history, freshAttachments, variant, {
@@ -933,12 +949,15 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         isCoord={isCoord}
         isDeleted={isDeleted}
         showDepartment={profile.role === 'admin'}
+        canShareTracking={isTrackableTaskType(taskType)}
+        trackingEnabled={Boolean(task.tracking_enabled && task.tracking_token)}
         technicians={technicians.filter(
           (tech) => resolveDepartment(tech.department) === resolveDepartment(task.department)
         )}
         fullAddress={fullAddress}
         phone={phone}
         mapsUrl={mapsUrl}
+        onOpenTracking={() => setShowTrackingModal(true)}
         onOpenEdit={() => setShowEditModal(true)}
         onOpenDelete={() => setShowDeleteModal(true)}
         onOpenStatusSheet={() => setShowStatusSheet(true)}
@@ -1416,6 +1435,23 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             if (!generatingPdfVariant) setShowPdfModal(false);
           }}
           onSelectVariant={handleDownloadPdf}
+        />
+      )}
+
+      {showTrackingModal && isTrackableTaskType(taskType) && (
+        <ClientTrackingModal
+          task={task}
+          taskType={taskType}
+          onClose={() => setShowTrackingModal(false)}
+          onTrackingUpdated={(patch) => {
+            setTask((prev) => (prev ? { ...prev, ...patch } : prev));
+            useAppCache.getState().invalidateTaskDetail(task.id);
+            showTempMessage(
+              patch.tracking_enabled
+                ? 'Enlace de seguimiento para el cliente activado.'
+                : 'Enlace de seguimiento desactivado.'
+            );
+          }}
         />
       )}
 

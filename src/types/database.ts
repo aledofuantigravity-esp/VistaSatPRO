@@ -248,6 +248,11 @@ export interface Task {
   meter_bw?: number | null;
   meter_color?: number | null;
   is_external_machine?: boolean;
+  // Seguimiento público para cliente (bajo demanda)
+  tracking_token?: string | null;
+  tracking_enabled?: boolean;
+  tracking_created_at?: string | null;
+  tracking_created_by?: string | null;
   // Auditoría y borrado lógico
   created_by: string | null;
   created_at: string;
