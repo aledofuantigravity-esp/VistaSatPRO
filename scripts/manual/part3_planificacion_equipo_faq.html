@@ -170,14 +170,14 @@
       <h4>Parque / Reparaciones CXC/RMA (<code>/equipment</code> · Tech/Admin)</h4>
       <ul style="font-size:7.6pt; margin-bottom:0;">
         <li><strong>Solo CXC y RMA con Nº de Serie:</strong> Cada parte CXC (no externa) o RMA con S/N crea/actualiza la ficha de su máquina (excluye Tareas, Instalaciones/Montajes y externas). Al teclear un S/N nuevo distinto al existente, siempre se crea una nueva ficha.</li>
-        <li><strong>Media mensual, autocompletado y fusión 00 / 0:</strong> Calcula la <strong>media mensual estimada de copias</strong> entre lecturas (visitas con ≥ 7 días), detecta duplicados por variación de ceros (ej. <code>08000404100</code> ↔ <code>080004041</code>) para <strong>fusionarlos</strong> y genera <strong>Historial PDF</strong>.</li>
+        <li><strong>Media mensual, fusión 00/0, Reincidentes y Traslados:</strong> Calcula la <strong>media mensual de copias</strong> (≥ 7 días), detecta variantes <code>00</code>/<code>0</code> para <strong>fusionarlas</strong>, señala <strong>máquinas reincidentes (≥ 3 intervenciones)</strong> y permite <strong>transferir máquinas entre clientes</strong> registrando ubicación, motivo y contadores B/N–Color.</li>
       </ul>
     </div>
     <div class="card">
-      <h4>Usuarios y Roles (<code>/users</code>)</h4>
-      <ul style="font-size:7.7pt; margin-bottom:0;">
-        <li><strong>Alta y edición:</strong> Los <strong>Coordinadores</strong> crean/editan usuarios de su departamento; el <strong>Admin</strong> gestiona cualquier rol, restablece contraseñas y puede eliminar cuentas definitivamente.</li>
-        <li><strong>Presencia en vivo y herencia:</strong> Punto verde de conexión en línea; todo nuevo Coordinador hereda acceso completo a los partes previos de su área.</li>
+      <h4>Usuarios y Roles (<code>/users</code>) e Histórico 20 Acciones</h4>
+      <ul style="font-size:7.6pt; margin-bottom:0;">
+        <li><strong>Alta y edición:</strong> Los <strong>Coordinadores</strong> crean/editan usuarios de su dpto.; el <strong>Admin</strong> gestiona cualquier rol, restablece claves y puede eliminar cuentas definitivamente.</li>
+        <li><strong>Histórico de últimas 20 acciones y presencia:</strong> Punto verde en línea; cada ficha de usuario muestra sus últimas <strong>20 acciones</strong> (creaciones, cambios, cierres, chat) con enlace al parte (Admin ve todos; Coord. su área; Técnico solo el suyo). Todo nuevo Coord. hereda los partes previos de su área.</li>
       </ul>
     </div>
   </div>
@@ -242,19 +242,17 @@
 
   <div class="grid-2">
     <div class="card">
-      <h4>11.1 Instalación como App Móvil y Notificaciones Push</h4>
-      <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li><strong>Android / Chrome / Edge:</strong> Pulsa el aviso automático <em>Instalar App</em> o el botón dentro de <strong>Mi Perfil</strong> (<code>/profile</code>) → <em>Instalar aplicación</em>.</li>
-        <li><strong>iPhone / iPad (iOS):</strong> Abre en Safari, pulsa <em>Compartir</em> → <em>«Añadir a pantalla de inicio»</em> y después abre VistaSatPRO desde el icono instalado para poder activar <strong>Notificaciones Push</strong>.</li>
-        <li><strong>Manual de Usuario (PDF):</strong> En la tarjeta inferior de <strong>Mi Perfil</strong> tienes siempre los botones <strong>Abrir Manual (PDF)</strong> y <strong>Descargar PDF</strong>.</li>
+      <h4>11.1 Perfil en Acordeón, App Móvil (PWA) y Push</h4>
+      <ul style="font-size:7.7pt; margin-bottom:0;">
+        <li><strong>Mi Perfil agrupado en pestañas desplegables:</strong> Datos, Seguridad, Notificaciones y App Móvil se despliegan en acordeón (sin scroll largo), manteniendo siempre visibles <strong>Manual PDF</strong> y <strong>Cerrar sesión</strong>.</li>
+        <li><strong>Android / Chrome / iOS:</strong> Instala la PWA desde <em>Instalar aplicación</em> (o en iOS Safari → <em>Añadir a pantalla de inicio</em>) para activar <strong>Notificaciones Push</strong> y recibir menciones <code>@Nombre</code>.</li>
       </ul>
     </div>
     <div class="card">
-      <h4>11.2 Trabajo sin Cobertura (Modo Offline)</h4>
-      <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li>Cuando entras en un sótano o nave sin red aparece un aviso superior amarillo indicando que estás en <strong>Modo Offline</strong>.</li>
-        <li><strong>Qué puedes seguir haciendo en la ficha abierta:</strong> Cambiar estado, añadir notas técnicas, actualizar resolución, guardar materiales/productos, actualizar datos CXC (S/N, copias, Máquina externa), recoger firma del cliente y adjuntar fotos.</li>
-        <li><strong>Sincronización automática:</strong> Todo queda guardado de forma segura en el dispositivo y se sube automáticamente al recuperar Internet (o pulsando <em>Sincronizar ahora</em>).</li>
+      <h4>11.2 Modo Offline y Monitor Manual de Storage</h4>
+      <ul style="font-size:7.7pt; margin-bottom:0;">
+        <li><strong>Trabajo sin cobertura:</strong> En sótanos o naves sin red sigues cambiando estados, añadiendo notas, CXC, firma y fotos; se sincroniza al recuperar Internet.</li>
+        <li><strong>Monitor de Almacenamiento (Admin / Coord.):</strong> Revisa el uso del bucket en Supabase y sugiere huérfanos o adjuntos antiguos. <strong>Nunca borra nada solo</strong>: tú eliges qué eliminar con confirmación modal. <em>(Los PDFs generados no ocupan espacio en Supabase).</em></li>
       </ul>
     </div>
   </div>
@@ -396,6 +394,22 @@
       <tr>
         <td><strong>No encuentro un albarán o nº de serie antiguo</strong></td>
         <td>Pulsa <kbd>Ctrl</kbd>+<kbd>K</kbd> en cualquier pantalla, escribe el código del albarán o el S/N y cambia a las pestañas <strong>Albaranes / Notas</strong> o <strong>Partes</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>¿Cómo envío al cliente un enlace para que vea el estado de su parte sin ver datos internos?</strong></td>
+        <td>En partes de <strong>Instalación, RMA o CXC</strong> (nunca Tareas), pulsa <strong>Enlace cliente</strong> arriba en la ficha y elige <strong>Generar enlace</strong>. Podrás copiarlo, mandarlo por WhatsApp, regenerarlo o desactivarlo (sin email).</td>
+      </tr>
+      <tr>
+        <td><strong>¿Cómo aviso a un compañero concreto dentro del Chat Interno?</strong></td>
+        <td>Escribe <code>@</code> seguido de su nombre en el Chat Interno del parte y selecciónalo. Recibirá una notificación prioritaria y Push aunque el parte no esté asignado a él.</td>
+      </tr>
+      <tr>
+        <td><strong>Una máquina cambia de cliente o hay clientes duplicados</strong></td>
+        <td>En <strong>Parque / Reparaciones</strong> abre la ficha del equipo y usa <strong>Transferir a otro cliente</strong> (guarda contadores y motivo). Para unir clientes repetidos ve a <strong>Clientes → Fusionar duplicados</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>¿Cómo reviso qué ha hecho un usuario últimamente o libero espacio en Storage?</strong></td>
+        <td>En <strong>Usuarios y Roles</strong> abre la ficha del usuario para consultar sus últimas <strong>20 acciones</strong> con acceso directo al parte. En <strong>Mi Perfil → Monitor de Storage</strong> (Coord./Admin) revisa archivos huérfanos sin borrado automático.</td>
       </tr>
     </tbody>
   </table>

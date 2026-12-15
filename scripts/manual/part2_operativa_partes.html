@@ -94,6 +94,7 @@
       <li><strong>Barra compacta de 4 acciones en línea:</strong> Justo bajo el contacto tienes en una única fila <span class="ui-btn ui-btn-mag">+ Nueva tarea</span>, <span class="ui-btn">Historial PDF</span> (genera el informe corporativo A4 con el historial visible), <span class="ui-btn ui-btn-out">Editar ficha</span> y <strong>Desactivar / Reactivar</strong>.</li>
       <li><strong>WhatsApp en 1 toque:</strong> Para móviles/fijos españoles de 9 dígitos añade automáticamente <code>+34</code> al abrir <code>wa.me</code>. Además puedes copiar CIF o dirección en un clic.</li>
       <li><strong>Historial filtrado y Parque de Máquinas del cliente:</strong> Combina pestaña (<em>Todos / Abiertos / Cerrados</em>), tipo y buscador interno; en división <em>Tech</em> (o vista Global) si el cliente tiene equipos CXC/RMA registrados aparece el bloque <strong>Parque / Reparaciones</strong> con el botón contextual <span class="ui-btn">Historial PDF de Parque</span> para descargar su dossier completo de máquinas, contadores y media mensual.</li>
+      <li id="cap-04-dup"><strong>Fusión de Clientes Duplicados (Admin / Coordinador):</strong> Desde el botón <strong>Fusionar duplicados</strong> en <code>/customers</code> puedes consolidar fichas repetidas eligiendo el cliente principal. La operación reasigna automáticamente todos sus partes, historial, equipos y traslados sin perder datos.</li>
     </ul>
   </div>
 
@@ -198,7 +199,7 @@
           <tbody>
             <tr>
               <td><span class="badge b-petrol">Instalación / Montaje</span></td>
-              <td><strong>Equipo/Modelo</strong>, <strong>Solicitud/Alcance (opcional)</strong>, <strong>Productos a instalar/montar</strong> (escribe o elige del desplegable del catálogo; añade más líneas con <strong>+</strong>), adjunta el <strong>Pedido</strong> y <strong>Documentos de Interés</strong> (PDF/imagen).</td>
+              <td><strong>Solicitud de instalación</strong> (campo de texto explicando qué hay que realizar), <strong>Productos a instalar/montar</strong> (Producto de catálogo o manual, Cantidad y <strong>Nº de Serie opcional</strong>; añade líneas con <strong>+</strong>), adjunta el <strong>Pedido</strong> y <strong>Documentos de Interés</strong>.</td>
             </tr>
             <tr>
               <td><span class="badge b-magenta">Incidencia CXC</span></td>
@@ -229,7 +230,7 @@
               <li>En <strong>Instalación / Montaje</strong>: no existe fecha límite SLA; puedes proponer <strong>Fechas sugeridas</strong> (1 día o varios seguidos/salteados sin límite) y una <strong>Hora prevista opcional</strong>.</li>
             </ul>
           </li>
-          <li><strong>Confirmación:</strong> Revisa el cuadro <em>Resumen de la tarea</em> (en 2 columnas ordenadas) y pulsa <span class="ui-btn ui-btn-mag">✓ Crear Tarea</span>. Se genera código automático <code>VS-2026-XXXX</code>, se crean el cliente nuevo o productos nuevos en Catálogo y se envían las notificaciones.</li>
+          <li><strong>Confirmación y aviso de cambios sin guardar:</strong> Revisa el cuadro <em>Resumen de la tarea</em> (en 2 columnas ordenadas) y pulsa <span class="ui-btn ui-btn-mag">✓ Crear Tarea</span>. Se genera código automático <code>VS-2026-XXXX</code>, se crean el cliente nuevo o productos nuevos en Catálogo y se envían las notificaciones. Los formularios largos (<em>Nueva Tarea</em>, <em>Editar</em> y <em>Mi Perfil</em>) avisan antes de salir si tienes cambios sin guardar.</li>
         </ul>
       </div>
     </div>
@@ -328,33 +329,33 @@
 
   <h3><span>7.1 Flujo de Trabajo y Orden Adaptado según Tipo de Parte</span></h3>
   <div class="callout callout-info">
-    <span class="callout-title">¿Cómo cambio el estado de un parte?</span>
-    En la cabecera verás los botones de estado: <strong>Pendiente → En Proceso → En Espera</strong>. Al pasar a <strong>En Proceso</strong> o <strong>Completada</strong> se registra la fecha/hora real para calcular los tiempos de respuesta en Informes. Para finalizar definitivamente usa el botón <span class="ui-btn ui-btn-mag">✓ Cerrar Parte</span> (o <em>Finalizar Instalación/Montaje</em> / <em>Cerrar Incidencia</em>).
+    <span class="callout-title">Cabecera clara en 2 filas, estados y apertura instantánea</span>
+    En la parte superior verás el código y el <strong>nombre completo del cliente</strong> junto a los botones <span class="ui-btn">Enlace cliente</span> (en Inst., RMA y CXC), <span class="ui-btn ui-btn-out">Editar</span> y <strong>Eliminar</strong>, y debajo toda la fila de badges. Cambia el estado con <strong>Pendiente → En Proceso → En Espera</strong> o finaliza con <span class="ui-btn ui-btn-mag">✓ Cerrar Parte</span>.
   </div>
 
   <table>
     <thead>
       <tr>
         <th style="width:22%;">Tipo de parte</th>
-        <th style="width:78%;">Secciones visibles en la ficha (de arriba a abajo)</th>
+        <th style="width:78%;">Orden exacto de secciones dentro de la ficha (de arriba a abajo)</th>
       </tr>
     </thead>
     <tbody>
       <tr>
         <td><span class="badge b-petrol">Instalación / Montaje</span></td>
-        <td>1. Productos a instalar/montar (con catálogo) · 2. Pedido adjunto y Documentos de interés · 3. Planificación multi-día y hora · 4. Cotejo de mercancía por albarán · 5. Fotos · 6. Notas técnicas · 7. Chat · 8. Resolución (opcional) · 9. Firma digital y PDF.</td>
+        <td>Bajo <em>Fechas y tiempo</em> aparece la <strong>Planificación de la instalación</strong>. Debajo: 1. <strong>Solicitud de instalación</strong> (texto) · 2. <strong>Productos a instalar</strong> (Producto, Cantidad y <strong>Nº de Serie</strong> opcional, añadible tras crear el parte) · 3. <strong>Chat Interno</strong> · 4. Pedido, Documentos y Cotejo · 5. Notas, Fotos, Firma y PDF.</td>
       </tr>
       <tr>
         <td><span class="badge b-magenta">Incidencia CXC</span></td>
-        <td>1. Alcance y equipo · 2. <strong>Nº de Serie, Máquina externa y Copias CXC</strong> · 3. Fotos · 4. Piezas CXC + Albarán CRM · 5. Notas técnicas · 6. Chat · 7. Resolución (obligatoria) · 8. Firma, Parte físico opcional y PDF.</td>
+        <td>1. Alcance y equipo · 2. <strong>Nº de Serie, Máquina externa y Copias CXC</strong> · 3. <strong>Chat Interno</strong> · 4. Fotos · 5. Piezas CXC + Albarán CRM · 6. Notas técnicas · 7. Resolución (obligatoria) · 8. Firma, Parte físico opcional y PDF.</td>
       </tr>
       <tr>
         <td><span class="badge b-navy">Incidencia RMA</span></td>
-        <td>1. Alcance y equipo · 2. Notas técnicas · 3. Fotos de avería/reparación · 4. Resolución (obligatoria) · 5. Materiales empleados · 6. Chat · 7. Firma y PDF.</td>
+        <td>1. Alcance y equipo · 2. <strong>Chat Interno</strong> · 3. Notas técnicas · 4. Fotos de avería/reparación · 5. Resolución (obligatoria) · 6. Materiales empleados · 7. Firma y PDF.</td>
       </tr>
       <tr>
         <td><span class="badge b-plum">Tarea general</span></td>
-        <td>1. Alcance · 2. Notas técnicas · 3. Fotos/adjuntos · 4. Resolución (obligatoria) · 5. Chat interno · 6. Firma opcional y PDF.</td>
+        <td>1. Alcance · 2. <strong>Chat Interno</strong> · 3. Notas técnicas · 4. Fotos/adjuntos · 5. Resolución (obligatoria) · 6. Firma opcional y PDF.</td>
       </tr>
     </tbody>
   </table>
@@ -408,8 +409,28 @@
       <h4>Firma Digital, PDF Dual y Auditoría</h4>
       <ul style="font-size:7.75pt; margin-bottom:0;">
         <li><strong>Firma digital del cliente (optimizada en Smartphone):</strong> Recoge firma táctil con nombre del firmante. En móvil permite abrir el <strong>lienzo amplio a pantalla completa</strong> (ideal en horizontal), incluye botón <strong>Deshacer trazo</strong> y realiza recorte automático limpio para el PDF.</li>
-        <li><strong>Parte PDF (Interno vs. Cliente · estética Shop Vistalegre):</strong> Todos los PDFs (partes, informes, calendario e historial de cliente) utilizan tipografía oficial <em>Poppins</em> e identidad azul marino y magenta. Los Coord./Admin eligen versión <strong>Cliente</strong> o <strong>Interno</strong>; en CXC con check externo imprime <code>Nº DE SERIE (MÁQUINA EXTERNA)</code>.</li>
-        <li><strong>Modificar datos (con buscador de cliente):</strong> Botón superior en la ficha (Coord./Admin) para editar cliente mediante buscador inteligente, equipo, fechas, departamento o check de Máquina externa.</li>
+        <li><strong>Parte PDF (Copia Cliente vs. Interno SAT):</strong> Tipografía oficial <em>Poppins</em> e identidad azul marino/magenta, con casillas opcionales al exportar (fotos, chat, historial o albarán CRM). La <strong>Copia Cliente</strong> oculta datos internos, muestra contacto directo, teléfono y <strong>email real del técnico asignado</strong> (sin razón social ni web) e imprime el QR hacia el seguimiento público si está activo.</li>
+        <li><strong>Modificar datos (con buscador de cliente):</strong> Botón superior en la ficha (Coord./Admin) para editar cliente, equipo, fechas o check de Máquina externa.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:6px;">
+    <div id="cap-07-chat" class="card">
+      <h4>Chat Interno Arriba, Menciones <code>@Nombre</code> y Nombres Admin</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Posición destacada:</strong> En todos los partes el Chat Interno aparece arriba (vista previa compacta en PC y desplegado automáticamente en móvil si ya tiene mensajes).</li>
+        <li><strong>Menciones <code>@Nombre</code>:</strong> Escribe <code>@</code> para mencionar a cualquier compañero del área; recibirá notificación in-app y Push prioritaria aunque el parte no esté asignado a él.</li>
+        <li><strong>Autoría real:</strong> Las acciones, notas, chat y PDFs de los Administradores muestran siempre su nombre propio real (nunca «Usuario»).</li>
+      </ul>
+    </div>
+
+    <div id="cap-07-seguimiento" class="card">
+      <h4>Enlace de Seguimiento para el Cliente (Solo Lectura)</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Bajo demanda (solo Instalación, RMA y CXC):</strong> Pulsa <span class="ui-btn">Enlace cliente</span> en la cabecera del parte si deseas generar un enlace público (nunca disponible en Tareas internas).</li>
+        <li><strong>Compartir y controlar:</strong> Copia el enlace o envíalo directamente por <strong>WhatsApp</strong> (sin email); puedes comprobar cómo lo ve el cliente, <strong>Regenerarlo</strong> o <strong>Desactivarlo</strong> en cualquier momento.</li>
+        <li><strong>Qué ve el cliente:</strong> Barra de progreso, <strong>fechas acordadas</strong> y descarga <code>.ics</code> en Instalaciones, productos/equipo, resolución al completarse, contacto y <strong>email del técnico asignado</strong> y Copia Cliente PDF — <em>jamás ve chat, notas ni costes</em>.</li>
       </ul>
     </div>
   </div>

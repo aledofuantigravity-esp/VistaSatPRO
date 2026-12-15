@@ -49,7 +49,7 @@ import {
   type PushSubscriptionRecord,
 } from '@/types/database';
 
-const MANUAL_PDF_URL = '/docs/Manual_Usuario_VistaSatPRO.pdf?v=20261213-4';
+const MANUAL_PDF_URL = '/docs/Manual_Usuario_VistaSatPRO.pdf?v=20261215-5';
 
 export default function ProfilePage() {
   return <ProfileContent />;
