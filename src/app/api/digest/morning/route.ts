@@ -133,11 +133,8 @@ async function runScheduledMorningDigest(request: Request) {
 
     const typedTasks = (activeTasks || []) as unknown as Task[];
     const typedProfiles = (activeProfiles || []) as DigestCandidateProfile[];
-    const managers = typedProfiles.filter(
-      (p) => p.role === 'admin' || p.role === 'coordinator'
-    );
 
-    if (managers.length === 0) {
+    if (typedProfiles.length === 0) {
       return NextResponse.json({ ok: true, checked: typedTasks.length, notified: 0, pushCount: 0 });
     }
 
@@ -155,19 +152,19 @@ async function runScheduledMorningDigest(request: Request) {
     let pushCount = 0;
     const inAppBatch: Array<Record<string, unknown>> = [];
 
-    for (const manager of managers) {
-      if (sentTodaySet.has(manager.id)) continue;
+    for (const candidate of typedProfiles) {
+      if (sentTodaySet.has(candidate.id)) continue;
 
-      const decision = evaluateMorningDigestDelivery({ recipient: manager, now });
+      const decision = evaluateMorningDigestDelivery({ recipient: candidate, now });
       if (!decision.inApp && !decision.push) continue;
 
-      const summary = buildMorningDigestForRecipient(typedTasks, manager, now);
+      const summary = buildMorningDigestForRecipient(typedTasks, candidate, now);
 
-      let pushSentForManager = false;
+      let pushSentForCandidate = false;
       if (decision.push) {
         const pushRes = await sendWebPushBatch({
           supabaseAdmin,
-          userIds: [manager.id],
+          userIds: [candidate.id],
           payload: {
             title: summary.title,
             body: summary.body,
@@ -179,21 +176,21 @@ async function runScheduledMorningDigest(request: Request) {
           route: '/api/digest/morning',
         });
         pushCount += pushRes.pushCount;
-        pushSentForManager = pushRes.pushedUserIds.has(manager.id);
+        pushSentForCandidate = pushRes.pushedUserIds.has(candidate.id);
       }
 
       if (decision.inApp) {
         const fallbackActor =
-          typedProfiles.find((p) => p.id !== manager.id)?.id || null;
+          typedProfiles.find((p) => p.id !== candidate.id)?.id || null;
         if (fallbackActor) {
           inAppBatch.push({
-            recipient_id: manager.id,
+            recipient_id: candidate.id,
             actor_id: fallbackActor,
             task_id: null,
             type: 'daily_digest',
             title: summary.title,
             body: summary.body,
-            push_sent: pushSentForManager,
+            push_sent: pushSentForCandidate,
           });
         }
       }
@@ -208,7 +205,7 @@ async function runScheduledMorningDigest(request: Request) {
       ok: true,
       dateKey: getMadridDateKey(now),
       checked: typedTasks.length,
-      managersEvaluated: managers.length,
+      managersEvaluated: typedProfiles.length,
       notified,
       pushCount,
     });
@@ -270,13 +267,9 @@ export async function POST(request: Request) {
       .eq('id', authUser.id)
       .single();
 
-    if (
-      !callerProfile ||
-      !callerProfile.is_active ||
-      (callerProfile.role !== 'admin' && callerProfile.role !== 'coordinator')
-    ) {
+    if (!callerProfile || !callerProfile.is_active) {
       return NextResponse.json(
-        { error: 'Solo Administradores y Coordinadores pueden solicitar el Resumen Matutino.' },
+        { error: 'Cuenta desactivada o sin perfil activo.' },
         { status: 403 }
       );
     }
@@ -305,6 +298,7 @@ export async function POST(request: Request) {
     const now = new Date();
     const typedTasks = (activeTasks || []) as unknown as Task[];
     const recipient = {
+      id: callerProfile.id,
       role: callerProfile.role as Profile['role'],
       department:
         callerProfile.role === 'admin'

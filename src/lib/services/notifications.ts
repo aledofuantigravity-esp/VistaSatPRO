@@ -6,18 +6,29 @@ import {
 } from '@/lib/notification-retention';
 import type { AppNotification, PushSubscriptionRecord } from '@/types/database';
 
-export async function listNotifications(userId: string): Promise<AppNotification[]> {
+export interface ListNotificationsOptions {
+  limit?: number;
+  offset?: number;
+}
+
+export async function listNotifications(
+  userId: string,
+  options?: ListNotificationsOptions
+): Promise<AppNotification[]> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return [];
+
+  const limit = options?.limit ?? 50;
+  const offset = options?.offset ?? 0;
 
   const { data, error } = await supabase
     .from('notifications')
     .select(
-      '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(department)'
+      '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(id, code, department, priority, task_type, status, customer:customers(name))'
     )
     .eq('recipient_id', userId)
     .order('created_at', { ascending: false })
-    .limit(50);
+    .range(offset, offset + limit - 1);
 
   if (error) {
     const fallback = await supabase
@@ -25,7 +36,7 @@ export async function listNotifications(userId: string): Promise<AppNotification
       .select('*, actor:profiles!notifications_actor_id_fkey(*)')
       .eq('recipient_id', userId)
       .order('created_at', { ascending: false })
-      .limit(50);
+      .range(offset, offset + limit - 1);
     if (fallback.error) throw new Error(fallback.error.message);
     return (fallback.data || []) as AppNotification[];
   }
@@ -39,6 +50,32 @@ export async function markNotificationRead(id: string): Promise<void> {
     .from('notifications')
     .update({ is_read: true, read_at: new Date().toISOString() })
     .eq('id', id);
+}
+
+export async function markNotificationUnread(id: string): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return;
+  await supabase
+    .from('notifications')
+    .update({ is_read: false, read_at: null })
+    .eq('id', id);
+}
+
+export async function markTaskNotificationsRead(
+  userId: string,
+  taskId: string
+): Promise<number> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return 0;
+  const { data, error } = await supabase
+    .from('notifications')
+    .update({ is_read: true, read_at: new Date().toISOString() })
+    .eq('recipient_id', userId)
+    .eq('task_id', taskId)
+    .eq('is_read', false)
+    .select('id');
+  if (error) return 0;
+  return data?.length ?? 0;
 }
 
 export async function markAllNotificationsRead(userId: string): Promise<void> {

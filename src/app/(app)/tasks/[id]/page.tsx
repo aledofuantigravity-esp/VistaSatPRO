@@ -86,6 +86,7 @@ const ClientTrackingModal = dynamic(
   { ssr: false }
 );
 import { useAuth } from '@/hooks/useAuth';
+import { useNotifications } from '@/hooks/useNotifications';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   buildClientTrackingUrl,
@@ -156,6 +157,7 @@ export default function TaskDetailPage({
 
 function TaskDetailContent({ taskId }: { taskId: string }) {
   const { profile } = useAuth();
+  const { markTaskRead } = useNotifications();
   const cachedDetail = useAppCache((s) => s.taskDetails[taskId]);
   const cachedTasks = useAppCache((s) => s.tasks);
   const cachedListTask = useMemo(
@@ -311,6 +313,14 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       window.removeEventListener('vistasat:offline-synced', offlineSyncedHandler);
     };
   }, [load, taskId]);
+
+  useEffect(() => {
+    if (!profileId || !taskId) return;
+    const t = setTimeout(() => {
+      void markTaskRead(taskId);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [profileId, taskId, markTaskRead]);
 
   const currentSerial = task && isEquipmentTrackedTask(task) ? task.equipment_sn?.trim() || '' : '';
   const currentSerialKey = normalizeSerialNumber(currentSerial);

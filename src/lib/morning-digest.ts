@@ -72,14 +72,15 @@ export function formatShortMadridDay(now: Date = new Date()): string {
 
 /**
  * Calcula los indicadores y textos del Resumen Matutino (08:00 h) para un
- * Administrador (Global) o Coordinador (Tech / Project), aislando departamentos
- * y respetando terminología e incidencias permitidas en cada área.
+ * Administrador (Global), Coordinador (Tech / Project) o Técnico (su agenda asignada),
+ * aislando departamentos y respetando terminología e incidencias permitidas en cada área.
  */
 export function buildMorningDigestForRecipient(
   tasks: Task[],
-  recipient: Pick<Profile, 'role' | 'department'>,
+  recipient: Pick<Profile, 'role' | 'department'> & { id?: string },
   now: Date = new Date()
 ): MorningDigestSummary {
+  const isTechnician = recipient.role === 'technician';
   const scope: AdminDepartmentScope =
     recipient.role === 'admin' ? 'all' : resolveDepartment(recipient.department);
   const dateKey = getMadridDateKey(now);
@@ -88,6 +89,9 @@ export function buildMorningDigestForRecipient(
 
   const scopedOpenTasks = filterTasksByDepartmentScope(tasks, scope).filter((t) => {
     if (t.deleted_at || !isOpenTask(t)) return false;
+    if (isTechnician && recipient.id && t.assigned_to !== recipient.id) {
+      return false;
+    }
     if (scope === 'project') {
       return isTaskTypeAllowedForDepartment(resolveTaskType(t), 'project');
     }
@@ -145,14 +149,16 @@ export function buildMorningDigestForRecipient(
       return `${t.code}${timeTag}${t.customer?.name ? ` (${t.customer.name})` : ''}`;
     });
 
-  const titlePrefix =
-    scope === 'all'
+  const titlePrefix = isTechnician
+    ? 'Resumen Matutino · Mi Agenda'
+    : scope === 'all'
       ? 'Resumen Matutino'
       : scope === 'project'
         ? 'Resumen Matutino Project'
         : 'Resumen Matutino Tech';
-  const title =
-    scope === 'all'
+  const title = isTechnician
+    ? `${titlePrefix} (${shortDay})`
+    : scope === 'all'
       ? `${titlePrefix} · ${shortDay} (Global)`
       : `${titlePrefix} · ${shortDay}`;
 
@@ -208,7 +214,7 @@ export function buildMorningDigestForRecipient(
     );
   }
 
-  if (unassignedOpenCount > 0) {
+  if (!isTechnician && unassignedOpenCount > 0) {
     segments.push(`${unassignedOpenCount} sin asignar`);
   }
 
@@ -223,6 +229,8 @@ export function buildMorningDigestForRecipient(
   const rawBody =
     segments.length > 0
       ? segments.join(' · ')
+      : isTechnician
+      ? `Sin citas ni vencimientos para hoy. Partes asignados activos: ${scopedOpenTasks.length}.`
       : `Sin citas, alertas SLA ni partes urgentes para hoy. Cartera activa: ${scopedOpenTasks.length} parte(s).`;
 
   const body = rawBody.length > 290 ? `${rawBody.slice(0, 287)}...` : rawBody;

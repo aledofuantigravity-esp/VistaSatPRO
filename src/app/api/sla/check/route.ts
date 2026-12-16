@@ -8,6 +8,7 @@ import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences
 import { sendWebPushBatch } from '@/lib/web-push-sender';
 import { purgeAllExpiredTrash } from '@/lib/trash-purge-server';
 import { purgeExpiredReadNotifications } from '@/lib/notification-retention-server';
+import { runProactiveOperationalAlerts } from '@/lib/proactive-alerts-server';
 import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -236,6 +237,37 @@ async function runSlaCheck(request: Request) {
           : 'Error en purga automática de notificaciones leídas';
     }
 
+    let proactiveAlerts: {
+      installationRemindersSent: number;
+      staleDigestsSent: number;
+      reincidentAlertsSent: number;
+      pushCount: number;
+      error?: string;
+    } = {
+      installationRemindersSent: 0,
+      staleDigestsSent: 0,
+      reincidentAlertsSent: 0,
+      pushCount: 0,
+    };
+
+    try {
+      const proactiveRes = await runProactiveOperationalAlerts(
+        supabaseAdmin,
+        typedProfiles,
+        now
+      );
+      proactiveAlerts = proactiveRes;
+    } catch (proactiveErr) {
+      captureMonitoringError(proactiveErr, {
+        route: '/api/sla/check',
+        scope: 'proactive_operational_alerts',
+      });
+      proactiveAlerts.error =
+        proactiveErr instanceof Error
+          ? proactiveErr.message
+          : 'Error ejecutando alertas operativas proactivas';
+    }
+
     return NextResponse.json({
       ok: true,
       checked: tasks?.length || 0,
@@ -243,6 +275,7 @@ async function runSlaCheck(request: Request) {
       pushCount,
       trashPurge,
       notificationsPurge,
+      proactiveAlerts,
     });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/sla/check' });

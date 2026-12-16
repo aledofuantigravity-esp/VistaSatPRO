@@ -222,7 +222,13 @@ export async function POST(request: Request) {
     const { pushCount, pushedUserIds } = await sendWebPushBatch({
       supabaseAdmin,
       userIds: pushTargetUserIds,
-      payload: { title, body, taskId, type },
+      payload: {
+        title,
+        body,
+        taskId,
+        type,
+        priority: task.priority || 'medium',
+      },
       scope: 'delivery',
       route: '/api/push/send',
     });
@@ -239,7 +245,14 @@ export async function POST(request: Request) {
       const mentionPushRes = await sendWebPushBatch({
         supabaseAdmin,
         userIds: validMentionIds,
-        payload: { title: mentionTitle, body, taskId, type: 'comment_added' },
+        payload: {
+          title: mentionTitle,
+          body,
+          taskId,
+          type: 'comment_added',
+          isMention: true,
+          priority: task.priority || 'medium',
+        },
         scope: 'mention',
         route: '/api/push/send',
       });

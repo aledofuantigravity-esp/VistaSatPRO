@@ -34,6 +34,7 @@ export interface NotificationPreferences {
   min_priority_in_app: TaskPriority;
   min_priority_push: TaskPriority;
   morning_digest?: ChannelToggle;
+  push_snoozed_until?: string | null;
   quiet_hours: {
     enabled: boolean;
     start: string;
@@ -353,7 +354,15 @@ export interface AppNotification {
   created_at: string;
   read_at: string | null;
   actor?: Profile;
-  task?: { department?: Department | null } | null;
+  task?: {
+    id?: string;
+    code?: string | null;
+    department?: Department | null;
+    priority?: TaskPriority | null;
+    task_type?: TaskType | null;
+    status?: TaskStatus | null;
+    customer?: { name?: string | null } | null;
+  } | null;
 }
 
 // ─── Etiquetas y Tokens Semánticos en Español ────────────────────────────────

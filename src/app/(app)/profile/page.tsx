@@ -502,7 +502,7 @@ function ProfileContentInner({
               value={notifPrefs}
               onChange={setNotifPrefs}
               readOnly={!canEditOwnNotifications}
-              showMorningDigest={profile.role !== 'technician'}
+              showMorningDigest
               targetDepartment={
                 profile?.role === 'admin' ? null : resolveDepartment(profile?.department)
               }

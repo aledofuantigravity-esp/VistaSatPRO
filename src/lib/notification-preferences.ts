@@ -107,6 +107,7 @@ export const NOTIFICATION_PRESETS: Array<{
       min_priority_in_app: 'high',
       min_priority_push: 'urgent',
       morning_digest: { in_app: true, push: true },
+      push_snoozed_until: null,
       quiet_hours: {
         enabled: false,
         start: '21:00',
@@ -185,6 +186,7 @@ function buildDefaultByRole(
     min_priority_in_app: 'low',
     min_priority_push: 'low',
     morning_digest: { in_app: digestEnabled, push: digestEnabled },
+    push_snoozed_until: null,
     quiet_hours: {
       enabled: false,
       start: '21:00',
@@ -325,6 +327,11 @@ export function normalizeNotificationPreferences(
           ? raw.morning_digest.push
           : Boolean(base.morning_digest?.push),
     },
+    push_snoozed_until:
+      typeof raw.push_snoozed_until === 'string' &&
+      !Number.isNaN(Date.parse(raw.push_snoozed_until))
+        ? raw.push_snoozed_until
+        : null,
     quiet_hours: {
       enabled:
         typeof raw.quiet_hours?.enabled === 'boolean'
@@ -379,8 +386,21 @@ export function mapNotificationTypeToEventKey(
 }
 
 /**
- * Evalúa si un perfil activo de Admin o Coordinador debe recibir el Resumen Matutino (08:00 h)
- * por campana In-App y/o Web Push, respetando horario silencioso.
+ * Indica si las notificaciones Push están pausadas temporalmente («No molestar» / snooze).
+ */
+export function isPushSnoozed(
+  snoozedUntil: string | null | undefined,
+  now = new Date()
+): boolean {
+  if (!snoozedUntil) return false;
+  const untilMs = Date.parse(snoozedUntil);
+  if (Number.isNaN(untilMs)) return false;
+  return untilMs > now.getTime();
+}
+
+/**
+ * Evalúa si un perfil activo debe recibir el Resumen Matutino (08:00 h)
+ * por campana In-App y/o Web Push, respetando horario silencioso y pausa Push.
  */
 export function evaluateMorningDigestDelivery(params: {
   recipient: Pick<
@@ -390,10 +410,7 @@ export function evaluateMorningDigestDelivery(params: {
   now?: Date;
 }): NotificationDeliveryDecision {
   const { recipient, now } = params;
-  if (
-    !recipient.is_active ||
-    (recipient.role !== 'admin' && recipient.role !== 'coordinator')
-  ) {
+  if (!recipient.is_active) {
     return { inApp: false, push: false };
   }
 
@@ -407,11 +424,15 @@ export function evaluateMorningDigestDelivery(params: {
     return { inApp: false, push: false };
   }
 
-  const digestToggle = prefs.morning_digest ?? { in_app: true, push: true };
+  const digestToggle = prefs.morning_digest ?? { in_app: false, push: false };
   const inApp = Boolean(prefs.in_app_enabled && digestToggle.in_app);
   let push = Boolean(prefs.push_enabled && digestToggle.push);
 
-  if (push && isWithinQuietHours(prefs.quiet_hours, now)) {
+  if (
+    push &&
+    (isWithinQuietHours(prefs.quiet_hours, now) ||
+      isPushSnoozed(prefs.push_snoozed_until, now))
+  ) {
     push = false;
   }
 
@@ -554,8 +575,12 @@ export function evaluateUserNotificationDelivery(params: {
     eventToggle.push &&
     taskRank >= PRIORITY_RANK[prefs.min_priority_push];
 
-  // 5. Comprobar horario silencioso para Push
-  if (pushAllowed && isWithinQuietHours(prefs.quiet_hours, now)) {
+  // 5. Comprobar horario silencioso y pausa temporal para Push
+  if (
+    pushAllowed &&
+    (isWithinQuietHours(prefs.quiet_hours, now) ||
+      isPushSnoozed(prefs.push_snoozed_until, now))
+  ) {
     const canBypassUrgent =
       prefs.quiet_hours.allow_urgent_override && task.priority === 'urgent';
     if (!canBypassUrgent) {
@@ -609,6 +634,9 @@ export function summarizeNotificationPreferences(
     : `Push: ${activePushCount}/7 eventos`;
 
   const extraBadges: string[] = [];
+  if (isPushSnoozed(prefs.push_snoozed_until)) {
+    extraBadges.push('Pausa Push');
+  }
   if (prefs.quiet_hours.enabled) {
     extraBadges.push(`DND ${prefs.quiet_hours.start}-${prefs.quiet_hours.end}`);
   }

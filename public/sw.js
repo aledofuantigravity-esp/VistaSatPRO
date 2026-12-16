@@ -1,8 +1,8 @@
-// Service Worker v7 — VistaSatPRO
+// Service Worker v8 — VistaSatPRO
 // Estrategia limpia compatible con Next.js App Router (sin interceptar RSC, /api/ ni URLs firmadas)
 
-const STATIC_CACHE = 'vistasat-static-v7';
-const MEDIA_CACHE = 'vistasat-media-v7';
+const STATIC_CACHE = 'vistasat-static-v8';
+const MEDIA_CACHE = 'vistasat-media-v8';
 const OFFLINE_URL = '/offline.html';
 
 const STATIC_ASSETS = [
@@ -51,10 +51,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// ─── MESSAGES (Limpieza de caché al cerrar sesión) ───────────────────────────
+// ─── MESSAGES (Limpieza de caché al cerrar sesión + Badge PWA) ────────────────
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'CLEAR_USER_CACHES') {
     event.waitUntil(caches.delete(MEDIA_CACHE));
+  } else if (event.data?.type === 'BADGE_UPDATE') {
+    const count = Number(event.data?.count || 0);
+    if (self.navigator && typeof self.navigator.setAppBadge === 'function') {
+      if (count > 0) {
+        event.waitUntil(self.navigator.setAppBadge(count).catch(() => undefined));
+      } else if (typeof self.navigator.clearAppBadge === 'function') {
+        event.waitUntil(self.navigator.clearAppBadge().catch(() => undefined));
+      }
+    }
   }
 });
 
@@ -127,7 +136,7 @@ self.addEventListener('push', (event) => {
     };
   }
 
-  const { title, body, taskId, type, url } = data;
+  const { title, body, taskId, type, url, isMention, priority } = data;
   const targetUrl =
     typeof url === 'string' && url.startsWith('/')
       ? url
@@ -135,27 +144,46 @@ self.addEventListener('push', (event) => {
       ? `/tasks/${taskId}`
       : '/dashboard';
 
+  // Tag inteligente anti-ráfagas: consolida ediciones rápidas del mismo parte
+  // manteniendo siempre independientes las menciones @ y alertas SLA.
+  let notificationTag = `generic-${Date.now()}`;
+  if (isMention) {
+    notificationTag = `mention-${taskId || 'msg'}-${Date.now()}`;
+  } else if (type === 'sla_alert') {
+    notificationTag = taskId ? `sla-${taskId}` : `sla-summary-${Date.now()}`;
+  } else if (type === 'daily_digest') {
+    notificationTag = 'daily-digest';
+  } else if (taskId && type === 'comment_added') {
+    notificationTag = `task-chat-${taskId}`;
+  } else if (
+    taskId &&
+    (type === 'task_updated' || type === 'status_changed' || type === 'priority_changed')
+  ) {
+    notificationTag = `task-update-${taskId}`;
+  } else if (taskId) {
+    notificationTag = `task-${taskId}-${Date.now()}`;
+  }
+
+  const primaryAction = taskId
+    ? [{ action: 'open', title: 'Ver parte' }]
+    : type === 'daily_digest'
+    ? [{ action: 'open', title: 'Ver agenda' }]
+    : [];
+
   const options = {
     body: body || 'Tienes una actualización en un parte de trabajo.',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-72.png?v=2',
-    tag: taskId
-      ? `task-${taskId}-${Date.now()}`
-      : type === 'daily_digest'
-      ? `daily-digest-${Date.now()}`
-      : `generic-${Date.now()}`,
+    tag: notificationTag,
     renotify: true,
-    requireInteraction: type === 'sla_alert',
+    requireInteraction: type === 'sla_alert' || Boolean(isMention) || priority === 'urgent',
     data: {
       taskId,
       url: targetUrl,
       type,
+      isMention: Boolean(isMention),
     },
-    actions: taskId
-      ? [{ action: 'open', title: 'Ver parte' }]
-      : type === 'daily_digest'
-      ? [{ action: 'open', title: 'Ver agenda' }]
-      : [],
+    actions: [...primaryAction, { action: 'dismiss', title: 'Descartar' }],
     vibrate: [200, 100, 200],
   };
 
@@ -182,6 +210,10 @@ self.addEventListener('push', (event) => {
 // ─── NOTIFICATION CLICK ───────────────────────────────────────────────────────
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+
+  if (event.action === 'dismiss') {
+    return;
+  }
 
   const { url } = event.notification.data || {};
   const targetUrl = url || '/dashboard';

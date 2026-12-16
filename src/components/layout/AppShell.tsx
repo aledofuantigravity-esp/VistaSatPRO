@@ -45,6 +45,7 @@ import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { NotificationToast } from '@/components/ui/NotificationToast';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { NotificationsPopover } from '@/components/layout/NotificationsPopover';
 import type { AdminDepartmentScope } from '@/types/database';
 
 const GlobalSearch = dynamic(
@@ -85,7 +86,7 @@ function UnreadPulseBadge({
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile, isLoading, signOut } = useAuth();
-  const { unreadCount, latestToast, dismissToast } = useNotifications();
+  const { unreadCount, toastQueue, dismissToast, markRead } = useNotifications();
   const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
   const setAdminDepartmentScope = useAppCache((s) => s.setAdminDepartmentScope);
   const pathname = usePathname();
@@ -94,6 +95,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [pendingQueueCount, setPendingQueueCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const mobileBellRef = useRef<HTMLButtonElement | null>(null);
+  const desktopBellRef = useRef<HTMLButtonElement | null>(null);
 
   const redirectedRef = useRef(false);
 
@@ -439,8 +443,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span>Buscar</span>
             </button>
 
-            <Link
-              href="/notifications"
+            <button
+              ref={mobileBellRef}
+              type="button"
+              onClick={() => setNotifPopoverOpen((prev) => !prev)}
+              aria-expanded={notifPopoverOpen}
               className={`relative p-2 rounded-full transition-colors ${
                 unreadCount > 0
                   ? 'text-magenta bg-magenta/10 hover:bg-magenta/15'
@@ -457,7 +464,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="absolute top-0.5 right-0.5"
                 />
               )}
-            </Link>
+            </button>
           </div>
         </header>
 
@@ -516,11 +523,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
 
           <div className="flex items-center gap-4 flex-shrink-0">
-            <Link
-              href="/notifications"
-              className="relative p-2 text-charcoal hover:text-magenta transition-colors"
+            <button
+              ref={desktopBellRef}
+              type="button"
+              onClick={() => setNotifPopoverOpen((prev) => !prev)}
+              aria-expanded={notifPopoverOpen}
+              className="relative p-2 text-charcoal hover:text-magenta transition-colors cursor-pointer"
               aria-label="Notificaciones"
-              title="Notificaciones"
+              title="Notificaciones rápidas"
             >
               <Bell size={20} className={unreadCount > 0 ? 'notif-bell-ring text-magenta' : ''} />
               {unreadCount > 0 && (
@@ -528,7 +538,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
-            </Link>
+            </button>
 
             <Link
               href="/profile"
@@ -755,7 +765,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {searchOpen && (
         <GlobalSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
       )}
-      <NotificationToast notification={latestToast} onDismiss={dismissToast} />
+      <NotificationsPopover
+        open={notifPopoverOpen}
+        onClose={() => setNotifPopoverOpen(false)}
+        anchorRefs={[mobileBellRef, desktopBellRef]}
+      />
+      <NotificationToast
+        toasts={toastQueue}
+        onDismiss={dismissToast}
+        onMarkRead={markRead}
+      />
       <InstallBanner />
       <InstallGuideSheet />
     </div>
