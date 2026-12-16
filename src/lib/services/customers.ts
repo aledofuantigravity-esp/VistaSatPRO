@@ -37,6 +37,7 @@ export async function listCustomers(options?: { force?: boolean }): Promise<Cust
       const { data, error } = await supabase
         .from('customers')
         .select('*')
+        .eq('is_active', true)
         .is('deleted_at', null)
         .is('archived_at', null)
         .order('name', { ascending: true })

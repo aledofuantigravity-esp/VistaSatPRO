@@ -373,24 +373,32 @@ function CustomersContent() {
     }
   }, [customers]);
 
+  const activeCustomers = useMemo(
+    () =>
+      customers.filter(
+        (c) => c.is_active && !c.deleted_at && !c.archived_at
+      ),
+    [customers]
+  );
+
   const availableCities = useMemo(() => {
     const set = new Set<string>();
-    customers.forEach((c) => {
+    activeCustomers.forEach((c) => {
       if (c.city?.trim()) set.add(c.city.trim());
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
-  }, [customers]);
+  }, [activeCustomers]);
 
   const customersWithActiveCount = useMemo(
     () =>
-      customers.filter(
-        (c) => c.is_active && (effectiveCounts[c.id]?.active || 0) > 0
+      activeCustomers.filter(
+        (c) => (effectiveCounts[c.id]?.active || 0) > 0
       ).length,
-    [customers, effectiveCounts]
+    [activeCustomers, effectiveCounts]
   );
 
   const filtered = useMemo(() => {
-    const base = customers.filter((c) => {
+    const base = activeCustomers.filter((c) => {
       if (cityFilter !== 'all' && (c.city?.trim() || '') !== cityFilter) return false;
       if (onlyWithActiveTasks && (effectiveCounts[c.id]?.active || 0) === 0) {
         return false;
@@ -415,7 +423,7 @@ function CustomersContent() {
     });
     return sortCustomers(base, effectiveCounts, sortBy);
   }, [
-    customers,
+    activeCustomers,
     deferredSearch,
     cityFilter,
     onlyWithActiveTasks,
@@ -431,24 +439,24 @@ function CustomersContent() {
         taxId,
         excludeCustomerId: editing?.id ?? null,
       },
-      customers
+      activeCustomers
     );
-  }, [showModal, name, taxId, editing?.id, customers]);
+  }, [showModal, name, taxId, editing?.id, activeCustomers]);
 
   const duplicateCustomerGroups = useMemo(
-    () => findPotentialDuplicateCustomerGroups(customers, { includeInactive: true }),
-    [customers]
+    () => findPotentialDuplicateCustomerGroups(activeCustomers, { includeInactive: false }),
+    [activeCustomers]
   );
 
   const mergePrimaryCustomer = useMemo(
-    () => customers.find((c) => c.id === mergePrimaryId) || null,
-    [customers, mergePrimaryId]
+    () => activeCustomers.find((c) => c.id === mergePrimaryId) || null,
+    [activeCustomers, mergePrimaryId]
   );
 
   const mergeCandidateCustomers = useMemo(() => {
     if (!mergePrimaryCustomer) return [];
     const q = mergeFilterQuery.trim();
-    const list = customers.filter((c) => {
+    const list = activeCustomers.filter((c) => {
       if (c.id === mergePrimaryCustomer.id) return false;
       if (!q) return true;
       const text = [c.name, c.tax_id, c.city, c.contact_name, c.contact_phone]
@@ -457,7 +465,7 @@ function CustomersContent() {
       return matchesAllTokens(text, q);
     });
     return list.sort((a, b) => a.name.localeCompare(b.name, 'es'));
-  }, [customers, mergePrimaryCustomer, mergeFilterQuery]);
+  }, [activeCustomers, mergePrimaryCustomer, mergeFilterQuery]);
 
   if (!profile) return null;
   const isCoord = profile.role === 'admin' || profile.role === 'coordinator';
@@ -480,7 +488,7 @@ function CustomersContent() {
       setMergePrimaryId(group.customers[0].id);
       setMergeDuplicateIds(group.customers.slice(1).map((c) => c.id));
     } else {
-      setMergePrimaryId(customers[0]?.id || '');
+      setMergePrimaryId(activeCustomers[0]?.id || '');
       setMergeDuplicateIds([]);
     }
     setShowMergeModal(true);
@@ -689,7 +697,7 @@ function CustomersContent() {
             <Building2 size={22} className="text-navy" /> Directorio de Clientes
           </h1>
           <p className="text-xs text-mid-grey mt-0.5 tabular-nums">
-            {filtered.length} de {customers.length} clientes · Pulsa en cualquier ficha para ver su historial 360º
+            {filtered.length} de {activeCustomers.length} clientes · Pulsa en cualquier ficha para ver su historial 360º
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -698,7 +706,7 @@ function CustomersContent() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={customers.length < 2}
+              disabled={activeCustomers.length < 2}
               onClick={() => openMergeCustomersModal()}
             >
               <GitMerge size={15} />
@@ -906,9 +914,7 @@ function CustomersContent() {
                       <tr
                         key={c.id}
                         onClick={() => openCustomerDetail(c)}
-                        className={`hover:bg-off-white/70 transition-colors cursor-pointer ${
-                          !c.is_active ? 'opacity-65' : ''
-                        }`}
+                        className="hover:bg-off-white/70 transition-colors cursor-pointer"
                       >
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
@@ -916,11 +922,6 @@ function CustomersContent() {
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-bold text-charcoal">{c.name}</span>
-                                {!c.is_active && (
-                                  <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/15 text-danger rounded-xs">
-                                    Inactivo
-                                  </span>
-                                )}
                               </div>
                               {c.tax_id && (
                                 <span className="text-[11px] text-mid-grey tabular-nums">
@@ -1027,9 +1028,7 @@ function CustomersContent() {
               return (
                 <div
                   key={c.id}
-                  className={`bg-white rounded-md shadow-card border border-border/60 hover:border-navy/35 transition-all border-l-4 overflow-hidden flex flex-col justify-between ${
-                    c.is_active ? 'border-l-navy' : 'border-l-light-grey opacity-65'
-                  }`}
+                  className="bg-white rounded-md shadow-card border border-border/60 hover:border-navy/35 transition-all border-l-4 border-l-navy overflow-hidden flex flex-col justify-between"
                 >
                   <div className="p-4 space-y-2.5">
                     <div
@@ -1052,11 +1051,6 @@ function CustomersContent() {
                               <h3 className="text-base font-bold text-charcoal truncate">
                                 {c.name}
                               </h3>
-                              {!c.is_active && (
-                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger/15 text-danger rounded-xs">
-                                  Inactivo
-                                </span>
-                              )}
                             </div>
                           </div>
                         </div>
@@ -1183,11 +1177,6 @@ function CustomersContent() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base font-bold truncate">{selectedCustomer.name}</h2>
-                    {!selectedCustomer.is_active && (
-                      <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-danger text-white rounded-xs">
-                        Inactivo
-                      </span>
-                    )}
                   </div>
                   {selectedCustomer.tax_id && (
                     <div className="flex items-center gap-2 mt-0.5">
@@ -1848,7 +1837,7 @@ function CustomersContent() {
                   }}
                   className="w-full px-3 py-2.5 bg-bg-input border border-border text-sm text-charcoal font-semibold"
                 >
-                  {[...customers]
+                  {[...activeCustomers]
                     .sort((a, b) => a.name.localeCompare(b.name, 'es'))
                     .map((c) => {
                       const cnt = counts[c.id]?.total ?? 0;
@@ -1857,7 +1846,6 @@ function CustomersContent() {
                           {c.name}
                           {c.tax_id ? ` · ${c.tax_id}` : ''}
                           {c.city ? ` (${c.city})` : ''} · {cnt} partes
-                          {!c.is_active ? ' [Inactivo]' : ''}
                         </option>
                       );
                     })}
@@ -1910,7 +1898,6 @@ function CustomersContent() {
                             <span className="min-w-0">
                               <strong className="text-navy block truncate">
                                 {cand.name}
-                                {!cand.is_active ? ' (Desactivado)' : ''}
                               </strong>
                               <span className="text-[11px] text-dark-grey block truncate">
                                 {[cand.tax_id, cand.city, cand.contact_phone]
