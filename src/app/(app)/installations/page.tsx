@@ -414,6 +414,7 @@ function InstallationsContent() {
         <InstallationsCalendarView
           scheduledInstallations={scheduledList}
           suggestedInstallations={pendingDateList}
+          completedInstallations={completedList}
           allOpenTasks={allOpenTasks}
           conflicts={conflicts}
           departmentScope={effectiveScope}

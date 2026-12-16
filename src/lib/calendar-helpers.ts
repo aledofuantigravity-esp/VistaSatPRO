@@ -254,6 +254,8 @@ export function buildCalendarEvents(
   events.sort((a, b) => {
     const dayCmp = a.dateKey.localeCompare(b.dateKey);
     if (dayCmp !== 0) return dayCmp;
+    const completedDiff = Number(a.isCompleted) - Number(b.isCompleted);
+    if (completedDiff !== 0) return completedDiff;
     const kindDiff = EVENT_KIND_ORDER[a.kind] - EVENT_KIND_ORDER[b.kind];
     if (kindDiff !== 0) return kindDiff;
     return compareTasksPriorityAndDate(a.task, b.task);
@@ -361,7 +363,8 @@ function formatDayGroupTitle(dateKey: string, todayKey: string, tomorrowKey: str
 
 /**
  * Construye grupos cronológicos para la vista Agenda:
- * bloque inicial de Atrasadas (si hay abiertas cuyo último día ya venció) + Hoy + Mañana + próximos días.
+ * 1) Atrasadas abiertas (sin cerrar), 2) Hoy / Mañana / Próximos días (ascendente),
+ * 3) Histórico de días pasados ya finalizados (descendente, lo más reciente primero).
  */
 export function buildAgendaGroups(
   events: CalendarEvent[],
@@ -369,8 +372,9 @@ export function buildAgendaGroups(
 ): AgendaGroup[] {
   const tomorrowKey = addDaysToDateKey(todayKey, 1);
   const overdueEvents = getOverduePlannedEvents(events, todayKey);
-  const upcomingOrCompleted = events.filter(
-    (e) => e.dateKey >= todayKey || e.isCompleted
+  const upcomingOrToday = events.filter((e) => e.dateKey >= todayKey);
+  const pastCompleted = events.filter(
+    (e) => e.dateKey < todayKey && e.isCompleted
   );
 
   const groups: AgendaGroup[] = [];
@@ -386,11 +390,13 @@ export function buildAgendaGroups(
     });
   }
 
-  const byDay = groupEventsByDay(upcomingOrCompleted);
-  const sortedKeys = Array.from(byDay.keys()).sort((a, b) => a.localeCompare(b));
+  const upcomingByDay = groupEventsByDay(upcomingOrToday);
+  const sortedUpcomingKeys = Array.from(upcomingByDay.keys()).sort((a, b) =>
+    a.localeCompare(b)
+  );
 
-  for (const key of sortedKeys) {
-    const dayEvents = byDay.get(key) || [];
+  for (const key of sortedUpcomingKeys) {
+    const dayEvents = upcomingByDay.get(key) || [];
     if (dayEvents.length === 0) continue;
     groups.push({
       key,
@@ -398,6 +404,24 @@ export function buildAgendaGroups(
       isOverdue: false,
       isToday: key === todayKey,
       isTomorrow: key === tomorrowKey,
+      events: dayEvents,
+    });
+  }
+
+  const pastByDay = groupEventsByDay(pastCompleted);
+  const sortedPastKeys = Array.from(pastByDay.keys()).sort((a, b) =>
+    b.localeCompare(a)
+  );
+
+  for (const key of sortedPastKeys) {
+    const dayEvents = pastByDay.get(key) || [];
+    if (dayEvents.length === 0) continue;
+    groups.push({
+      key,
+      label: formatDayGroupTitle(key, todayKey, tomorrowKey),
+      isOverdue: false,
+      isToday: false,
+      isTomorrow: false,
       events: dayEvents,
     });
   }

@@ -295,4 +295,62 @@ describe('calendar-helpers', () => {
     expect(instEv).toHaveLength(1);
     expect(instEv[0].timeLabel).toBe('09:30');
   });
+
+  it('conserva eventos completados de meses pasados sin marcarlos atrasados y prioriza pendientes antes que completados', () => {
+    const pastCompletedInst = makeTask({
+      id: 'past-done',
+      code: 'VS-2026-0080',
+      task_type: 'installation',
+      scheduled_dates: ['2026-11-15'],
+      status: 'completed',
+      priority: 'urgent',
+    });
+    const todayCompleted = makeTask({
+      id: 'today-done',
+      code: 'VS-2026-0081',
+      task_type: 'installation',
+      scheduled_dates: [todayKey],
+      status: 'completed',
+    });
+    const todayPending = makeTask({
+      id: 'today-open',
+      code: 'VS-2026-0082',
+      task_type: 'rma_incident',
+      scheduled_date: `${todayKey}T12:00:00.000Z`,
+      status: 'pending',
+    });
+    const tomorrowOpen = makeTask({
+      id: 'tomorrow-open',
+      code: 'VS-2026-0083',
+      task_type: 'installation',
+      scheduled_dates: ['2026-12-11'],
+      status: 'pending',
+    });
+
+    const events = buildCalendarEvents(
+      [todayCompleted, todayPending, pastCompletedInst, tomorrowOpen],
+      { showCompleted: true, todayKey }
+    );
+
+    const pastEv = events.find((e) => e.task.code === 'VS-2026-0080');
+    expect(pastEv).toBeDefined();
+    expect(pastEv?.dateKey).toBe('2026-11-15');
+    expect(pastEv?.isCompleted).toBe(true);
+    expect(pastEv?.isOverdue).toBe(false);
+    expect(getOverduePlannedEvents(events, todayKey)).toEqual([]);
+
+    // En el mismo día, el parte pendiente aparece antes que el completado
+    const sameDayCodes = events
+      .filter((e) => e.dateKey === todayKey)
+      .map((e) => e.task.code);
+    expect(sameDayCodes).toEqual(['VS-2026-0082', 'VS-2026-0081']);
+
+    // En la vista Agenda, Hoy y próximos días aparecen antes que los días pasados finalizados
+    const groups = buildAgendaGroups(events, todayKey);
+    expect(groups.map((g) => g.key)).toEqual([
+      todayKey,
+      '2026-12-11',
+      '2026-11-15',
+    ]);
+  });
 });

@@ -221,6 +221,13 @@ export function useCalendarDayPreview(resetDepsKey = '') {
 }
 
 function getKindBadgeClasses(item: CalendarPreviewItem): string {
+  if (item.isCompleted) {
+    const dashed =
+      item.kind === 'installation_suggested' || item.kind === 'task_suggested'
+        ? 'border-dashed '
+        : '';
+    return `bg-emerald-50 text-emerald-800 border ${dashed}border-emerald-300`;
+  }
   if (item.hasConflict) {
     return 'bg-danger text-white';
   }
@@ -255,13 +262,17 @@ function PreviewItemsList({
             key={item.id}
             href={`/tasks/${item.taskId}`}
             onClick={onSelectItem}
-            className="block px-3.5 py-2.5 hover:bg-off-white transition-colors group"
+            className={`block px-3.5 py-2.5 transition-colors group ${
+              item.isCompleted
+                ? 'bg-emerald-50/35 hover:bg-emerald-50/70'
+                : 'hover:bg-off-white'
+            }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-extrabold text-navy">
-                    {item.code}
+                    {item.isCompleted ? `✓ ${item.code}` : item.code}
                   </span>
                   <span
                     className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${getKindBadgeClasses(
@@ -283,7 +294,7 @@ function PreviewItemsList({
                       {deptMeta.shortLabel}
                     </span>
                   )}
-                  {(item.isOverdue || isUrgent) && !item.hasConflict && (
+                  {!item.isCompleted && (item.isOverdue || isUrgent) && !item.hasConflict && (
                     <span className="px-1.5 py-0.5 text-[9px] font-extrabold uppercase bg-danger/15 text-danger rounded-xs">
                       {item.isOverdue
                         ? 'Atrasada'

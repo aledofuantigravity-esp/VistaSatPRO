@@ -128,6 +128,7 @@ function CalendarEventCard({
   const isInstSuggested = ev.kind === 'installation_suggested';
   const isInstAny = isInstClosed || isInstSuggested;
   const isSla = ev.kind === 'sla_due';
+  const isCompleted = ev.isCompleted;
   const isUrgentOrHigh = t.priority === 'urgent' || t.priority === 'high';
   const isSaving = savingTaskId === t.id;
 
@@ -149,7 +150,9 @@ function CalendarEventCard({
   return (
     <div
       className={`p-3 rounded-sm border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-        ev.isOverdue && !isSla
+        isCompleted
+          ? 'bg-emerald-50/45 border-emerald-300/80 border-l-4 border-l-success'
+          : ev.isOverdue && !isSla
           ? 'bg-danger/5 border-danger/40'
           : isInstClosed
           ? 'bg-petrol/[0.04] border-petrol/40'
@@ -162,7 +165,9 @@ function CalendarEventCard({
     >
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-extrabold text-navy">{t.code}</span>
+          <span className="text-xs font-extrabold text-navy">
+            {isCompleted ? `✓ ${t.code}` : t.code}
+          </span>
           {deptMeta && (
             <span
               className={`px-1.5 py-0.5 text-[10px] font-extrabold uppercase border rounded-xs ${deptMeta.badgeClass}`}
@@ -171,7 +176,18 @@ function CalendarEventCard({
             </span>
           )}
 
-          {isInstClosed ? (
+          {isCompleted ? (
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border rounded-xs ${
+                isInstClosed ? 'border-emerald-300' : 'border-dashed border-emerald-400'
+              }`}
+            >
+              <Check size={10} />{' '}
+              {isInstAny
+                ? `${taskInstVocab.singular} · Finalizada${dayCounterLabel ? ` (${dayCounterLabel})` : ''}`
+                : `${getTaskTypeShortLabel(ev.taskType, taskDept)} · Finalizada`}
+            </span>
+          ) : isInstClosed ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-extrabold uppercase bg-petrol text-white rounded-xs">
               <CalendarClock size={10} /> {taskInstVocab.singular} ·{' '}
               {taskDept === 'project' ? 'Cerrado' : 'Cerrada'}
@@ -204,9 +220,9 @@ function CalendarEventCard({
           )}
 
           <StatusBadge status={t.status} />
-          {isUrgentOrHigh && <PriorityBadge priority={t.priority} />}
+          {!isCompleted && isUrgentOrHigh && <PriorityBadge priority={t.priority} />}
 
-          {ev.isOverdue && !isSla && (
+          {!isCompleted && ev.isOverdue && !isSla && (
             <span className="px-1.5 py-0.5 text-[10px] font-extrabold uppercase bg-danger/15 text-danger rounded-xs">
               Fecha pasada
             </span>
@@ -268,13 +284,18 @@ function CalendarEventCard({
                 )}
               </span>
             )}
+            {isCompleted && t.completed_at && (
+              <span className="text-emerald-700 font-semibold tabular-nums">
+                · Finalizado el {new Date(t.completed_at).toLocaleDateString('es-ES')}
+              </span>
+            )}
           </p>
         </div>
       </div>
 
       {/* Acciones rápidas */}
       <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
-        {isInstSuggested && onConfirmSuggested && (
+        {!isCompleted && isInstSuggested && onConfirmSuggested && (
           <button
             type="button"
             disabled={isSaving}
@@ -286,22 +307,26 @@ function CalendarEventCard({
             <Check size={12} /> Confirmar
           </button>
         )}
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => onOpenSchedule(t)}
-          className="px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-navy rounded-xs disabled:opacity-50"
-        >
-          {isInstAny ? 'Cambiar fechas' : 'Cambiar fecha'}
-        </button>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => onOpenReassign(t)}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-charcoal rounded-xs disabled:opacity-50"
-        >
-          <UserCheck size={12} /> Técnico
-        </button>
+        {!isCompleted && (
+          <>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => onOpenSchedule(t)}
+              className="px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-navy rounded-xs disabled:opacity-50"
+            >
+              {isInstAny ? 'Cambiar fechas' : 'Cambiar fecha'}
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => onOpenReassign(t)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-border hover:border-navy text-[11px] font-bold text-charcoal rounded-xs disabled:opacity-50"
+            >
+              <UserCheck size={12} /> Técnico
+            </button>
+          </>
+        )}
         {isInstClosed && getEffectiveInstallationScheduledDates(t).length > 0 && (
           <button
             type="button"
@@ -346,7 +371,7 @@ export function OperationalCalendar({
   const [techId, setTechId] = useState('all');
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
-  const [showCompleted, setShowCompleted] = useState(false);
+  const [showCompleted, setShowCompleted] = useState(true);
   const [showSla, setShowSla] = useState(false);
 
   const [cursorDate, setCursorDate] = useState(() => new Date());
@@ -451,10 +476,17 @@ export function OperationalCalendar({
     [events, unscheduledTotal, periodRange, todayKey]
   );
 
-  const agendaGroups = useMemo(
-    () => buildAgendaGroups(events, todayKey),
-    [events, todayKey]
-  );
+  const agendaGroups = useMemo(() => {
+    const scoped =
+      periodRange.endKey < todayKey
+        ? events.filter(
+            (e) =>
+              e.dateKey >= periodRange.startKey &&
+              e.dateKey <= periodRange.endKey
+          )
+        : events;
+    return buildAgendaGroups(scoped, todayKey);
+  }, [events, periodRange, todayKey]);
 
   const periodTitle = useMemo(() => {
     if (viewMode === 'month') {
@@ -1058,6 +1090,12 @@ export function OperationalCalendar({
             <span className="w-3 h-2.5 rounded-xs border border-dashed border-navy bg-navy/10 inline-block" />
             {isProjectScope ? 'Tarea (sugerida)' : 'RMA / CXC / Tarea (sugerida)'}
           </span>
+          {showCompleted && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-2.5 rounded-xs bg-emerald-50 border border-emerald-300 inline-block" />
+              Finalizada / Completada
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-danger inline-block" />
             Prioridad urgente / atrasada
@@ -1156,8 +1194,14 @@ export function OperationalCalendar({
                         e.kind === 'installation_suggested'
                     );
                     const slaItems = items.filter((e) => e.kind === 'sla_due');
+                    const openInstItems = instItems.filter((e) => !e.isCompleted);
+                    const openSugItems = sugItems.filter((e) => !e.isCompleted);
+                    const openSlaItems = slaItems.filter((e) => !e.isCompleted);
+                    const completedItems = items.filter((e) => e.isCompleted);
                     const hasUrgentOrOverdue = items.some(
-                      (e) => e.isOverdue || e.task.priority === 'urgent'
+                      (e) =>
+                        !e.isCompleted &&
+                        (e.isOverdue || e.task.priority === 'urgent')
                     );
                     const isSelected = cell.dateKey === selectedDayKey;
                     const isToday = cell.dateKey === todayKey;
@@ -1254,7 +1298,11 @@ export function OperationalCalendar({
                               <div
                                 key={ev.id}
                                 className={`relative z-[1] text-[10px] font-bold px-1.5 py-0.5 truncate tabular-nums ${radiusAndBleedClass} ${
-                                  isInst
+                                  ev.isCompleted
+                                    ? isInst
+                                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                                      : 'bg-emerald-50/80 text-emerald-800 border border-dashed border-emerald-400'
+                                    : isInst
                                     ? 'bg-petrol text-white'
                                     : isInstSug
                                     ? 'border border-dashed border-petrol text-petrol bg-petrol/10'
@@ -1265,6 +1313,7 @@ export function OperationalCalendar({
                                       )}`
                                 }`}
                               >
+                                {ev.isCompleted ? '✓ ' : ''}
                                 {chipTime}
                                 {ev.task.code}
                                 {dayTag} · {ev.task.customer?.name || 'Cliente'}
@@ -1280,19 +1329,24 @@ export function OperationalCalendar({
 
                         {/* Smartphone: píldoras compactas por color sin overflow */}
                         <div className="flex flex-wrap items-center gap-0.5 sm:hidden mt-1">
-                          {instItems.length > 0 && (
+                          {openInstItems.length > 0 && (
                             <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-petrol text-white text-[9px] font-bold">
-                              {instItems.length}
+                              {openInstItems.length}
                             </span>
                           )}
-                          {sugItems.length > 0 && (
+                          {openSugItems.length > 0 && (
                             <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full border border-dashed border-navy bg-navy/10 text-navy text-[9px] font-bold">
-                              {sugItems.length}
+                              {openSugItems.length}
                             </span>
                           )}
-                          {slaItems.length > 0 && (
+                          {openSlaItems.length > 0 && (
                             <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-warning text-white text-[9px] font-bold">
-                              {slaItems.length}
+                              {openSlaItems.length}
+                            </span>
+                          )}
+                          {completedItems.length > 0 && (
+                            <span className="inline-flex items-center justify-center px-1 min-w-[18px] h-4 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold">
+                              ✓{completedItems.length}
                             </span>
                           )}
                         </div>

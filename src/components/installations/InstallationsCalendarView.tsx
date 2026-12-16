@@ -36,6 +36,7 @@ import { resolveTaskType, type Task } from '@/types/database';
 interface InstallationsCalendarViewProps {
   scheduledInstallations: Task[];
   suggestedInstallations?: Task[];
+  completedInstallations?: Task[];
   allOpenTasks: Task[];
   conflicts: Map<string, Task[]>;
   departmentScope?: AdminDepartmentScope;
@@ -49,6 +50,7 @@ interface CalendarDayEvent {
   timeLabel: string;
   task: Task;
   hasConflict: boolean;
+  isCompleted: boolean;
   dayIndex?: number;
   totalDays?: number;
 }
@@ -71,6 +73,7 @@ function getMondayOfWeek(ref: Date): Date {
 export function InstallationsCalendarView({
   scheduledInstallations,
   suggestedInstallations = [],
+  completedInstallations = [],
   allOpenTasks,
   conflicts,
   departmentScope = 'all',
@@ -78,6 +81,7 @@ export function InstallationsCalendarView({
 }: InstallationsCalendarViewProps) {
   const instVocab = getInstallationVocabulary(departmentScope);
   const [viewMode, setViewMode] = useState<'month' | 'week'>('month');
+  const [showCompleted, setShowCompleted] = useState(true);
   const [showSla, setShowSla] = useState(true);
   const [cursorDate, setCursorDate] = useState(() => new Date());
   const [selectedDayKey, setSelectedDayKey] = useState(() => toLocalDateKey(new Date()));
@@ -103,6 +107,7 @@ export function InstallationsCalendarView({
           timeLabel: optTime || (dateKeys.length > 1 ? `Día ${idx + 1}/${dateKeys.length}` : 'Todo el día'),
           task: t,
           hasConflict: conflicts.has(t.id),
+          isCompleted: false,
           dayIndex: idx + 1,
           totalDays: dateKeys.length,
         });
@@ -125,11 +130,58 @@ export function InstallationsCalendarView({
             (suggKeys.length > 1 ? `Sug. ${idx + 1}/${suggKeys.length}` : 'Sugerida'),
           task: t,
           hasConflict: false,
+          isCompleted: false,
           dayIndex: idx + 1,
           totalDays: suggKeys.length,
         });
         map.set(dateKey, list);
       });
+    }
+
+    if (showCompleted) {
+      for (const t of completedInstallations) {
+        const schedKeys = getEffectiveInstallationScheduledDates(t);
+        const suggKeys = schedKeys.length === 0 ? getEffectiveInstallationSuggestedDates(t) : [];
+        const optTime = normalizeOptionalTime(t.scheduled_time);
+
+        if (schedKeys.length > 0) {
+          schedKeys.forEach((dateKey, idx) => {
+            const list = map.get(dateKey) || [];
+            list.push({
+              id: `inst-done-${t.id}-${dateKey}`,
+              kind: 'installation',
+              dateKey,
+              timeLabel:
+                optTime ||
+                (schedKeys.length > 1 ? `Día ${idx + 1}/${schedKeys.length}` : 'Finalizada'),
+              task: t,
+              hasConflict: false,
+              isCompleted: true,
+              dayIndex: idx + 1,
+              totalDays: schedKeys.length,
+            });
+            map.set(dateKey, list);
+          });
+        } else if (suggKeys.length > 0) {
+          suggKeys.forEach((dateKey, idx) => {
+            const list = map.get(dateKey) || [];
+            list.push({
+              id: `inst-sug-done-${t.id}-${dateKey}`,
+              kind: 'installation_suggested',
+              dateKey,
+              timeLabel:
+                optTime ||
+                (suggKeys.length > 1 ? `Sug. ${idx + 1}/${suggKeys.length}` : 'Finalizada'),
+              task: t,
+              hasConflict: false,
+              isCompleted: true,
+              dayIndex: idx + 1,
+              totalDays: suggKeys.length,
+            });
+            map.set(dateKey, list);
+          });
+        }
+      }
     }
 
     if (showSla) {
@@ -148,18 +200,31 @@ export function InstallationsCalendarView({
           timeLabel: '',
           task: t,
           hasConflict: false,
+          isCompleted: false,
         });
         map.set(dateKey, list);
       }
     }
 
     for (const [k, items] of map.entries()) {
-      items.sort((a, b) => a.timeLabel.localeCompare(b.timeLabel));
+      items.sort((a, b) => {
+        const doneDiff = Number(a.isCompleted) - Number(b.isCompleted);
+        if (doneDiff !== 0) return doneDiff;
+        return a.timeLabel.localeCompare(b.timeLabel);
+      });
       map.set(k, items);
     }
 
     return map;
-  }, [scheduledInstallations, suggestedInstallations, allOpenTasks, conflicts, showSla]);
+  }, [
+    scheduledInstallations,
+    suggestedInstallations,
+    completedInstallations,
+    allOpenTasks,
+    conflicts,
+    showCompleted,
+    showSla,
+  ]);
 
   const calendarDays = useMemo(() => {
     if (viewMode === 'week') {
@@ -261,6 +326,15 @@ export function InstallationsCalendarView({
           <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-dark-grey cursor-pointer select-none">
             <input
               type="checkbox"
+              checked={showCompleted}
+              onChange={(e) => setShowCompleted(e.target.checked)}
+              className="accent-navy"
+            />
+            Completadas
+          </label>
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-dark-grey cursor-pointer select-none">
+            <input
+              type="checkbox"
               checked={showSla}
               onChange={(e) => setShowSla(e.target.checked)}
               className="accent-magenta"
@@ -300,6 +374,12 @@ export function InstallationsCalendarView({
           <span className="w-2.5 h-2.5 rounded-xs border border-dashed border-petrol bg-petrol/10" />{' '}
           {instVocab.singular} sugerido/a
         </span>
+        {showCompleted && (
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-xs bg-emerald-50 border border-emerald-300" />{' '}
+            Finalizada / Completada
+          </span>
+        )}
         {showSla && (
           <span className="inline-flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-magenta" /> Vencimiento SLA
@@ -321,9 +401,10 @@ export function InstallationsCalendarView({
         <div className="grid grid-cols-7 divide-x divide-y divide-border/70">
           {calendarDays.map((cell, cellIdx) => {
             const items = eventsByDay.get(cell.dateKey) || [];
-            const instItems = items.filter((e) => e.kind === 'installation');
-            const sugItems = items.filter((e) => e.kind === 'installation_suggested');
-            const slaItems = items.filter((e) => e.kind === 'sla');
+            const instItems = items.filter((e) => e.kind === 'installation' && !e.isCompleted);
+            const sugItems = items.filter((e) => e.kind === 'installation_suggested' && !e.isCompleted);
+            const slaItems = items.filter((e) => e.kind === 'sla' && !e.isCompleted);
+            const completedItems = items.filter((e) => e.isCompleted);
             const hasConflict = instItems.some((e) => e.hasConflict);
             const isSelected = cell.dateKey === selectedDayKey;
             const isToday = cell.dateKey === todayKey;
@@ -408,7 +489,11 @@ export function InstallationsCalendarView({
                       <div
                         key={ev.id}
                         className={`relative z-[1] text-[10px] font-bold px-1.5 py-0.5 truncate tabular-nums ${radiusAndBleedClass} ${
-                          ev.hasConflict
+                          ev.isCompleted
+                            ? ev.kind === 'installation'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                              : 'bg-emerald-50/80 text-emerald-800 border border-dashed border-emerald-400'
+                            : ev.hasConflict
                             ? 'bg-danger/15 text-danger border border-danger/30'
                             : ev.kind === 'installation'
                             ? 'bg-petrol/15 text-petrol'
@@ -417,6 +502,7 @@ export function InstallationsCalendarView({
                             : 'bg-magenta/15 text-magenta'
                         }`}
                       >
+                        {ev.isCompleted ? '✓ ' : ''}
                         {ev.kind === 'installation' ||
                         ev.kind === 'installation_suggested'
                           ? `${optTime ? `${optTime} · ` : ''}${ev.task.code}${dayTag} · ${
@@ -448,6 +534,11 @@ export function InstallationsCalendarView({
                   {slaItems.length > 0 && (
                     <span className="inline-flex items-center justify-center px-1 min-w-[16px] h-4 rounded-full bg-magenta text-white text-[9px] font-bold">
                       {slaItems.length}
+                    </span>
+                  )}
+                  {completedItems.length > 0 && (
+                    <span className="inline-flex items-center justify-center px-1 min-w-[18px] h-4 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold">
+                      ✓{completedItems.length}
                     </span>
                   )}
                 </div>
@@ -496,7 +587,9 @@ export function InstallationsCalendarView({
                 <div
                   key={ev.id}
                   className={`p-3 rounded-sm border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
-                    ev.hasConflict
+                    ev.isCompleted
+                      ? 'bg-emerald-50/45 border-emerald-300/80 border-l-4 border-l-success'
+                      : ev.hasConflict
                       ? 'bg-danger/5 border-danger/40'
                       : ev.kind === 'installation'
                       ? 'bg-off-white border-border'
@@ -505,10 +598,16 @@ export function InstallationsCalendarView({
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-extrabold text-navy">{t.code}</span>
+                      <span className="text-xs font-extrabold text-navy">
+                        {ev.isCompleted ? `✓ ${t.code}` : t.code}
+                      </span>
                       <span
                         className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-xs ${
-                          ev.kind === 'installation'
+                          ev.isCompleted
+                            ? ev.kind === 'installation'
+                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                              : 'border border-dashed border-emerald-400 bg-emerald-50 text-emerald-800'
+                            : ev.kind === 'installation'
                             ? 'bg-petrol text-white'
                             : ev.kind === 'installation_suggested'
                             ? 'border border-dashed border-petrol bg-petrol/10 text-petrol'
@@ -563,8 +662,11 @@ export function InstallationsCalendarView({
                             t.scheduled_time
                           )}`
                         : ''}
+                      {ev.isCompleted && t.completed_at
+                        ? ` · Finalizada el ${new Date(t.completed_at).toLocaleDateString('es-ES')}`
+                        : ''}
                     </p>
-                    {ev.hasConflict && conflicting.length > 0 && (
+                    {!ev.isCompleted && ev.hasConflict && conflicting.length > 0 && (
                       <p className="text-[11px] font-bold text-danger flex items-center gap-1">
                         <ShieldAlert size={13} /> Solapamiento de técnico con:{' '}
                         {conflicting.map((c) => c.code).join(', ')}
@@ -573,8 +675,9 @@ export function InstallationsCalendarView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                    {(ev.kind === 'installation' ||
-                      ev.kind === 'installation_suggested') && (
+                    {!ev.isCompleted &&
+                      (ev.kind === 'installation' ||
+                        ev.kind === 'installation_suggested') && (
                       <>
                         {ev.kind === 'installation' && (
                           <button

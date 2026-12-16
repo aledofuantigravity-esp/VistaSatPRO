@@ -4,7 +4,7 @@ import {
   getInstallationVocabulary,
   getTaskTypeShortLabel,
 } from '@/lib/task-type-labels';
-import { resolveTaskType, type Task } from '@/types/database';
+import { normalizeTaskStatus, resolveTaskType, type Task } from '@/types/database';
 
 export type CalendarPreviewKind =
   | 'installation_closed'
@@ -28,6 +28,7 @@ export interface CalendarPreviewItem {
   timeLabel?: string;
   hasConflict?: boolean;
   isOverdue?: boolean;
+  isCompleted?: boolean;
 }
 
 export interface AnchorRect {
@@ -121,6 +122,7 @@ export function buildPreviewItemFromTask(params: {
   timeLabel?: string;
   hasConflict?: boolean;
   isOverdue?: boolean;
+  isCompleted?: boolean;
 }): CalendarPreviewItem {
   const { id, task, kind, dayIndex, totalDays, timeLabel, hasConflict, isOverdue } =
     params;
@@ -153,6 +155,7 @@ export function buildPreviewItemFromTask(params: {
   const city = task.site_city?.trim() || task.customer?.city?.trim() || null;
   const summaryLine =
     task.equipment_ref?.trim() || task.problem_desc?.trim() || null;
+  const isCompleted = normalizeTaskStatus(task.status) === 'completed';
 
   return {
     id,
@@ -168,7 +171,8 @@ export function buildPreviewItemFromTask(params: {
     city,
     summaryLine,
     timeLabel: cleanTime,
-    hasConflict,
-    isOverdue,
+    hasConflict: isCompleted ? false : hasConflict,
+    isOverdue: isCompleted ? false : isOverdue,
+    isCompleted,
   };
 }

@@ -352,20 +352,25 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         const rowH = 8 + extraLines.length * 3.6 + 1.4;
         ensureSpace(rowH + 1);
 
-        setColorFill(COLOR.WHITE);
-        setColorDraw(COLOR.BORDER);
+        const isCompleted = ev.isCompleted;
+        setColorFill(isCompleted ? ([244, 251, 247] as RgbTuple) : COLOR.WHITE);
+        setColorDraw(isCompleted ? COLOR.SUCCESS : COLOR.BORDER);
         doc.setLineWidth(0.2);
         doc.rect(M, y, CW, rowH, 'FD');
 
-        // Acento lateral según tipo
-        setColorFill(isSla ? COLOR.WARNING : TYPE_COLOR[tt]);
+        // Acento lateral según tipo o estado completado
+        setColorFill(
+          isCompleted ? COLOR.SUCCESS : isSla ? COLOR.WARNING : TYPE_COLOR[tt]
+        );
         doc.rect(M, y, 1.5, rowH, 'F');
 
         // Línea principal: Código + Tipo/Modalidad + Cliente + Técnico/Prioridad derecha
         doc.setFont(PDF_FONT, 'bold');
         doc.setFontSize(7.6);
-        setColorText(COLOR.NAVY_DARK);
-        const evCodeTxt = sanitizePdfText(t.code);
+        setColorText(isCompleted ? COLOR.SUCCESS : COLOR.NAVY_DARK);
+        const evCodeTxt = sanitizePdfText(
+          isCompleted ? `[OK] ${t.code}` : t.code
+        );
         doc.text(evCodeTxt, M + 4, y + 4.8);
         const evCodeW = doc.getTextWidth(evCodeTxt);
 
@@ -376,7 +381,13 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
             ? normalizeOptionalTime(t.scheduled_time) || normalizeOptionalTime(ev.timeLabel)
             : null;
         const timeTag = optTime ? ` · ${optTime}` : '';
-        const kindTag = isInstClosed
+        const kindTag = isCompleted
+          ? `${
+              isInstClosed || isInstSuggested
+                ? taskVocab.singular.toUpperCase()
+                : getTaskTypeShortLabel(tt, taskDept).toUpperCase()
+            } · FINALIZADA${dayCounter}${timeTag}`
+          : isInstClosed
           ? `${taskVocab.singular.toUpperCase()} · ${
               taskDept === 'project' ? 'CERRADO' : 'CERRADA'
             }${dayCounter}${timeTag}`
@@ -392,7 +403,12 @@ export function generateCalendarPlanPDF(input: CalendarPlanPdfInput): Blob {
         doc.setFontSize(6);
         const tagW = doc.getTextWidth(sanitizePdfText(kindTag)) + 4;
         const tagX = Math.max(M + 28, M + 4 + evCodeW + 2.5);
-        if (isInstClosed) {
+        if (isCompleted) {
+          setColorFill(COLOR.SUCCESS_BG);
+          setColorDraw(COLOR.SUCCESS);
+          doc.roundedRect(tagX, y + 1.6, tagW, 4.4, 0.8, 0.8, 'FD');
+          setColorText(COLOR.SUCCESS);
+        } else if (isInstClosed) {
           setColorFill(COLOR.PETROL);
           doc.roundedRect(tagX, y + 1.6, tagW, 4.4, 0.8, 0.8, 'F');
           setColorText(COLOR.WHITE);

@@ -165,5 +165,20 @@ describe('calendar-preview helpers', () => {
     });
     expect(p5.kindBadgeLabel).toBe('Fecha límite');
     expect(p5.timeLabel).toBeUndefined();
+
+    const completedInst = makeBaseTask({
+      status: 'completed',
+      priority: 'urgent',
+    });
+    const p6 = buildPreviewItemFromTask({
+      id: 'ev-6',
+      task: completedInst,
+      kind: 'installation_closed',
+      isOverdue: true,
+      hasConflict: true,
+    });
+    expect(p6.isCompleted).toBe(true);
+    expect(p6.isOverdue).toBe(false);
+    expect(p6.hasConflict).toBe(false);
   });
 });
