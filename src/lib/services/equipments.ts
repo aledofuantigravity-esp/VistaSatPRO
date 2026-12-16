@@ -5,6 +5,7 @@ import type {
   Equipment,
   EquipmentStatus,
   EquipmentTransfer,
+  Profile,
   TaskType,
 } from '@/types/database';
 import { isOnline } from './shared';
@@ -47,6 +48,7 @@ export async function listEquipments(options?: {
       const { data, error } = await supabase
         .from('equipments')
         .select(EQUIPMENT_SELECT)
+        .is('deleted_at', null)
         .order('model', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -202,13 +204,26 @@ export async function updateEquipment(
   return updated;
 }
 
-export async function deleteEquipment(equipmentId: string): Promise<void> {
+export async function deleteEquipment(
+  equipmentId: string,
+  actor?: Pick<Profile, 'id'> | null,
+  reason?: string
+): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     throw new Error('Servicio de base de datos no disponible.');
   }
 
-  const { error } = await supabase.from('equipments').delete().eq('id', equipmentId);
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from('equipments')
+    .update({
+      deleted_at: nowIso,
+      deleted_by: actor?.id ?? null,
+      deletion_reason: reason?.trim() || null,
+      updated_at: nowIso,
+    })
+    .eq('id', equipmentId);
   if (error) throw new Error(error.message);
 
   const current = useAppCache.getState().equipments;
@@ -251,6 +266,7 @@ export async function ensureEquipmentFromTask(input: {
       .from('equipments')
       .select(EQUIPMENT_SELECT)
       .eq('normalized_serial', normSn)
+      .is('deleted_at', null)
       .maybeSingle();
 
     if (selErr) return null;

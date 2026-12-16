@@ -1,7 +1,77 @@
+import { resolveDepartment } from '@/lib/departments';
+import type { AdminDepartmentScope, Department, UserRole } from '@/types/database';
+
 export const TRASH_RETENTION_DAYS = 30;
 export const TRASH_URGENT_WARNING_DAYS = 7;
 
 const MS_PER_DAY = 86_400_000;
+
+export type TrashEntityType =
+  | 'task'
+  | 'customer'
+  | 'equipment'
+  | 'part'
+  | 'user'
+  | 'attachment'
+  | 'note';
+
+export const TRASH_ENTITY_META: Record<
+  TrashEntityType,
+  { label: string; pluralLabel: string; badgeClass: string }
+> = {
+  task: {
+    label: 'Parte',
+    pluralLabel: 'Partes',
+    badgeClass: 'bg-navy/10 text-navy border-navy/25',
+  },
+  customer: {
+    label: 'Cliente',
+    pluralLabel: 'Clientes',
+    badgeClass: 'bg-petrol/15 text-petrol border-petrol/30',
+  },
+  equipment: {
+    label: 'Equipo',
+    pluralLabel: 'Parque',
+    badgeClass: 'bg-magenta/10 text-magenta border-magenta/25',
+  },
+  part: {
+    label: 'Producto / Servicio',
+    pluralLabel: 'Productos',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  user: {
+    label: 'Usuario',
+    pluralLabel: 'Usuarios',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+  },
+  attachment: {
+    label: 'Adjunto',
+    pluralLabel: 'Adjuntos',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  note: {
+    label: 'Nota técnica',
+    pluralLabel: 'Notas',
+    badgeClass: 'bg-slate-100 text-charcoal border-border',
+  },
+};
+
+export interface UnifiedTrashItem {
+  id: string;
+  entityType: TrashEntityType;
+  title: string;
+  subtitle: string | null;
+  meta: string | null;
+  department: Department | null;
+  deletedAt: string;
+  deletedBy: string | null;
+  deletedByName: string;
+  deletionReason: string | null;
+  parentTaskId?: string | null;
+  parentTaskCode?: string | null;
+  fileSize?: number | null;
+  hasHistoricalTasks?: boolean;
+}
 
 export interface TrashExpirationInfo {
   isExpired: boolean;
@@ -14,7 +84,7 @@ export interface TrashExpirationInfo {
 }
 
 /**
- * Calcula el instante ISO límite de corte: cualquier parte con deleted_at <= cutoff
+ * Calcula el instante ISO límite de corte: cualquier registro con deleted_at <= cutoff
  * ha superado los 30 días naturales en la papelera y debe purgarse.
  */
 export function getTrashCutoffIso(
@@ -40,7 +110,7 @@ export function isTaskExpiredInTrash(
 }
 
 /**
- * Devuelve el estado de cuenta atrás de un parte en la papelera para mostrarlo en la UI.
+ * Devuelve el estado de cuenta atrás de un elemento en la papelera para mostrarlo en la UI.
  */
 export function getTrashExpirationInfo(
   deletedAt: string | null | undefined,
@@ -121,4 +191,81 @@ export function getTrashExpirationInfo(
     shortLabel: `${daysRemaining}d`,
     expiresAtIso,
   };
+}
+
+/**
+ * Evalúa si un usuario puede ver y restaurar un elemento de la Papelera General:
+ * - Admin: ve todo (opcionalmente acotado por selector global/tech/project).
+ * - Coordinador: ve únicamente elementos de su departamento y nunca usuarios eliminados.
+ * - Técnico: ve únicamente los elementos que haya eliminado él mismo (`deletedBy === viewer.id`).
+ */
+export function canViewerSeeTrashItem(
+  viewer: { id: string; role: UserRole; department?: Department | null },
+  item: Pick<UnifiedTrashItem, 'entityType' | 'department' | 'deletedBy'>,
+  adminScope: AdminDepartmentScope = 'all'
+): boolean {
+  if (viewer.role === 'admin') {
+    if (adminScope === 'tech' || adminScope === 'project') {
+      return item.department === adminScope || item.department === null;
+    }
+    return true;
+  }
+
+  if (viewer.role === 'coordinator') {
+    if (item.entityType === 'user') return false;
+    const coordDept = resolveDepartment(viewer.department);
+    return item.department === coordDept;
+  }
+
+  return Boolean(item.deletedBy && item.deletedBy === viewer.id);
+}
+
+function normalizeSearchToken(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function filterAndSortUnifiedTrash(
+  items: readonly UnifiedTrashItem[],
+  options: {
+    typeFilter: TrashEntityType | 'all';
+    search: string;
+    sort: 'newest_deleted' | 'expiring_soon';
+  }
+): UnifiedTrashItem[] {
+  const tokens = normalizeSearchToken(options.search)
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const filtered = items.filter((item) => {
+    if (options.typeFilter !== 'all' && item.entityType !== options.typeFilter) {
+      return false;
+    }
+    if (tokens.length === 0) return true;
+    const haystack = normalizeSearchToken(
+      [
+        item.title,
+        item.subtitle ?? '',
+        item.meta ?? '',
+        item.deletedByName,
+        item.deletionReason ?? '',
+        item.parentTaskCode ?? '',
+        TRASH_ENTITY_META[item.entityType].label,
+      ].join(' ')
+    );
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+
+  return [...filtered].sort((a, b) => {
+    const aMs = Date.parse(a.deletedAt) || 0;
+    const bMs = Date.parse(b.deletedAt) || 0;
+    if (options.sort === 'expiring_soon') {
+      // Más antiguos en papelera primero (caducan antes)
+      return aMs - bMs;
+    }
+    return bMs - aMs;
+  });
 }

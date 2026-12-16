@@ -1,7 +1,13 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { resolveDepartment } from '@/lib/departments';
 import { useAppCache, type CustomerTaskSummaryRow } from '@/store/app-cache';
-import { normalizeTaskStatus, type Customer, type Profile, type Task } from '@/types/database';
+import {
+  normalizeTaskStatus,
+  type AdminDepartmentScope,
+  type Customer,
+  type Profile,
+  type Task,
+} from '@/types/database';
 import { isOnline } from './shared';
 
 const CUSTOMERS_CACHE_TTL_MS = 45_000;
@@ -31,6 +37,8 @@ export async function listCustomers(options?: { force?: boolean }): Promise<Cust
       const { data, error } = await supabase
         .from('customers')
         .select('*')
+        .is('deleted_at', null)
+        .is('archived_at', null)
         .order('name', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -244,4 +252,56 @@ export async function mergeDuplicateCustomers(
     movedEquipments: Number(raw.moved_equipments || 0),
     movedTransfers: Number(raw.moved_transfers || 0),
   };
+}
+
+export async function softDeleteCustomer(
+  customerId: string,
+  reason: string | undefined,
+  actor: Profile,
+  adminScope?: AdminDepartmentScope
+): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+
+  // No permitir enviar a papelera si el cliente tiene partes activos abiertos
+  const { count: openCount, error: openErr } = await supabase
+    .from('tasks')
+    .select('id', { count: 'exact', head: true })
+    .eq('customer_id', customerId)
+    .is('deleted_at', null)
+    .not('status', 'in', '("completed","cancelled")');
+
+  if (openErr) throw new Error(openErr.message);
+  if ((openCount ?? 0) > 0) {
+    throw new Error(
+      `No se puede eliminar este cliente porque tiene ${openCount} parte(s) abiertos. Ciérralos o cancélalos primero.`
+    );
+  }
+
+  const deletedDepartment =
+    actor.role === 'admin'
+      ? adminScope === 'tech' || adminScope === 'project'
+        ? adminScope
+        : null
+      : resolveDepartment(actor.department);
+
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from('customers')
+    .update({
+      deleted_at: nowIso,
+      deleted_by: actor.id,
+      deleted_department: deletedDepartment,
+      deletion_reason: reason?.trim() || null,
+      is_active: false,
+      updated_at: nowIso,
+    })
+    .eq('id', customerId);
+
+  if (error) throw new Error(error.message);
+
+  const cache = useAppCache.getState();
+  cache.setCustomers(cache.customers.filter((c) => c.id !== customerId));
 }

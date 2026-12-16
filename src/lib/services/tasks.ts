@@ -368,11 +368,13 @@ export async function getTaskDetail(
         .from('task_history')
         .select('*, actor:profiles(id, full_name, role, avatar_url)')
         .eq('task_id', taskId)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false }),
       supabase
         .from('attachments')
         .select('*')
         .eq('task_id', taskId)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false }),
       supabase
         .from('task_comments')
@@ -955,7 +957,10 @@ export async function deleteTaskNote(
 
   const { data, error } = await supabase
     .from('task_history')
-    .delete()
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: actorId,
+    })
     .eq('id', noteId)
     .eq('task_id', taskId)
     .eq('event_type', 'note_added')
@@ -1862,6 +1867,7 @@ export async function globalSearch(
               'id, task_id, note, created_at, actor:profiles(full_name, role), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
             .eq('event_type', 'note_added')
+            .is('deleted_at', null)
             .or(buildDualAccentIlikeOr(['note'], rawToken, normToken))
             .order('created_at', { ascending: false })
             .limit(20)
@@ -1886,6 +1892,7 @@ export async function globalSearch(
             .select(
               'id, task_id, file_name, caption, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
+            .is('deleted_at', null)
             .or(buildDualAccentIlikeOr(['file_name', 'caption'], rawToken, normToken))
             .order('created_at', { ascending: false })
             .limit(20)

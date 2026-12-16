@@ -68,6 +68,7 @@ export async function listUserRecentActivity(
           'id, task_id, event_type, field_name, old_value, new_value, created_at, task:tasks!inner(id, code, deleted_at, customer:customers(name))'
         )
         .eq('actor_id', targetUser.id)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(limit),
       supabase
@@ -84,6 +85,7 @@ export async function listUserRecentActivity(
           'id, task_id, attachment_kind, created_at, task:tasks!inner(id, code, deleted_at, customer:customers(name))'
         )
         .eq('uploaded_by', targetUser.id)
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .limit(limit),
     ]);

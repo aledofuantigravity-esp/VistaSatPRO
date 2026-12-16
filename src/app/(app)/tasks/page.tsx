@@ -1,26 +1,23 @@
 'use client';
 
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle,
   ArrowUpDown,
   BookmarkPlus,
   Calendar,
   CheckCircle2,
   CheckSquare,
-  Clock,
   Download,
   FileDown,
   Filter,
   LayoutGrid,
   MoreVertical,
   Plus,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Table as TableIcon,
-  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
@@ -36,7 +33,7 @@ import {
   isTaskStale,
   type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
-import { bulkUpdateTasks, listProfiles, listTasks, restoreTask } from '@/lib/data-service';
+import { bulkUpdateTasks, listProfiles, listTasks } from '@/lib/data-service';
 import {
   DEPARTMENT_META,
   filterProfilesByDepartmentScope,
@@ -55,11 +52,6 @@ import {
   getVisibleTaskTypesForScope,
 } from '@/lib/task-type-labels';
 import { getSlaStatus } from '@/lib/sla';
-import {
-  getTrashExpirationInfo,
-  isTaskExpiredInTrash,
-  TRASH_RETENTION_DAYS,
-} from '@/lib/trash-purge';
 import {
   computeDateRangeFromPreset,
   DEFAULT_TAB_SORT_LABEL,
@@ -135,6 +127,7 @@ export default function TasksPage() {
 }
 
 function TasksContent() {
+  const router = useRouter();
   const { profile } = useAuth();
   const cachedTasks = useAppCache((s) => s.tasks);
   const tasksLoadedAt = useAppCache((s) => s.tasksLoadedAt);
@@ -169,9 +162,6 @@ function TasksContent() {
   const [mobileDensity, setMobileDensity] = useState<'compact' | 'detailed'>('compact');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [exportingPdf, setExportingPdf] = useState(false);
-  const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [purgingExpired, setPurgingExpired] = useState(false);
-  const [confirmPurgeModalOpen, setConfirmPurgeModalOpen] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   // Paginación incremental
@@ -183,12 +173,10 @@ function TasksContent() {
   const [bulkPriority, setBulkPriority] = useState<TaskPriority | ''>('');
   const [applyingBulk, setApplyingBulk] = useState(false);
 
-  // Vistas guardadas y carga en segundo plano de Papelera para contador fiable
+  // Vistas guardadas
   const [presets, setPresets] = useState<SavedFilterPreset[]>([]);
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetName, setPresetName] = useState('');
-  const [trashLoaded, setTrashLoaded] = useState(false);
-  const trashPrefetchedRef = useRef(false);
   const deferredSearch = useDeferredValue(search);
 
   useEffect(() => {
@@ -208,6 +196,10 @@ function TasksContent() {
 
       const params = new URLSearchParams(window.location.search);
       const resolved = resolveInitialStateFromSearchParams(params);
+      if (resolved.tab === 'trash') {
+        router.replace('/trash?type=tasks');
+        return;
+      }
       setTab(resolved.tab);
       setStatusFilter(resolved.statusFilter);
       setSlaFilter(resolved.slaFilter);
@@ -224,12 +216,11 @@ function TasksContent() {
     };
     const t = setTimeout(hydrate, 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [router]);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
   const profileDepartment = profile?.department ?? null;
-  const needDeleted = tab === 'trash' || trashLoaded;
 
   const load = useCallback(
     async (silent = false) => {
@@ -246,19 +237,18 @@ function TasksContent() {
         const shouldLoadProfs =
           isCoord && useAppCache.getState().profiles.length === 0;
         const [t, p] = await Promise.all([
-          listTasks(viewer, { includeDeleted: needDeleted, force: silent }),
+          listTasks(viewer, { includeDeleted: false, force: silent }),
           shouldLoadProfs
             ? listProfiles({ force: silent })
             : Promise.resolve(useAppCache.getState().profiles),
         ]);
         setTasks(t);
         setProfiles(p);
-        if (needDeleted) setTrashLoaded(true);
       } finally {
         setLoading(false);
       }
     },
-    [profileId, profileRole, profileDepartment, isCoord, needDeleted]
+    [profileId, profileRole, profileDepartment, isCoord]
   );
 
   useEffect(() => {
@@ -270,30 +260,6 @@ function TasksContent() {
       window.removeEventListener('vistasat:offline-synced', handler);
     };
   }, [load]);
-
-  // Precarga en segundo plano de la papelera para mostrar su contador sin retrasar el primer pintado
-  useEffect(() => {
-    if (!profileId || !profileRole || loading || trashLoaded || trashPrefetchedRef.current) {
-      return;
-    }
-    trashPrefetchedRef.current = true;
-    const timer = setTimeout(() => {
-      const viewer = {
-        id: profileId,
-        role: profileRole,
-        department: profileDepartment,
-      } as Profile;
-      void listTasks(viewer, { includeDeleted: true, force: false })
-        .then((allTasks) => {
-          setTasks(allTasks);
-          setTrashLoaded(true);
-        })
-        .catch(() => {
-          trashPrefetchedRef.current = false;
-        });
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [profileId, profileRole, profileDepartment, loading, trashLoaded]);
 
   const scopedTasks = useMemo(
     () => filterTasksByDepartmentScope(tasks, effectiveScope),
@@ -339,12 +305,6 @@ function TasksContent() {
   const hasLegacyUnassignedInTab = useMemo(
     () => isCoord && partitioned[tab].some((t) => !t.assigned_to),
     [isCoord, partitioned, tab]
-  );
-
-  const isAdmin = profile?.role === 'admin';
-  const expiredTrashCount = useMemo(
-    () => partitioned.trash.filter((t) => isTaskExpiredInTrash(t.deleted_at)).length,
-    [partitioned.trash]
   );
 
   const visibleTaskTypes = useMemo(
@@ -580,60 +540,6 @@ function TasksContent() {
     }
   };
 
-  const handleRestore = async (taskId: string, code: string) => {
-    setRestoringId(taskId);
-    try {
-      await restoreTask(taskId, profile);
-      setFeedbackBanner(`Parte ${code} restaurado y devuelto a la lista activa.`);
-      setTimeout(() => setFeedbackBanner(null), 4000);
-      await load(true);
-    } catch (err) {
-      setFeedbackBanner(err instanceof Error ? err.message : 'No se pudo restaurar el parte.');
-      setTimeout(() => setFeedbackBanner(null), 4000);
-    } finally {
-      setRestoringId(null);
-    }
-  };
-
-  const handlePurgeExpiredTrash = async () => {
-    setPurgingExpired(true);
-    try {
-      const res = await fetch('/api/admin/trash/purge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          department:
-            effectiveScope === 'tech' || effectiveScope === 'project' ? effectiveScope : 'all',
-        }),
-      });
-      const data = (await res.json()) as {
-        purgedCount?: number;
-        freedFormatted?: string;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo completar la purga de la papelera.');
-      }
-      setConfirmPurgeModalOpen(false);
-      const count = data.purgedCount ?? 0;
-      setFeedbackBanner(
-        count > 0
-          ? `Purgados definitivamente ${count} parte(s) con más de ${TRASH_RETENTION_DAYS} días en la papelera (${data.freedFormatted || '0 B'} liberados en adjuntos).`
-          : `No había partes con más de ${TRASH_RETENTION_DAYS} días pendientes de purga.`
-      );
-      setTimeout(() => setFeedbackBanner(null), 5000);
-      await load(true);
-    } catch (err) {
-      setConfirmPurgeModalOpen(false);
-      setFeedbackBanner(
-        err instanceof Error ? err.message : 'Error al purgar partes vencidos de la papelera.'
-      );
-      setTimeout(() => setFeedbackBanner(null), 5000);
-    } finally {
-      setPurgingExpired(false);
-    }
-  };
-
   const toggleSelect = (taskId: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -686,7 +592,7 @@ function TasksContent() {
     }
   };
 
-  const canBulkAct = isCoord && tab !== 'trash';
+  const canBulkAct = isCoord;
   const remainingCount = Math.max(0, filteredTasks.length - paginatedTasks.length);
   const currentSortLabel =
     sortOption === 'default'
@@ -1038,20 +944,6 @@ function TasksContent() {
             }`}
           >
             <XCircle size={13} /> Canceladas ({partitioned.cancelled.length})
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'trash'}
-            onClick={() => handleSwitchTab('trash')}
-            className={`px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap inline-flex items-center gap-1.5 rounded-xs ${
-              tab === 'trash'
-                ? 'bg-danger text-white'
-                : 'bg-white text-mid-grey border border-border hover:text-danger'
-            }`}
-          >
-            <Trash2 size={13} /> Papelera ({partitioned.trash.length})
           </button>
         </div>
 
@@ -1536,13 +1428,6 @@ function TasksContent() {
                     <option value="oldest_created">Apertura: más antigua primero</option>
                   </>
                 )}
-                {tab === 'trash' && (
-                  <>
-                    <option value="newest_deleted">Eliminación más reciente primero</option>
-                    <option value="newest_created">Apertura: más reciente primero</option>
-                    <option value="oldest_created">Apertura: más antigua primero</option>
-                  </>
-                )}
               </select>
             </div>
           </div>
@@ -1665,32 +1550,6 @@ function TasksContent() {
         )}
       </div>
 
-      {tab === 'trash' && (
-        <div className="p-3 bg-danger/10 border-l-4 border-danger text-xs text-charcoal flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-start gap-2">
-            <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
-            <div>
-              <strong>Papelera de partes eliminados:</strong> Los partes permanecen en la papelera
-              durante <strong>{TRASH_RETENTION_DAYS} días naturales</strong> conservando su
-              historial completo para poder restaurarlos. Pasados {TRASH_RETENTION_DAYS} días sin
-              restaurarse, se eliminan automáticamente de forma definitiva junto con sus adjuntos y
-              firmas.
-            </div>
-          </div>
-          {isAdmin && expiredTrashCount > 0 && (
-            <Button
-              type="button"
-              size="sm"
-              variant="danger"
-              onClick={() => setConfirmPurgeModalOpen(true)}
-              className="flex-shrink-0 w-full sm:w-auto"
-            >
-              <Trash2 size={14} /> Purgar vencidos ({expiredTrashCount})
-            </Button>
-          )}
-        </div>
-      )}
-
       {/* Resultados */}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1701,18 +1560,14 @@ function TasksContent() {
       ) : filteredTasks.length === 0 ? (
         <div className="bg-white rounded-md p-8 text-center shadow-card">
           <p className="font-bold text-charcoal">
-            {tab === 'trash'
-              ? 'La papelera está vacía'
-              : tab === 'closed'
+            {tab === 'closed'
               ? 'No hay tareas cerradas con estos filtros'
               : tab === 'cancelled'
               ? 'No hay tareas canceladas con estos filtros'
               : 'No se encontraron partes abiertos'}
           </p>
           <p className="text-sm text-mid-grey mt-1">
-            {tab === 'trash'
-              ? 'No hay ningún parte eliminado en este momento.'
-              : 'Prueba a limpiar los filtros o cambiar de pestaña.'}
+            Prueba a limpiar los filtros o cambiar de pestaña.
           </p>
         </div>
       ) : viewMode === 'table' ? (
@@ -1739,11 +1594,9 @@ function TasksContent() {
                 <th className="p-3">Equipo</th>
                 <th className="p-3">Estado</th>
                 <th className="p-3">Prioridad / SLA</th>
-                <th className="p-3">{tab === 'trash' ? 'Eliminado por' : 'Técnico'}</th>
+                <th className="p-3">Técnico</th>
                 <th className="p-3">
-                  {tab === 'trash'
-                    ? 'Acción'
-                    : tab === 'closed'
+                  {tab === 'closed'
                     ? 'Cierre'
                     : tab === 'cancelled'
                     ? 'Cancelación'
@@ -1758,7 +1611,6 @@ function TasksContent() {
                 const refDate = getTaskTabReferenceDate(t, tab);
                 const formattedRefDate = new Date(refDate).toLocaleDateString('es-ES');
                 const openStatus = isOpenTask(t);
-                const trashExp = tab === 'trash' ? getTrashExpirationInfo(t.deleted_at) : null;
                 return (
                   <tr
                     key={t.id}
@@ -1812,50 +1664,10 @@ function TasksContent() {
                       </div>
                     </td>
                     <td className="p-3 text-dark-grey text-xs">
-                      {tab === 'trash' ? (
-                        <div>
-                          <span className="font-bold text-danger block">
-                            {t.deleter?.full_name || 'Usuario'}
-                          </span>
-                          <span className="text-mid-grey block">
-                            {t.deleted_at ? new Date(t.deleted_at).toLocaleString('es-ES') : ''}
-                          </span>
-                          {trashExp && (
-                            <span
-                              className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-xs text-[10px] font-bold border ${
-                                trashExp.isExpired
-                                  ? 'bg-danger/10 text-danger border-danger/30'
-                                  : trashExp.isUrgent
-                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                    : 'bg-off-white text-dark-grey border-border'
-                              }`}
-                            >
-                              <Clock size={10} />
-                              {trashExp.label}
-                            </span>
-                          )}
-                          {t.deletion_reason && (
-                            <span className="block text-[11px] italic text-dark-grey mt-0.5">
-                              &ldquo;{t.deletion_reason}&rdquo;
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        t.assignee?.full_name || 'Sin asignar'
-                      )}
+                      {t.assignee?.full_name || 'Sin asignar'}
                     </td>
                     <td className="p-3 text-xs text-mid-grey">
-                      {tab === 'trash' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          isLoading={restoringId === t.id}
-                          onClick={() => handleRestore(t.id, t.code)}
-                        >
-                          <RotateCcw size={14} /> Restaurar
-                        </Button>
-                      ) : tab === 'open' ? (
+                      {tab === 'open' ? (
                         <div>
                           <span className="font-semibold text-charcoal block">
                             {formatRelativeAge(t.created_at)}
@@ -1874,74 +1686,18 @@ function TasksContent() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-          {paginatedTasks.map((t) => {
-            const trashExp = tab === 'trash' ? getTrashExpirationInfo(t.deleted_at) : null;
-            return tab === 'trash' ? (
-              <TaskCard
-                key={t.id}
-                task={t}
-                dateContext="trash"
-                compactMobile={mobileDensity === 'compact'}
-                showDepartment={showDepartmentBadge}
-                footer={
-                  <div className="bg-danger/[0.06] border-t border-danger/20 px-4 py-2.5 flex flex-col items-center text-center gap-2 text-xs">
-                    <div className="min-w-0 max-w-full">
-                      <p className="text-[11px] font-bold text-danger tabular-nums">
-                        Eliminado por {t.deleter?.full_name || 'Usuario'}
-                        {t.deleted_at
-                          ? ` · ${new Date(t.deleted_at).toLocaleString('es-ES')}`
-                          : ''}
-                      </p>
-                      {trashExp && (
-                        <div className="mt-1 flex justify-center">
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-xs text-[10px] font-bold border ${
-                              trashExp.isExpired
-                                ? 'bg-danger/10 text-danger border-danger/30'
-                                : trashExp.isUrgent
-                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                  : 'bg-white/90 text-dark-grey border-border'
-                            }`}
-                          >
-                            <Clock size={10} />
-                            {trashExp.label}
-                          </span>
-                        </div>
-                      )}
-                      {t.deletion_reason && (
-                        <p className="text-[11px] text-dark-grey italic truncate mt-0.5">
-                          Motivo: {t.deletion_reason}
-                        </p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={restoringId === t.id}
-                      onClick={() => handleRestore(t.id, t.code)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-navy bg-white/90 hover:bg-navy hover:text-white border border-navy/35 transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <RotateCcw
-                        size={12}
-                        className={restoringId === t.id ? 'animate-spin' : ''}
-                      />
-                      {restoringId === t.id ? 'Restaurando...' : 'Restaurar'}
-                    </button>
-                  </div>
-                }
-              />
-            ) : (
-              <TaskCard
-                key={t.id}
-                task={t}
-                dateContext={tab}
-                compactMobile={mobileDensity === 'compact'}
-                showDepartment={showDepartmentBadge}
-                selectable={canBulkAct}
-                selected={selectedIds.has(t.id)}
-                onToggleSelect={() => toggleSelect(t.id)}
-              />
-            );
-          })}
+          {paginatedTasks.map((t) => (
+            <TaskCard
+              key={t.id}
+              task={t}
+              dateContext={tab}
+              compactMobile={mobileDensity === 'compact'}
+              showDepartment={showDepartmentBadge}
+              selectable={canBulkAct}
+              selected={selectedIds.has(t.id)}
+              onToggleSelect={() => toggleSelect(t.id)}
+            />
+          ))}
         </div>
       )}
 
@@ -2220,9 +1976,6 @@ function TasksContent() {
                   {tab === 'cancelled' && (
                     <option value="newest_updated">Cancelación más reciente</option>
                   )}
-                  {tab === 'trash' && (
-                    <option value="newest_deleted">Eliminación más reciente</option>
-                  )}
                 </select>
               </div>
 
@@ -2280,77 +2033,6 @@ function TasksContent() {
                 onClick={() => setMobileFilterSheetOpen(false)}
               >
                 Ver {filteredTasks.length} resultado{filteredTasks.length === 1 ? '' : 's'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {confirmPurgeModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal/50 backdrop-blur-[1px] p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="purge-trash-modal-title"
-          onClick={() => {
-            if (!purgingExpired) setConfirmPurgeModalOpen(false);
-          }}
-        >
-          <div
-            className="w-full max-w-md bg-white border border-border shadow-xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bg-navy text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-magenta">
-              <div className="flex items-center gap-2">
-                <Trash2 size={18} className="text-magenta" />
-                <h2 id="purge-trash-modal-title" className="text-sm font-bold tracking-wide uppercase">
-                  Purgar partes vencidos (&gt;{TRASH_RETENTION_DAYS} días)
-                </h2>
-              </div>
-              <button
-                type="button"
-                disabled={purgingExpired}
-                onClick={() => setConfirmPurgeModalOpen(false)}
-                className="text-white/80 hover:text-white p-1 disabled:opacity-50 cursor-pointer"
-                aria-label="Cerrar"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="p-5 space-y-3 text-sm text-charcoal">
-              <div className="p-3 bg-danger/5 border border-danger/25 border-l-4 border-l-danger text-xs text-charcoal flex items-start gap-2.5">
-                <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
-                <div>
-                  Se van a eliminar de forma <strong>definitiva e irreversible</strong>{' '}
-                  <strong>{expiredTrashCount} parte(s)</strong> que llevan más de{' '}
-                  {TRASH_RETENTION_DAYS} días naturales en la papelera sin restaurarse.
-                </div>
-              </div>
-              <p className="text-xs text-dark-grey leading-relaxed">
-                También se borrarán permanentemente sus archivos adjuntos y firmas digitales del
-                almacenamiento (Storage). Esta acción no se puede deshacer.
-              </p>
-            </div>
-
-            <div className="px-5 py-3.5 bg-off-white border-t border-border flex items-center justify-end gap-2.5">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={purgingExpired}
-                onClick={() => setConfirmPurgeModalOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                size="sm"
-                isLoading={purgingExpired}
-                onClick={() => void handlePurgeExpiredTrash()}
-              >
-                <Trash2 size={14} /> Purgar definitivamente
               </Button>
             </div>
           </div>

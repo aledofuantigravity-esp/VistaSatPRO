@@ -36,6 +36,7 @@ export async function listProfiles(options?: { force?: boolean }): Promise<Profi
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
+      .is('deleted_at', null)
       .order('full_name', { ascending: true });
     if (error) throw new Error(error.message);
     const profiles = (data || []) as Profile[];
@@ -192,7 +193,7 @@ export async function adminResetUserPassword(
  */
 export async function adminDeleteUser(
   targetUserId: string,
-  options?: { reassignTo?: string | null }
+  options?: { reassignTo?: string | null; reason?: string | null }
 ): Promise<{ reassignedTasks: number }> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
@@ -202,7 +203,10 @@ export async function adminDeleteUser(
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reassignTo: options?.reassignTo ?? null }),
+    body: JSON.stringify({
+      reassignTo: options?.reassignTo ?? null,
+      reason: options?.reason ?? null,
+    }),
   });
   const json = (await res.json().catch(() => ({}))) as {
     ok?: boolean;

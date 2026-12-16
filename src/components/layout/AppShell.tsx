@@ -21,6 +21,7 @@ import {
   PlusCircle,
   Printer,
   Search,
+  Trash2,
   User,
   Users,
   X,
@@ -194,6 +195,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           badge: unreadCount,
           show: true,
         },
+        { href: '/trash', label: 'Papelera', icon: Trash2, show: true },
         { href: '/profile', label: 'Mi Perfil', icon: User, show: true },
       ].filter((l) => l.show),
     },
@@ -212,6 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/equipment', label: 'Parque / Reparaciones', icon: Printer, show: canSeeEquipments },
     { href: '/parts', label: 'Productos / Servicios', icon: Package, show: true },
     { href: '/notifications', label: 'Notificaciones', icon: Bell, badge: unreadCount, show: true },
+    { href: '/trash', label: 'Papelera', icon: Trash2, show: true },
     { href: '/reports', label: 'Informes', icon: BarChart3, show: isCoord },
     { href: '/users', label: 'Usuarios y Roles', icon: Users, show: isCoord },
     { href: '/profile', label: 'Mi Perfil', icon: User, show: true },
@@ -239,6 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (pathname.startsWith('/users')) return 'Usuarios y roles';
     if (pathname.startsWith('/reports')) return 'Informes operativos';
     if (pathname.startsWith('/notifications')) return 'Notificaciones';
+    if (pathname.startsWith('/trash')) return 'Papelera';
     if (pathname.startsWith('/profile')) return 'Mi perfil';
     return 'Panel general';
   })();

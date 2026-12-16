@@ -94,6 +94,7 @@ export async function listPartsCatalog(options?: {
       const { data, error } = await supabase
         .from('parts_catalog')
         .select('*')
+        .is('deleted_at', null)
         .order('name', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1);
@@ -200,13 +201,27 @@ export async function updatePartCatalogItem(
   return updated;
 }
 
-export async function deletePartCatalogItem(partId: string): Promise<void> {
+export async function deletePartCatalogItem(
+  partId: string,
+  actor?: Pick<Profile, 'id'> | null,
+  reason?: string
+): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     throw new Error('Servicio de base de datos no disponible.');
   }
 
-  const { error } = await supabase.from('parts_catalog').delete().eq('id', partId);
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from('parts_catalog')
+    .update({
+      deleted_at: nowIso,
+      deleted_by: actor?.id ?? null,
+      deletion_reason: reason?.trim() || null,
+      is_active: false,
+      updated_at: nowIso,
+    })
+    .eq('id', partId);
   if (error) throw new Error(error.message);
   const current = useAppCache.getState().partsCatalog;
   useAppCache.getState().setPartsCatalog(current.filter((p) => p.id !== partId));

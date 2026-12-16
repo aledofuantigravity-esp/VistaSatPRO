@@ -534,10 +534,12 @@ function EquipmentContent() {
     if (!isCoord) return;
     setDeleting(true);
     try {
-      await deleteEquipment(eq.id);
+      await deleteEquipment(eq.id, profile);
       setConfirmDeleteId(null);
       setSelectedEquipmentId(null);
-      showTempMsg(`Equipo S/N ${eq.serial_number} eliminado del registro.`);
+      showTempMsg(
+        `Equipo S/N ${eq.serial_number} enviado a la Papelera (recuperable durante 30 días).`
+      );
       await load(true);
     } catch (err) {
       showTempMsg(
@@ -1157,7 +1159,7 @@ function EquipmentContent() {
                       onClick={() => handleDeleteEquipment(selectedRow.equipment)}
                       className="col-span-2 sm:col-span-1 w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px]"
                     >
-                      <Trash2 size={13} /> Confirmar baja
+                      <Trash2 size={13} /> Enviar a Papelera
                     </Button>
                   ) : (
                     <Button

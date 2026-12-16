@@ -6,7 +6,7 @@ import { resolveDepartment } from '@/lib/departments';
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
-import { purgeExpiredTrashedTasks } from '@/lib/trash-purge-server';
+import { purgeAllExpiredTrash } from '@/lib/trash-purge-server';
 import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -179,26 +179,28 @@ async function runSlaCheck(request: Request) {
 
     let trashPurge: {
       purgedCount: number;
-      attachmentsDeleted: number;
+      archivedCustomers: number;
       storageObjectsDeleted: number;
       freedBytes: number;
       cutoffIso?: string;
+      byType?: Record<string, number>;
       error?: string;
     } = {
       purgedCount: 0,
-      attachmentsDeleted: 0,
+      archivedCustomers: 0,
       storageObjectsDeleted: 0,
       freedBytes: 0,
     };
 
     try {
-      const res = await purgeExpiredTrashedTasks(supabaseAdmin);
+      const res = await purgeAllExpiredTrash(supabaseAdmin);
       trashPurge = {
         purgedCount: res.purgedCount,
-        attachmentsDeleted: res.attachmentsDeleted,
+        archivedCustomers: res.archivedCustomers,
         storageObjectsDeleted: res.storageObjectsDeleted,
         freedBytes: res.freedBytes,
         cutoffIso: res.cutoffIso,
+        byType: res.byType,
       };
     } catch (purgeErr) {
       captureMonitoringError(purgeErr, { route: '/api/sla/check', scope: 'trash_auto_purge' });

@@ -467,28 +467,18 @@ export async function deleteTaskAttachment(
     throw new Error('Servicio de base de datos no disponible.');
   }
 
-  // Verificar primero borrado del registro en BD para respetar RLS antes de borrar el objeto
+  // Soft delete en Papelera General (el objeto en Storage se conserva 30 días para poder restaurarlo)
   const { error: dbError } = await supabase
     .from('attachments')
-    .delete()
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: actor.id,
+    })
     .eq('id', attachment.id);
 
   if (dbError) {
     captureMonitoringError(dbError, { scope: 'deleteTaskAttachment.db', taskId });
     throw new Error(dbError.message);
-  }
-
-  if (attachment.storage_path) {
-    const { error: storageError } = await supabase.storage
-      .from('task-attachments')
-      .remove([attachment.storage_path]);
-    if (storageError) {
-      captureMonitoringError(storageError, {
-        scope: 'deleteTaskAttachment.storage',
-        taskId,
-        storagePath: attachment.storage_path,
-      });
-    }
   }
 
   const { data: taskRow } = await supabase

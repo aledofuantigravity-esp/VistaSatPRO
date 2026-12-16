@@ -19,12 +19,12 @@ import {
   Pencil,
   Phone,
   Plus,
-  Power,
   Printer,
   Search,
   SlidersHorizontal,
   StickyNote,
   Table2,
+  Trash2,
   X,
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
@@ -49,6 +49,7 @@ import {
   listEquipments,
   listTasksByCustomer,
   mergeDuplicateCustomers,
+  softDeleteCustomer,
   updateCustomer,
 } from '@/lib/data-service';
 import {
@@ -95,7 +96,6 @@ function CustomersContent() {
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const [cityFilter, setCityFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState<'active' | 'inactive' | 'all'>('active');
   const [onlyWithActiveTasks, setOnlyWithActiveTasks] = useState(false);
   const [sortBy, setSortBy] = useState<CustomerSortOption>('name_asc');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
@@ -104,7 +104,6 @@ function CustomersContent() {
 
   const activeSecondaryFiltersCount =
     (cityFilter !== 'all' ? 1 : 0) +
-    (statusFilter !== 'active' ? 1 : 0) +
     (sortBy !== 'name_asc' ? 1 : 0) +
     (onlyWithActiveTasks ? 1 : 0);
 
@@ -133,7 +132,10 @@ function CustomersContent() {
   const [contactEmail, setContactEmail] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
-  const [togglingActive, setTogglingActive] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Customer | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingCustomer, setDeletingCustomer] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Modal Fusionar Clientes Duplicados (Admin / Coordinadores)
@@ -389,8 +391,6 @@ function CustomersContent() {
 
   const filtered = useMemo(() => {
     const base = customers.filter((c) => {
-      if (statusFilter === 'active' && !c.is_active) return false;
-      if (statusFilter === 'inactive' && c.is_active) return false;
       if (cityFilter !== 'all' && (c.city?.trim() || '') !== cityFilter) return false;
       if (onlyWithActiveTasks && (effectiveCounts[c.id]?.active || 0) === 0) {
         return false;
@@ -418,7 +418,6 @@ function CustomersContent() {
     customers,
     deferredSearch,
     cityFilter,
-    statusFilter,
     onlyWithActiveTasks,
     effectiveCounts,
     sortBy,
@@ -576,13 +575,37 @@ function CustomersContent() {
     }
   };
 
-  const handleToggleActive = async (c: Customer) => {
-    setTogglingActive(true);
+  const openDeleteCustomerModal = (c: Customer) => {
+    setDeleteReason('');
+    setDeleteError(null);
+    setDeleteTarget(c);
+  };
+
+  const handleConfirmDeleteCustomer = async () => {
+    if (!deleteTarget || !profile) return;
+    setDeletingCustomer(true);
+    setDeleteError(null);
+    const targetName = deleteTarget.name;
     try {
-      await updateCustomer(c.id, { is_active: !c.is_active });
+      await softDeleteCustomer(
+        deleteTarget.id,
+        deleteReason,
+        profile,
+        adminDepartmentScope
+      );
+      setDeleteTarget(null);
+      setSelectedCustomer(null);
+      setFeedback(
+        `Cliente "${targetName}" enviado a la Papelera (recuperable durante 30 días en Cuenta → Papelera).`
+      );
+      setTimeout(() => setFeedback(null), 5000);
       await load(true);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : 'No se pudo enviar el cliente a la papelera.'
+      );
     } finally {
-      setTogglingActive(false);
+      setDeletingCustomer(false);
     }
   };
 
@@ -750,19 +773,9 @@ function CustomersContent() {
               ))}
             </select>
             <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'active' | 'inactive' | 'all')}
-              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              aria-label="Filtrar por estado"
-            >
-              <option value="active">Solo activos</option>
-              <option value="inactive">Desactivados</option>
-              <option value="all">Todos</option>
-            </select>
-            <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as CustomerSortOption)}
-              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              className="px-3 py-2 bg-bg-input border border-border text-sm text-charcoal lg:col-span-2"
               aria-label="Ordenar clientes"
             >
               <option value="name_asc">Orden: Nombre (A–Z)</option>
@@ -792,14 +805,12 @@ function CustomersContent() {
             </button>
 
             {(cityFilter !== 'all' ||
-              statusFilter !== 'active' ||
               onlyWithActiveTasks ||
               search.trim()) && (
               <button
                 type="button"
                 onClick={() => {
                   setCityFilter('all');
-                  setStatusFilter('active');
                   setOnlyWithActiveTasks(false);
                   setSearch('');
                 }}
@@ -1398,14 +1409,12 @@ function CustomersContent() {
                 {isCoord && (
                   <Button
                     size="sm"
-                    variant={selectedCustomer.is_active ? 'danger' : 'primary'}
-                    isLoading={togglingActive}
-                    onClick={() => handleToggleActive(selectedCustomer)}
-                    title={selectedCustomer.is_active ? 'Desactivar cliente' : 'Reactivar cliente'}
+                    variant="danger"
+                    onClick={() => openDeleteCustomerModal(selectedCustomer)}
+                    title="Eliminar cliente y enviarlo a la Papelera"
                     className="w-full sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !gap-1.5 !tracking-wide"
                   >
-                    <Power size={13} />
-                    {selectedCustomer.is_active ? 'Desactivar' : 'Reactivar'}
+                    <Trash2 size={13} /> Eliminar
                   </Button>
                 )}
               </div>
@@ -1953,6 +1962,118 @@ function CustomersContent() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal confirmar envío de cliente a la Papelera */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-charcoal/60 backdrop-blur-[1px] p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!deletingCustomer) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-border shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-magenta">
+              <div className="flex items-center gap-2">
+                <Trash2 size={18} className="text-magenta" />
+                <h2 className="text-sm font-bold tracking-wide uppercase">
+                  Enviar cliente a la Papelera
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={deletingCustomer}
+                onClick={() => setDeleteTarget(null)}
+                className="text-white/80 hover:text-white p-1 disabled:opacity-50 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-sm text-charcoal">
+              <div className="p-3 bg-danger/5 border border-danger/25 border-l-4 border-l-danger text-xs flex items-start gap-2.5">
+                <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
+                <div>
+                  ¿Enviar a <strong>{deleteTarget.name}</strong> a la Papelera General? Permanecerá
+                  recuperable durante <strong>30 días naturales</strong> en{' '}
+                  <strong>Cuenta → Papelera</strong>.
+                </div>
+              </div>
+
+              {(effectiveCounts[deleteTarget.id]?.active || 0) > 0 ? (
+                <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-xs text-amber-950">
+                  Este cliente tiene{' '}
+                  <strong>{effectiveCounts[deleteTarget.id]?.active} parte(s) abiertos</strong>.
+                  Ciérralos o cancélalos antes de poder enviarlo a la papelera.
+                </div>
+              ) : (
+                <>
+                  {(effectiveCounts[deleteTarget.id]?.total || 0) > 0 && (
+                    <p className="text-xs text-dark-grey">
+                      Nota: conserva {effectiveCounts[deleteTarget.id]?.total} parte(s) cerrados.
+                      Al vencer los 30 días sin restaurarse se archivará de forma oculta para no
+                      perder el historial de sus partes antiguos.
+                    </p>
+                  )}
+                  <div>
+                    <label
+                      htmlFor="delete-customer-reason"
+                      className="block text-[11px] font-bold uppercase text-dark-grey mb-1"
+                    >
+                      Motivo (opcional)
+                    </label>
+                    <input
+                      id="delete-customer-reason"
+                      type="text"
+                      value={deleteReason}
+                      onChange={(e) => setDeleteReason(e.target.value)}
+                      placeholder="Ej. Cliente sin actividad o duplicado"
+                      disabled={deletingCustomer}
+                      className="w-full px-3 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                    />
+                  </div>
+                </>
+              )}
+
+              {deleteError && (
+                <div
+                  role="alert"
+                  className="p-2.5 bg-danger/10 border-l-4 border-danger text-xs text-danger font-semibold"
+                >
+                  {deleteError}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 bg-off-white border-t border-border flex items-center justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={deletingCustomer}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                isLoading={deletingCustomer}
+                disabled={(effectiveCounts[deleteTarget.id]?.active || 0) > 0}
+                onClick={() => void handleConfirmDeleteCustomer()}
+              >
+                <Trash2 size={14} /> Enviar a Papelera
+              </Button>
+            </div>
           </div>
         </div>
       )}

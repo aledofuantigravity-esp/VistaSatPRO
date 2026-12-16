@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
@@ -7,16 +8,27 @@ import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/ra
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { formatBytesEs } from '@/lib/storage-monitor';
 import { TRASH_RETENTION_DAYS } from '@/lib/trash-purge';
-import { purgeExpiredTrashedTasks } from '@/lib/trash-purge-server';
+import {
+  purgeAllExpiredTrash,
+  purgeSingleTrashedEntity,
+  TrashServiceError,
+} from '@/lib/trash-purge-server';
 import type { Department } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
+const singlePurgeSchema = z.object({
+  mode: z.literal('single'),
+  entityType: z.enum(['task', 'customer', 'equipment', 'part', 'user', 'attachment', 'note']),
+  id: z.string().uuid('Identificador inválido'),
+});
+
 /**
  * POST /api/admin/trash/purge
- * Purga definitivamente los partes que llevan más de 30 días en la papelera (`deleted_at`),
- * eliminando previamente sus adjuntos y firmas de Storage y ejecutando el RPC `purge_trashed_tasks`.
- * Acepta secreto cron (`CRON_SECRET` / `INTERNAL_WEBHOOK_SECRET`) o sesión activa de `admin`.
+ * Modos:
+ * 1) Por defecto (o `{ department }`): purga definitivamente todos los elementos de la Papelera General
+ *    que superan 30 días naturales (partes + Storage, adjuntos, notas, parque, productos, clientes y usuarios).
+ * 2) `{ mode: 'single', entityType, id }` (solo Admin autenticado): purga inmediatamente un único registro.
  */
 export async function POST(request: Request) {
   try {
@@ -30,6 +42,8 @@ export async function POST(request: Request) {
       Boolean(expectedSecret) &&
       Boolean(providedSecret) &&
       timingSafeEqualSecret(providedSecret, expectedSecret as string);
+
+    let callerUserId: string | null = null;
 
     if (!authorizedBySecret) {
       if (!isSupabaseConfigured()) {
@@ -55,9 +69,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
       }
 
+      callerUserId = user.id;
+
       const rl = await checkRateLimit(
         `admin_trash_purge:${user.id}:${getClientIp(request)}`,
-        10,
+        15,
         60_000
       );
       if (!rl.allowed) return rateLimitExceededResponse(rl);
@@ -84,32 +100,73 @@ export async function POST(request: Request) {
       );
     }
 
-    let department: Department | 'all' = 'all';
+    let rawBody: unknown = null;
     try {
-      const body = (await request.json()) as { department?: unknown } | null;
-      if (body?.department === 'tech' || body?.department === 'project') {
-        department = body.department;
-      }
+      rawBody = await request.json();
     } catch {
-      // Cuerpo vacío o no JSON: usar 'all' por defecto
+      rawBody = null;
     }
 
-    const result = await purgeExpiredTrashedTasks(supabaseAdmin, {
+    if (
+      rawBody &&
+      typeof rawBody === 'object' &&
+      (rawBody as { mode?: unknown }).mode === 'single'
+    ) {
+      if (!callerUserId) {
+        return NextResponse.json(
+          { error: 'La purga individual requiere sesión de Administrador.' },
+          { status: 403 }
+        );
+      }
+      const parsed = singlePurgeSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message || 'Parámetros de purga individual inválidos.' },
+          { status: 400 }
+        );
+      }
+
+      const res = await purgeSingleTrashedEntity(
+        supabaseAdmin,
+        callerUserId,
+        parsed.data.entityType,
+        parsed.data.id
+      );
+      return NextResponse.json({
+        ok: true,
+        mode: 'single',
+        ...res,
+        freedFormatted: formatBytesEs(res.freedBytes),
+      });
+    }
+
+    let department: Department | 'all' = 'all';
+    const maybeDept = (rawBody as { department?: unknown } | null)?.department;
+    if (maybeDept === 'tech' || maybeDept === 'project') {
+      department = maybeDept;
+    }
+
+    const result = await purgeAllExpiredTrash(supabaseAdmin, {
       retentionDays: TRASH_RETENTION_DAYS,
       department,
+      actorId: callerUserId,
     });
 
     return NextResponse.json({
       ok: true,
+      mode: 'expired',
       ...result,
       freedFormatted: formatBytesEs(result.freedBytes),
     });
   } catch (error) {
+    if (error instanceof TrashServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     captureMonitoringError(error, { route: '/api/admin/trash/purge' });
     return NextResponse.json(
       {
         error:
-          error instanceof Error ? error.message : 'Error al purgar partes vencidos de la papelera.',
+          error instanceof Error ? error.message : 'Error al purgar elementos de la papelera.',
       },
       { status: 500 }
     );

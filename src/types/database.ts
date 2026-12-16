@@ -122,6 +122,9 @@ export interface PartCatalogItem {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
 }
 
 export interface Profile {
@@ -140,6 +143,9 @@ export interface Profile {
   session_revoked_at?: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
 }
 
 export type EquipmentStatus = 'active' | 'workshop' | 'retired';
@@ -166,6 +172,9 @@ export interface Equipment {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
   customer?: Customer | null;
 }
 
@@ -202,6 +211,11 @@ export interface Customer {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deleted_department?: Department | null;
+  deletion_reason?: string | null;
+  archived_at?: string | null;
 }
 
 export interface Task {
@@ -290,6 +304,9 @@ export interface TaskHistoryItem {
   note: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
   actor?: Profile;
 }
 
@@ -305,6 +322,9 @@ export interface Attachment {
   caption: string | null;
   attachment_kind?: AttachmentKind;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
 }
 
 export interface PushSubscriptionRecord {

@@ -155,6 +155,8 @@ function PartsCatalogContent() {
   const [mergeUpdateTasks, setMergeUpdateTasks] = useState(true);
   const [merging, setMerging] = useState(false);
   const [mergeError, setMergeError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PartCatalogItem | null>(null);
+  const [deletingPart, setDeletingPart] = useState(false);
 
   const load = useCallback(async (silent = false) => {
     await Promise.resolve();
@@ -490,12 +492,23 @@ function PartsCatalogContent() {
   };
 
   const handleDelete = async (p: PartCatalogItem) => {
+    setDeleteTarget(p);
+  };
+
+  const handleConfirmDeletePart = async () => {
+    if (!deleteTarget) return;
+    setDeletingPart(true);
+    const targetName = deleteTarget.name;
     try {
-      await deletePartCatalogItem(p.id);
-      showTempMsg(`"${p.name}" eliminado del catálogo.`);
+      await deletePartCatalogItem(deleteTarget.id, profile);
+      setDeleteTarget(null);
+      showTempMsg(`"${targetName}" enviado a la Papelera (recuperable durante 30 días).`);
       await load(true);
     } catch (err) {
+      setDeleteTarget(null);
       showTempMsg(err instanceof Error ? err.message : 'Error eliminando elemento.');
+    } finally {
+      setDeletingPart(false);
     }
   };
 
@@ -1559,6 +1572,70 @@ function PartsCatalogContent() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-charcoal/60 backdrop-blur-[1px] p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!deletingPart) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-border shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-navy text-white px-5 py-3.5 flex items-center justify-between border-b-2 border-magenta">
+              <div className="flex items-center gap-2">
+                <Trash2 size={18} className="text-magenta" />
+                <h2 className="text-sm font-bold tracking-wide uppercase">
+                  Enviar producto a la Papelera
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={deletingPart}
+                onClick={() => setDeleteTarget(null)}
+                className="text-white/80 hover:text-white p-1 disabled:opacity-50 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-sm text-charcoal">
+              <div className="p-3 bg-danger/5 border border-danger/25 border-l-4 border-l-danger text-xs flex items-start gap-2.5">
+                <AlertTriangle size={16} className="text-danger flex-shrink-0 mt-0.5" />
+                <div>
+                  ¿Enviar <strong>{deleteTarget.name}</strong> a la Papelera General? Podrás
+                  restaurarlo durante <strong>30 días naturales</strong> en{' '}
+                  <strong>Cuenta → Papelera</strong>.
+                </div>
+              </div>
+            </div>
+            <div className="px-5 py-3.5 bg-off-white border-t border-border flex items-center justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={deletingPart}
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                isLoading={deletingPart}
+                onClick={() => void handleConfirmDeletePart()}
+              >
+                <Trash2 size={14} /> Enviar a Papelera
+              </Button>
+            </div>
           </div>
         </div>
       )}

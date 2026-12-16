@@ -343,14 +343,18 @@ export async function PATCH(
 const deleteUserSchema = z
   .object({
     reassignTo: z.string().uuid('Técnico de reasignación inválido').nullable().optional(),
+    reason: z.string().trim().max(300).nullable().optional(),
   })
   .optional();
 
 /**
  * DELETE /api/admin/users/[id]
  * Exclusivo para el Administrador activo.
- * Elimina por completo la cuenta en Supabase Auth y profiles conservando los partes e historial
- * (opcionalmente reasignando los partes abiertos a otro técnico activo del mismo departamento).
+ * Envía el usuario a la Papelera General durante 30 días naturales:
+ * - Reasigna opcionalmente los partes abiertos a otro técnico activo del mismo departamento.
+ * - Banea el acceso en Supabase Auth, revoca sesiones activas y desactiva push_subscriptions.
+ * - Marca `deleted_at`, `deleted_by`, `deletion_reason` e `is_active = false` en `profiles`.
+ * (Tras 30 días, la purga automática ejecuta `prepare_delete_user` + borrado definitivo en Auth).
  */
 export async function DELETE(
   request: Request,
@@ -451,6 +455,9 @@ export async function DELETE(
     }
 
     const reassignTo = parsedBody.data?.reassignTo ?? null;
+    const deletionReason = parsedBody.data?.reason?.trim() || null;
+    let reassignedTasks = 0;
+
     if (reassignTo) {
       if (reassignTo === targetId) {
         return NextResponse.json(
@@ -486,57 +493,79 @@ export async function DELETE(
           { status: 400 }
         );
       }
-    }
 
-    const { data: prepData, error: prepErr } = await supabaseAdmin.rpc(
-      'prepare_delete_user',
-      {
-        p_target_id: targetId,
-        p_actor_id: user.id,
-        p_reassign_to: reassignTo,
-      }
-    );
+      const { data: reassignedRows, error: reassignErr } = await supabaseAdmin
+        .from('tasks')
+        .update({
+          assigned_to: reassignTo,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('assigned_to', targetId)
+        .is('deleted_at', null)
+        .not('status', 'in', '("completed","cancelled")')
+        .select('id');
 
-    if (prepErr) {
-      const msg = (prepErr.message || '').toLowerCase();
-      if (
-        prepErr.code === '42883' ||
-        prepErr.code === 'PGRST202' ||
-        msg.includes('prepare_delete_user')
-      ) {
+      if (reassignErr) {
         return NextResponse.json(
-          {
-            error:
-              'Falta ejecutar la migración SQL 0025 (prepare_delete_user) en Supabase antes de eliminar usuarios.',
-          },
-          { status: 503 }
+          { error: reassignErr.message || 'No se pudieron reasignar los partes abiertos.' },
+          { status: 400 }
         );
       }
+      reassignedTasks = reassignedRows?.length ?? 0;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    const { error: banErr } = await supabaseAdmin.auth.admin.updateUserById(targetId, {
+      ban_duration: '876000h',
+    });
+    if (banErr) {
       return NextResponse.json(
-        { error: prepErr.message || 'No se pudo desvincular el historial del usuario.' },
+        { error: banErr.message || 'No se pudo bloquear la cuenta en Supabase Auth.' },
         { status: 400 }
       );
     }
 
-    const { error: deleteAuthErr } = await supabaseAdmin.auth.admin.deleteUser(targetId);
-    if (deleteAuthErr) {
+    await supabaseAdmin
+      .from('push_subscriptions')
+      .update({ is_active: false })
+      .eq('user_id', targetId);
+
+    try {
+      await supabaseAdmin.rpc('revoke_user_auth_sessions', { p_user_id: targetId });
+    } catch {
+      // Best effort
+    }
+
+    const { error: softDelErr } = await supabaseAdmin
+      .from('profiles')
+      .update({
+        is_active: false,
+        deleted_at: nowIso,
+        deleted_by: user.id,
+        deletion_reason: deletionReason,
+        session_revoked_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', targetId);
+
+    if (softDelErr) {
       return NextResponse.json(
         {
           error:
-            deleteAuthErr.message || 'No se pudo eliminar la cuenta en Supabase Auth.',
+            softDelErr.code === '42703'
+              ? 'Falta ejecutar la migración SQL 0039 para enviar usuarios a la papelera.'
+              : softDelErr.message || 'No se pudo enviar el usuario a la papelera.',
         },
-        { status: 400 }
+        { status: softDelErr.code === '42703' ? 503 : 400 }
       );
     }
-
-    const reassignedTasks = Number(
-      (prepData as { reassigned_tasks?: number } | null)?.reassigned_tasks ?? 0
-    );
 
     return NextResponse.json({
       ok: true,
       deletedUserId: targetId,
       reassignedTasks,
+      softDeleted: true,
     });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/admin/users/[id]:DELETE' });

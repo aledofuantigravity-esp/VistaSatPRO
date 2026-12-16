@@ -558,8 +558,8 @@ function UsersContent() {
         type: 'ok',
         text:
           reassignedTasks > 0
-            ? `Usuario "${targetName}" eliminado por completo (${reassignedTasks} parte(s) abiertos reasignados).`
-            : `Usuario "${targetName}" eliminado por completo. Se conservan todos los partes e historial.`,
+            ? `Usuario "${targetName}" enviado a la Papelera (${reassignedTasks} parte(s) abiertos reasignados). Recuperable durante 30 días en Cuenta → Papelera.`
+            : `Usuario "${targetName}" enviado a la Papelera (recuperable durante 30 días en Cuenta → Papelera). Se conservan todos los partes e historial.`,
       });
       setTimeout(() => setPageBanner(null), 5000);
       await load(true);
@@ -1418,9 +1418,10 @@ function UsersContent() {
                   {deletingTarget.email} · {getUserRoleDisplayLabel(deletingTarget)}
                 </p>
                 <p className="pt-1 leading-relaxed">
-                  Esta acción <strong>elimina la cuenta por completo e irreversiblemente</strong>{' '}
-                  de VistaSatPRO y cierra todas sus sesiones activas. Los partes, notas,
-                  adjuntos y clientes se conservarán intactos.
+                  Esta acción revoca su acceso de inmediato y{' '}
+                  <strong>envía la cuenta a la Papelera General durante 30 días naturales</strong>{' '}
+                  antes de su borrado definitivo en Auth. Los partes, notas, adjuntos y clientes se
+                  conservarán intactos.
                 </p>
               </div>
 
@@ -1458,8 +1459,8 @@ function UsersContent() {
                   className="mt-0.5 accent-danger w-4 h-4 flex-shrink-0"
                 />
                 <span>
-                  Entiendo que esta cuenta se eliminará de forma permanente y no se podrá
-                  recuperar.
+                  Entiendo que la cuenta se suspenderá y pasará a la Papelera General durante 30
+                  días antes de su eliminación definitiva.
                 </span>
               </label>
 
@@ -1489,7 +1490,7 @@ function UsersContent() {
                 disabled={!deleteConfirmed}
                 onClick={() => void handleConfirmDeleteUser()}
               >
-                <Trash2 size={15} /> Eliminar definitivamente
+                <Trash2 size={15} /> Enviar a Papelera
               </Button>
             </div>
           </div>
