@@ -1,16 +1,56 @@
 'use client';
 
-import { useCallback, useMemo, useState, useEffect } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { BarChart3, DatabaseBackup, Download, FileDown, Package, RotateCcw, Shield, Timer } from 'lucide-react';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  BarChart3,
+  Bookmark,
+  BookmarkPlus,
+  Building2,
+  CalendarClock,
+  CheckCircle2,
+  DatabaseBackup,
+  Download,
+  ExternalLink,
+  FileDown,
+  FileSpreadsheet,
+  Layers,
+  Package,
+  Printer,
+  RotateCcw,
+  Search,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Timer,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { PriorityBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
+import type { ReportPdfExportSelection } from '@/components/reports/ReportPdfModal';
+import {
+  ReportBacklogAgingChart,
+  ReportCostByCustomerChart,
+  ReportTechPerformanceChart,
+  ReportTimelineChart,
+} from '@/components/reports/ReportInteractiveCharts';
 import { useAuth } from '@/hooks/useAuth';
 import { downloadCsv } from '@/lib/csv';
-import { computeResolutionStatsByType } from '@/lib/dashboard-helpers';
-import { listCustomers, listPartsCatalog, listProfiles, listTasks } from '@/lib/data-service';
 import {
-  DEPARTMENT_META,
+  listCustomers,
+  listEquipments,
+  listPartsCatalog,
+  listProfiles,
+  listTasks,
+} from '@/lib/data-service';
+import {
   filterPartsByDepartmentScope,
   filterProfilesByDepartmentScope,
   filterTasksByDepartmentScope,
@@ -18,23 +58,35 @@ import {
   getScopeDisplayLabel,
   resolveDepartment,
 } from '@/lib/departments';
-import type { ReportPdfVariant } from '@/lib/report-analytics';
+import {
+  computeExtendedReportAnalytics,
+  computePeriodPresetRange,
+  computePreviousPeriodRange,
+  type ReportMetricDelta,
+  type ReportPeriodPreset,
+} from '@/lib/report-analytics-extended';
+import { matchesAllTokens } from '@/lib/search-helpers';
+import { buildTaskSearchHaystack } from '@/lib/search-helpers';
 import { calculateBusinessHours } from '@/lib/task-dates';
 import {
+  getInstallationVocabulary,
   getTaskTypeLabel,
   getVisibleTaskTypesForScope,
 } from '@/lib/task-type-labels';
 import { useAppCache } from '@/store/app-cache';
 import {
+  EQUIPMENT_STATUS_META,
   getTaskStatusLabel,
   normalizeTaskStatus,
   resolveTaskType,
   TASK_PRIORITY_META,
   TASK_STATUS_META,
   type Customer,
+  type Equipment,
   type PartCatalogItem,
   type Profile,
   type Task,
+  type TaskPriority,
   type TaskStatus,
   type TaskType,
 } from '@/types/database';
@@ -43,6 +95,56 @@ const ReportPdfModal = dynamic(
   () => import('@/components/reports/ReportPdfModal').then((m) => m.ReportPdfModal),
   { ssr: false }
 );
+
+const ReportDrilldownModal = dynamic(
+  () => import('@/components/reports/ReportDrilldownModal').then((m) => m.ReportDrilldownModal),
+  { ssr: false }
+);
+
+type ReportViewTab = 'summary' | 'team' | 'clients_fleet' | 'installations' | 'costs';
+
+interface SavedReportPreset {
+  id: string;
+  name: string;
+  periodPreset: ReportPeriodPreset;
+  dateFrom: string;
+  dateTo: string;
+  typeFilter: TaskType | 'all';
+  priorityFilter: TaskPriority | 'all';
+  techFilter: string;
+  customerFilter: string;
+  statusFilter: TaskStatus | 'all';
+  cityFilter: string;
+  creatorFilter: string;
+  activeTab: ReportViewTab;
+}
+
+const REPORT_PRESETS_KEY = 'vistasat_report_presets_v1';
+const LAST_BACKUP_KEY = 'vistasat_last_backup_at_v1';
+const BACKUP_REMINDER_DAYS = 30;
+
+function DeltaPill({ delta }: { delta: ReportMetricDelta }) {
+  if (delta.deltaPct === null || delta.trend === 'none') return null;
+  const sign = delta.deltaPct > 0 ? '+' : '';
+  const colorClass =
+    delta.isPositive === true
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : delta.isPositive === false
+      ? 'bg-danger/10 text-danger border-danger/25'
+      : 'bg-off-white text-mid-grey border-border';
+
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold rounded-xs border tabular-nums ${colorClass}`}
+      title={`Periodo anterior: ${delta.previous}`}
+    >
+      {delta.trend === 'up' && <ArrowUpRight size={10} />}
+      {delta.trend === 'down' && <ArrowDownRight size={10} />}
+      {sign}
+      {delta.deltaPct}% vs ant.
+    </span>
+  );
+}
 
 export default function ReportsPage() {
   return <ReportsContent />;
@@ -55,31 +157,81 @@ function ReportsContent() {
   const cachedProfiles = useAppCache((s) => s.profiles);
   const cachedCustomers = useAppCache((s) => s.customers);
   const cachedParts = useAppCache((s) => s.partsCatalog);
+  const cachedEquipments = useAppCache((s) => s.equipments);
   const adminDepartmentScope = useAppCache((s) => s.adminDepartmentScope);
   const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
+  const instVocab = getInstallationVocabulary(effectiveScope);
 
   const [tasks, setTasks] = useState<Task[]>(cachedTasks);
   const [profiles, setProfiles] = useState<Profile[]>(cachedProfiles);
   const [customers, setCustomers] = useState<Customer[]>(cachedCustomers);
   const [partsCatalog, setPartsCatalog] = useState<PartCatalogItem[]>(cachedParts);
+  const [equipments, setEquipments] = useState<Equipment[]>(cachedEquipments);
   const [loading, setLoading] = useState(!tasksLoadedAt);
-  const [showPdfModal, setShowPdfModal] = useState(false);
-  const [generatingPdfVariant, setGeneratingPdfVariant] =
-    useState<ReportPdfVariant | null>(null);
-  const [exportingBackup, setExportingBackup] = useState(false);
-  const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
 
-  // Filtros avanzados (incluye filtro por Tipo de parte)
+  // Navegación por pestañas
+  const [activeTab, setActiveTab] = useState<ReportViewTab>('summary');
+
+  // Filtros avanzados
+  const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset>('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [typeFilter, setTypeFilter] = useState<TaskType | 'all'>('all');
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
   const [techFilter, setTechFilter] = useState('all');
   const [customerFilter, setCustomerFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'all'>('all');
+  const [cityFilter, setCityFilter] = useState('all');
+  const [creatorFilter, setCreatorFilter] = useState('all');
+  const [searchText, setSearchText] = useState('');
+  const deferredSearch = useDeferredValue(searchText);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+
+  // Informes favoritos guardados
+  const [presets, setPresets] = useState<SavedReportPreset[]>([]);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetName, setPresetName] = useState('');
+
+  // Exportaciones y modales
+  const [showPdfModal, setShowPdfModal] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [exportingXlsx, setExportingXlsx] = useState(false);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
+  const [backupNeedsReminder, setBackupNeedsReminder] = useState(false);
+  const [drilldownState, setDrilldownState] = useState<{
+    title: string;
+    subtitle?: string;
+    taskIds: string[];
+  } | null>(null);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
   const profileDepartment = profile?.department ?? null;
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(REPORT_PRESETS_KEY);
+        if (raw) setPresets(JSON.parse(raw) as SavedReportPreset[]);
+
+        if (profileRole === 'admin') {
+          const lastBackup = localStorage.getItem(LAST_BACKUP_KEY);
+          if (!lastBackup) {
+            setBackupNeedsReminder(true);
+          } else {
+            const ms = Date.parse(lastBackup);
+            if (!Number.isFinite(ms) || (Date.now() - ms) / 86_400_000 > BACKUP_REMINDER_DAYS) {
+              setBackupNeedsReminder(true);
+            }
+          }
+        }
+      } catch {
+        // Silencioso
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [profileRole]);
 
   const load = useCallback(
     async (silent = false) => {
@@ -93,16 +245,18 @@ function ReportsContent() {
           role: profileRole,
           department: profileDepartment,
         } as Profile;
-        const [t, p, c, partsRes] = await Promise.all([
+        const [t, p, c, partsRes, eqRes] = await Promise.all([
           listTasks(viewer, { force: silent }),
           listProfiles({ force: silent }),
           listCustomers({ force: silent }),
           listPartsCatalog({ force: silent }),
+          listEquipments({ force: silent }),
         ]);
         setTasks(t);
         setProfiles(p);
         setCustomers(c);
         setPartsCatalog(partsRes.parts);
+        setEquipments(eqRes.equipments);
       } finally {
         setLoading(false);
       }
@@ -116,7 +270,7 @@ function ReportsContent() {
   }, [load]);
 
   const scopedTasks = useMemo(
-    () => filterTasksByDepartmentScope(tasks, effectiveScope),
+    () => filterTasksByDepartmentScope(tasks, effectiveScope).filter((t) => !t.deleted_at),
     [tasks, effectiveScope]
   );
 
@@ -130,138 +284,143 @@ function ReportsContent() {
     [partsCatalog, effectiveScope]
   );
 
-  const filteredTasks = useMemo(() => {
-    return scopedTasks.filter((t) => {
-      if (t.deleted_at) return false;
-      if (dateFrom && t.created_at.slice(0, 10) < dateFrom) return false;
-      if (dateTo && t.created_at.slice(0, 10) > dateTo) return false;
+  const scopedEquipments = useMemo(
+    () => (effectiveScope === 'project' ? [] : equipments.filter((e) => !e.deleted_at)),
+    [equipments, effectiveScope]
+  );
+
+  const availableCities = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of scopedTasks) {
+      const city = t.site_city?.trim() || t.customer?.city?.trim();
+      if (city) set.add(city);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [scopedTasks]);
+
+  const matchesNonDateFilters = useCallback(
+    (t: Task): boolean => {
       if (typeFilter !== 'all' && resolveTaskType(t) !== typeFilter) return false;
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
       if (techFilter !== 'all') {
         if (techFilter === 'unassigned' && t.assigned_to !== null) return false;
         if (techFilter !== 'unassigned' && t.assigned_to !== techFilter) return false;
       }
       if (customerFilter !== 'all' && t.customer_id !== customerFilter) return false;
       if (statusFilter !== 'all' && normalizeTaskStatus(t.status) !== statusFilter) return false;
+      if (cityFilter !== 'all') {
+        const cName = t.site_city?.trim() || t.customer?.city?.trim() || '';
+        if (cName !== cityFilter) return false;
+      }
+      if (creatorFilter !== 'all' && t.created_by !== creatorFilter) return false;
+      if (deferredSearch.trim()) {
+        if (!matchesAllTokens(buildTaskSearchHaystack(t), deferredSearch)) return false;
+      }
+      return true;
+    },
+    [
+      typeFilter,
+      priorityFilter,
+      techFilter,
+      customerFilter,
+      statusFilter,
+      cityFilter,
+      creatorFilter,
+      deferredSearch,
+    ]
+  );
+
+  const filteredTasks = useMemo(() => {
+    return scopedTasks.filter((t) => {
+      if (!matchesNonDateFilters(t)) return false;
+      const day = t.created_at.slice(0, 10);
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
       return true;
     });
-  }, [scopedTasks, dateFrom, dateTo, typeFilter, techFilter, customerFilter, statusFilter]);
+  }, [scopedTasks, matchesNonDateFilters, dateFrom, dateTo]);
 
-  const kpis = useMemo(() => {
-    const completed = filteredTasks.filter((t) => t.status === 'completed');
-    const open = filteredTasks.filter(
-      (t) => t.status !== 'completed' && t.status !== 'cancelled'
-    );
-    const closeRate =
-      filteredTasks.length > 0
-        ? Math.round((completed.length / filteredTasks.length) * 100)
-        : 0;
-    const completedWithTs = completed.filter((t) => t.completed_at);
-    const avgHours =
-      completedWithTs.length > 0
-        ? (
-            completedWithTs.reduce((acc, t) => {
-              return acc + calculateBusinessHours(t.created_at, t.completed_at!, 0.1);
-            }, 0) / completedWithTs.length
-          ).toFixed(1)
-        : '—';
+  const previousPeriodTasks = useMemo(() => {
+    const prevRange = computePreviousPeriodRange(dateFrom || undefined, dateTo || undefined);
+    if (!prevRange) return undefined;
+    return scopedTasks.filter((t) => {
+      if (!matchesNonDateFilters(t)) return false;
+      const day = t.created_at.slice(0, 10);
+      return day >= prevRange.prevFrom && day <= prevRange.prevTo;
+    });
+  }, [scopedTasks, matchesNonDateFilters, dateFrom, dateTo]);
 
+  const filtersSummary = useMemo(() => {
+    const techLabel =
+      techFilter === 'all'
+        ? 'Todos'
+        : techFilter === 'unassigned'
+        ? 'Sin asignar'
+        : scopedProfiles.find((p) => p.id === techFilter)?.full_name || 'Todos';
+    const custLabel =
+      customerFilter === 'all'
+        ? 'Todos'
+        : customers.find((c) => c.id === customerFilter)?.name || 'Todos';
+    const statusLabel =
+      statusFilter === 'all' ? 'Todos' : TASK_STATUS_META[statusFilter].label;
+    const typeLabel =
+      typeFilter === 'all' ? 'Todos' : getTaskTypeLabel(typeFilter, effectiveScope);
     return {
-      total: filteredTasks.length,
-      completed: completed.length,
-      open: open.length,
-      closeRate,
-      avgHours,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      typeLabel,
+      technicianName: techLabel,
+      customerName: custLabel,
+      statusLabel,
+      isSingleCustomer: customerFilter !== 'all',
     };
-  }, [filteredTasks]);
+  }, [
+    techFilter,
+    customerFilter,
+    statusFilter,
+    typeFilter,
+    dateFrom,
+    dateTo,
+    scopedProfiles,
+    customers,
+    effectiveScope,
+  ]);
 
-  const visibleTypes = useMemo(
-    () => getVisibleTaskTypesForScope(effectiveScope),
-    [effectiveScope]
-  );
-
-  const resolutionByType = useMemo(
-    () => computeResolutionStatsByType(filteredTasks),
-    [filteredTasks]
-  );
-  const visibleResolutionByType = useMemo(
+  const analytics = useMemo(
     () =>
-      resolutionByType.byType.filter((b) => visibleTypes.includes(b.taskType)),
-    [resolutionByType.byType, visibleTypes]
+      computeExtendedReportAnalytics({
+        tasks: filteredTasks,
+        previousPeriodTasks,
+        partsCatalog: scopedPartsCatalog,
+        profiles: scopedProfiles,
+        customers,
+        equipments: scopedEquipments,
+        filters: filtersSummary,
+        departmentScope: effectiveScope,
+        variant: 'internal',
+      }),
+    [
+      filteredTasks,
+      previousPeriodTasks,
+      scopedPartsCatalog,
+      scopedProfiles,
+      customers,
+      scopedEquipments,
+      filtersSummary,
+      effectiveScope,
+    ]
   );
 
-  const topConsumedParts = useMemo(() => {
-    const agg = new Map<
-      string,
-      { name: string; ref?: string; qty: number; taskIds: Set<string> }
-    >();
-    for (const t of filteredTasks) {
-      for (const m of t.materials_used || []) {
-        const cleanName = m.name.trim();
-        if (!cleanName) continue;
-        const key = `${cleanName.toLowerCase()}::${(m.ref || '').trim().toLowerCase()}`;
-        const existing = agg.get(key) || {
-          name: cleanName,
-          ref: m.ref?.trim() || undefined,
-          qty: 0,
-          taskIds: new Set<string>(),
-        };
-        existing.qty += Math.max(1, Number(m.qty) || 1);
-        existing.taskIds.add(t.id);
-        agg.set(key, existing);
-      }
-    }
-    return Array.from(agg.values())
-      .map((item) => ({
-        name: item.name,
-        ref: item.ref,
-        qty: item.qty,
-        taskCount: item.taskIds.size,
-      }))
-      .sort((a, b) => b.qty - a.qty)
-      .slice(0, 12);
+  const visibleTypes = getVisibleTaskTypesForScope(effectiveScope);
+  const taskByIdMap = useMemo(() => {
+    const m = new Map<string, Task>();
+    for (const t of filteredTasks) m.set(t.id, t);
+    return m;
   }, [filteredTasks]);
 
-  const techStats = useMemo(() => {
-    return scopedProfiles
-      .filter((p) => p.role === 'technician')
-      .filter((p) => techFilter === 'all' || p.id === techFilter)
-      .map((tech) => {
-        const assigned = filteredTasks.filter((t) => t.assigned_to === tech.id);
-        const completed = assigned.filter((t) => t.status === 'completed');
-        const avgHours =
-          completed.length > 0
-            ? (
-                completed.reduce((acc, t) => {
-                  return acc + calculateBusinessHours(t.created_at, t.completed_at, 0.1);
-                }, 0) / completed.length
-              ).toFixed(1)
-            : '—';
-        const rate =
-          assigned.length > 0 ? Math.round((completed.length / assigned.length) * 100) : 0;
-        return {
-          tech,
-          total: assigned.length,
-          completed: completed.length,
-          avgHours,
-          rate,
-        };
-      });
-  }, [scopedProfiles, filteredTasks, techFilter]);
-
-  const topCustomers = useMemo(() => {
-    return customers
-      .filter((c) => customerFilter === 'all' || c.id === customerFilter)
-      .map((c) => {
-        const cTasks = filteredTasks.filter((t) => t.customer_id === c.id);
-        const open = cTasks.filter(
-          (t) => t.status !== 'completed' && t.status !== 'cancelled'
-        ).length;
-        return { customer: c, total: cTasks.length, open };
-      })
-      .filter((r) => r.total > 0)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10);
-  }, [customers, filteredTasks, customerFilter]);
+  const openDrilldown = (title: string, taskIds: string[], subtitle?: string) => {
+    setDrilldownState({ title, subtitle, taskIds });
+  };
 
   if (!profile) return null;
   if (profile.role === 'technician') {
@@ -274,21 +433,101 @@ function ReportsContent() {
   }
 
   const technicians = scopedProfiles.filter((p) => p.role === 'technician');
+  const creators = scopedProfiles.filter(
+    (p) => p.role === 'admin' || p.role === 'coordinator' || p.role === 'technician'
+  );
+
   const hasFilters =
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
     typeFilter !== 'all' ||
+    priorityFilter !== 'all' ||
     techFilter !== 'all' ||
     customerFilter !== 'all' ||
-    statusFilter !== 'all';
+    statusFilter !== 'all' ||
+    cityFilter !== 'all' ||
+    creatorFilter !== 'all' ||
+    Boolean(searchText.trim());
+
+  const applyPeriodPreset = (preset: Exclude<ReportPeriodPreset, 'custom'>) => {
+    const range = computePeriodPresetRange(preset);
+    setPeriodPreset(preset);
+    setDateFrom(range.dateFrom);
+    setDateTo(range.dateTo);
+  };
 
   const resetFilters = () => {
+    setPeriodPreset('all');
     setDateFrom('');
     setDateTo('');
     setTypeFilter('all');
+    setPriorityFilter('all');
     setTechFilter('all');
     setCustomerFilter('all');
     setStatusFilter('all');
+    setCityFilter('all');
+    setCreatorFilter('all');
+    setSearchText('');
+  };
+
+  const handleSavePreset = () => {
+    const clean = presetName.trim();
+    if (!clean) return;
+    const newPreset: SavedReportPreset = {
+      id: `${Date.now()}`,
+      name: clean,
+      periodPreset,
+      dateFrom,
+      dateTo,
+      typeFilter,
+      priorityFilter,
+      techFilter,
+      customerFilter,
+      statusFilter,
+      cityFilter,
+      creatorFilter,
+      activeTab,
+    };
+    const next = [newPreset, ...presets].slice(0, 10);
+    setPresets(next);
+    setPresetName('');
+    setSavingPreset(false);
+    try {
+      localStorage.setItem(REPORT_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // Silencioso
+    }
+  };
+
+  const handleApplyPreset = (p: SavedReportPreset) => {
+    if (p.periodPreset !== 'custom') {
+      const range = computePeriodPresetRange(p.periodPreset);
+      setPeriodPreset(p.periodPreset);
+      setDateFrom(range.dateFrom);
+      setDateTo(range.dateTo);
+    } else {
+      setPeriodPreset('custom');
+      setDateFrom(p.dateFrom);
+      setDateTo(p.dateTo);
+    }
+    setTypeFilter(p.typeFilter);
+    setPriorityFilter(p.priorityFilter);
+    setTechFilter(p.techFilter);
+    setCustomerFilter(p.customerFilter);
+    setStatusFilter(p.statusFilter);
+    setCityFilter(p.cityFilter);
+    setCreatorFilter(p.creatorFilter);
+    setActiveTab(p.activeTab);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const next = presets.filter((p) => p.id !== id);
+    setPresets(next);
+    try {
+      localStorage.setItem(REPORT_PRESETS_KEY, JSON.stringify(next));
+    } catch {
+      // Silencioso
+    }
   };
 
   const exportFullPartsCsv = () => {
@@ -320,7 +559,7 @@ function ReportsContent() {
         .join(' | ');
       return [
         t.code,
-        DEPARTMENT_META[resolveDepartment(t.department)].label,
+        resolveDepartment(t.department) === 'project' ? 'Project' : 'Tech',
         getTaskTypeLabel(resolveTaskType(t), resolveDepartment(t.department)),
         t.customer?.name || '',
         t.equipment_ref || '',
@@ -331,7 +570,7 @@ function ReportsContent() {
         new Date(t.created_at).toLocaleString('es-ES'),
         t.completed_at ? new Date(t.completed_at).toLocaleString('es-ES') : '',
         hours,
-        t.resolution || '',
+        t.resolution || t.resolution_notes || '',
         t.meter_bw ?? '',
         t.meter_color ?? '',
         materialsText,
@@ -344,64 +583,56 @@ function ReportsContent() {
     );
   };
 
-  const handleExportPDF = async (variant: ReportPdfVariant) => {
-    setGeneratingPdfVariant(variant);
+  const handleExportXlsx = async () => {
+    setExportingXlsx(true);
     try {
-      const techLabel =
-        techFilter === 'all'
-          ? 'Todos'
-          : techFilter === 'unassigned'
-          ? 'Sin asignar'
-          : scopedProfiles.find((p) => p.id === techFilter)?.full_name || 'Todos';
-      const custLabel =
-        customerFilter === 'all'
-          ? 'Todos'
-          : customers.find((c) => c.id === customerFilter)?.name || 'Todos';
-      const statusLabel =
-        statusFilter === 'all' ? 'Todos' : TASK_STATUS_META[statusFilter].label;
-      const typeLabel =
-        typeFilter === 'all' ? 'Todos' : getTaskTypeLabel(typeFilter, effectiveScope);
-
-      const { downloadReportPDF } = await import('@/lib/report-pdf-generator');
-      await downloadReportPDF({
-        variant,
+      const { downloadReportXlsx } = await import('@/lib/report-xlsx-generator');
+      downloadReportXlsx({
+        analytics,
+        tasks: filteredTasks,
+        filters: filtersSummary,
         departmentScope: effectiveScope,
         generatedBy: profile.full_name,
-        filters: {
-          dateFrom: dateFrom || undefined,
-          dateTo: dateTo || undefined,
-          typeLabel,
-          technicianName: techLabel,
-          customerName: custLabel,
-          statusLabel,
-          isSingleCustomer: customerFilter !== 'all',
-        },
-        kpis,
-        resolutionByType: visibleResolutionByType.map((b) => ({
-          label: getTaskTypeLabel(b.taskType, effectiveScope),
-          count: b.count,
-          formatted: b.formatted,
-        })),
-        topParts: topConsumedParts,
-        partsCatalog: scopedPartsCatalog,
-        profiles: scopedProfiles,
-        techStats: techStats.map((r) => ({
-          name: r.tech.full_name,
-          total: r.total,
-          completed: r.completed,
-          rate: r.rate,
-          avgHours: r.avgHours,
-        })),
-        topCustomers: topCustomers.map((r) => ({
-          name: r.customer.name,
-          total: r.total,
-          open: r.open,
-        })),
+      });
+    } finally {
+      setExportingXlsx(false);
+    }
+  };
+
+  const handleExportExtendedPDF = async (selection: ReportPdfExportSelection) => {
+    setGeneratingPdf(true);
+    try {
+      const { REPORT_PDF_TEMPLATES, downloadExtendedReportPDF } = await import(
+        '@/lib/report-pdf-extended'
+      );
+      const isClient = REPORT_PDF_TEMPLATES[selection.templateId].isClientSafe;
+      const exportAnalytics = isClient
+        ? computeExtendedReportAnalytics({
+            tasks: filteredTasks,
+            previousPeriodTasks,
+            partsCatalog: scopedPartsCatalog,
+            profiles: scopedProfiles,
+            customers,
+            equipments: scopedEquipments,
+            filters: filtersSummary,
+            departmentScope: effectiveScope,
+            variant: 'client',
+          })
+        : analytics;
+
+      await downloadExtendedReportPDF({
+        templateId: selection.templateId,
+        sections: selection.sections,
+        analytics: exportAnalytics,
         tasks: filteredTasks,
+        filters: filtersSummary,
+        departmentScope: effectiveScope,
+        generatedBy: profile.full_name,
+        directorNotes: selection.directorNotes,
       });
       setShowPdfModal(false);
     } finally {
-      setGeneratingPdfVariant(null);
+      setGeneratingPdf(false);
     }
   };
 
@@ -412,6 +643,12 @@ function ReportsContent() {
     try {
       const { exportAdminGlobalBackupJson } = await import('@/lib/admin-backup');
       const { counts } = await exportAdminGlobalBackupJson(profile);
+      try {
+        localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+      } catch {
+        // Silencioso
+      }
+      setBackupNeedsReminder(false);
       setBackupFeedback(
         `Backup global descargado: ${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios.`
       );
@@ -424,21 +661,43 @@ function ReportsContent() {
     }
   };
 
+  const { base, comparison } = analytics;
+  const showDeptBadge = profile.role === 'admin' && effectiveScope === 'all';
+  const drilldownTasks = drilldownState
+    ? drilldownState.taskIds
+        .map((id) => taskByIdMap.get(id))
+        .filter((t): t is Task => Boolean(t))
+    : [];
+
   return (
     <div className="p-4 sm:p-6 space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Cabecera y botones de exportación */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-charcoal flex items-center gap-2">
-            <BarChart3 size={22} className="text-navy" /> Informes Operativos SAT
+            <BarChart3 size={22} className="text-navy" /> Centro de Informes y Analítica SAT
           </h1>
-          <p className="text-xs text-mid-grey mt-0.5">
-            {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} en el período seleccionado · Ámbito:{' '}
-            <strong>{getScopeDisplayLabel(effectiveScope)}</strong>
+          <p className="text-xs text-mid-grey mt-0.5 tabular-nums">
+            {filteredTasks.length} parte{filteredTasks.length === 1 ? '' : 's'} en el período ·
+            Ámbito: <strong>{getScopeDisplayLabel(effectiveScope)}</strong>
+            {comparison.previousRangeLabel && (
+              <span> · Comparado vs. {comparison.previousRangeLabel}</span>
+            )}
           </p>
         </div>
+
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            isLoading={exportingXlsx}
+            onClick={() => void handleExportXlsx()}
+            title="Exportar Libro Excel multi-hoja (.xlsx) con 7 pestañas"
+          >
+            <FileSpreadsheet size={15} className="text-success" /> Excel Multi-Hoja (.xlsx)
+          </Button>
           <Button variant="secondary" size="sm" onClick={exportFullPartsCsv}>
-            <Download size={15} /> CSV Completo (Partes y Materiales)
+            <Download size={15} /> CSV Rápido
           </Button>
           {profile.role === 'admin' && (
             <Button
@@ -448,19 +707,48 @@ function ReportsContent() {
               onClick={handleExportAdminBackup}
               title="Descargar copia de seguridad global en JSON (solo Admin)"
             >
-              <DatabaseBackup size={15} /> Backup Global (.json)
+              <DatabaseBackup size={15} /> Backup (.json)
             </Button>
           )}
           <Button
             variant="accent"
             size="sm"
-            isLoading={Boolean(generatingPdfVariant)}
+            isLoading={generatingPdf}
             onClick={() => setShowPdfModal(true)}
           >
-            <FileDown size={15} /> Exportar PDF
+            <FileDown size={15} /> Estudio PDF
           </Button>
         </div>
       </div>
+
+      {/* Recordatorio mensual de Backup para Admin */}
+      {profile.role === 'admin' && backupNeedsReminder && !backupFeedback && (
+        <div className="p-3 bg-amber-50 border-l-4 border-amber-500 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 rounded-xs">
+          <span>
+            <strong>Recordatorio de seguridad:</strong> hace más de {BACKUP_REMINDER_DAYS} días
+            que no descargas una copia de seguridad completa desde este equipo.
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              isLoading={exportingBackup}
+              onClick={() => void handleExportAdminBackup()}
+            >
+              <DatabaseBackup size={13} /> Descargar Backup ahora
+            </Button>
+            <button
+              type="button"
+              onClick={() => setBackupNeedsReminder(false)}
+              className="text-amber-900/70 hover:text-amber-950 p-1"
+              aria-label="Descartar aviso"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {backupFeedback && (
         <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-charcoal flex items-center justify-between gap-2 rounded-xs">
@@ -475,26 +763,111 @@ function ReportsContent() {
         </div>
       )}
 
-      {showPdfModal && (
-        <ReportPdfModal
-          taskCount={filteredTasks.length}
-          customerFilterLabel={
-            customerFilter !== 'all'
-              ? customers.find((c) => c.id === customerFilter)?.name
-              : undefined
-          }
-          isSingleCustomer={customerFilter !== 'all'}
-          generatingVariant={generatingPdfVariant}
-          onClose={() => {
-            if (!generatingPdfVariant) setShowPdfModal(false);
-          }}
-          onSelectVariant={handleExportPDF}
-        />
-      )}
+      {/* Barra de Atajos de Periodo + Favoritos Guardados */}
+      <div className="bg-white rounded-md shadow-card p-3.5 sm:p-4 border border-border/60 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: '7d', label: 'Últimos 7 días' },
+                { id: 'this_month', label: 'Este mes' },
+                { id: 'prev_month', label: 'Mes pasado' },
+                { id: 'this_quarter', label: 'Trimestre' },
+                { id: 'this_year', label: 'Este año' },
+                { id: 'all', label: 'Todo el histórico' },
+              ] as const
+            ).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPeriodPreset(p.id)}
+                className={`px-2.5 py-1 text-xs font-bold rounded-xs border transition-colors cursor-pointer ${
+                  periodPreset === p.id
+                    ? 'bg-navy text-white border-navy'
+                    : 'bg-off-white text-dark-grey border-border hover:border-navy'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
 
-      {/* Filtros avanzados */}
-      <div className="bg-white rounded-md shadow-card p-4 border border-border/60 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xs border border-border bg-off-white text-charcoal hover:border-navy cursor-pointer"
+            >
+              <SlidersHorizontal size={13} />
+              {showAdvancedFilters ? 'Ocultar filtros extra' : 'Más filtros'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSavingPreset((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xs border border-magenta/40 bg-magenta/5 text-magenta hover:bg-magenta/10 cursor-pointer"
+            >
+              <BookmarkPlus size={13} /> Guardar informe
+            </button>
+          </div>
+        </div>
+
+        {/* Guardar favorito */}
+        {savingPreset && (
+          <div className="p-2.5 bg-off-white border border-border rounded-xs flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Nombre del informe favorito (ej. Cierre mensual Dirección)"
+              className="flex-1 min-w-[200px] px-2.5 py-1.5 bg-white border border-border text-xs text-charcoal"
+            />
+            <Button type="button" size="sm" variant="primary" onClick={handleSavePreset}>
+              Guardar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => setSavingPreset(false)}
+            >
+              Cancelar
+            </Button>
+          </div>
+        )}
+
+        {/* Favoritos guardados */}
+        {presets.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-border/50">
+            <span className="text-[11px] font-bold text-mid-grey inline-flex items-center gap-1 mr-1">
+              <Bookmark size={12} className="text-magenta" /> Favoritos:
+            </span>
+            {presets.map((p) => (
+              <span
+                key={p.id}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-xs bg-navy/5 border border-navy/20 text-[11px] font-semibold text-navy"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset(p)}
+                  className="hover:underline cursor-pointer"
+                >
+                  {p.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeletePreset(p.id)}
+                  className="text-mid-grey hover:text-danger ml-0.5 cursor-pointer"
+                  aria-label={`Eliminar favorito ${p.name}`}
+                >
+                  <Trash2 size={10} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Filtros principales */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
           <div>
             <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
               Desde
@@ -502,7 +875,10 @@ function ReportsContent() {
             <input
               type="date"
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={(e) => {
+                setPeriodPreset('custom');
+                setDateFrom(e.target.value);
+              }}
               className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
             />
           </div>
@@ -513,7 +889,10 @@ function ReportsContent() {
             <input
               type="date"
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={(e) => {
+                setPeriodPreset('custom');
+                setDateTo(e.target.value);
+              }}
               className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
             />
           </div>
@@ -587,191 +966,834 @@ function ReportsContent() {
             </select>
           </div>
         </div>
+
+        {/* Filtros secundarios desplegables */}
+        {showAdvancedFilters && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-border/60">
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                Prioridad
+              </label>
+              <select
+                value={priorityFilter}
+                onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'all')}
+                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+              >
+                <option value="all">Todas las prioridades</option>
+                {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                Ciudad / Zona
+              </label>
+              <select
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+              >
+                <option value="all">Todas las ciudades</option>
+                {availableCities.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                Creado por
+              </label>
+              <select
+                value={creatorFilter}
+                onChange={(e) => setCreatorFilter(e.target.value)}
+                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+              >
+                <option value="all">Cualquier usuario</option>
+                {creators.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+                Buscar S/N, equipo, código, albarán
+              </label>
+              <div className="relative">
+                <Search
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mid-grey"
+                />
+                <input
+                  type="search"
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="Ej. VS-2026, S/N, Ricoh..."
+                  className="w-full pl-8 pr-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
         {hasFilters && (
           <div className="flex justify-end">
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 text-xs font-bold text-magenta hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-magenta hover:underline cursor-pointer"
             >
-              <RotateCcw size={13} /> Limpiar filtros
+              <RotateCcw size={13} /> Limpiar filtros y volver al histórico completo
             </button>
           </div>
         )}
       </div>
 
-      {/* KPIs del período */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-navy">
-          <p className="text-xs font-bold text-mid-grey uppercase">Partes Filtrados</p>
-          <p className="text-2xl font-bold text-charcoal mt-1">{kpis.total}</p>
+      {/* 6 KPIs ejecutivos con comparativa Δ % */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-navy space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Partes Filtrados</p>
+          <p className="text-2xl font-extrabold text-charcoal tabular-nums">{base.kpis.total}</p>
+          <DeltaPill delta={comparison.total} />
         </div>
-        <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-success">
-          <p className="text-xs font-bold text-mid-grey uppercase">Completados</p>
-          <p className="text-2xl font-bold text-success mt-1">{kpis.completed}</p>
-        </div>
-        <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-magenta">
-          <p className="text-xs font-bold text-mid-grey uppercase">Tasa de Cierre</p>
-          <p className="text-2xl font-bold text-charcoal mt-1">{kpis.closeRate}%</p>
-        </div>
-        <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-petrol">
-          <p className="text-xs font-bold text-mid-grey uppercase">Tiempo Medio Resol.</p>
-          <p className="text-2xl font-bold text-navy mt-1">
-            {kpis.avgHours === '—' ? '—' : `${kpis.avgHours}h`}
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-success space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Completados</p>
+          <p className="text-2xl font-extrabold text-success tabular-nums">
+            {base.kpis.completed}
           </p>
+          <DeltaPill delta={comparison.completed} />
+        </div>
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-magenta space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Tasa de Cierre</p>
+          <p className="text-2xl font-extrabold text-charcoal tabular-nums">
+            {base.kpis.closeRate}%
+          </p>
+          <DeltaPill delta={comparison.closeRate} />
+        </div>
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-petrol space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Tiempo Medio L-V</p>
+          <p className="text-2xl font-extrabold text-navy tabular-nums">
+            {base.kpis.avgHoursFormatted}
+          </p>
+          <DeltaPill delta={comparison.avgHours} />
+        </div>
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-warning space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Cumplimiento SLA</p>
+          <p className="text-2xl font-extrabold text-charcoal tabular-nums">
+            {base.kpis.slaCompliancePct !== null ? `${base.kpis.slaCompliancePct}%` : '—'}
+          </p>
+          <DeltaPill delta={comparison.slaCompliancePct} />
+        </div>
+        <div className="bg-white rounded-md shadow-card p-3.5 border-l-4 border-plum space-y-1">
+          <p className="text-[11px] font-bold text-mid-grey uppercase">Coste Repuestos Est.</p>
+          <p className="text-xl font-extrabold text-charcoal tabular-nums">
+            {analytics.partsCost.totalEstimatedCost.toFixed(2).replace('.', ',')} €
+          </p>
+          <DeltaPill delta={comparison.estimatedCost} />
         </div>
       </div>
 
+      {/* Síntesis automática */}
+      {analytics.executiveNarrative.length > 0 && (
+        <div className="bg-white rounded-md shadow-card p-4 border border-border/60 border-l-4 border-l-magenta space-y-2">
+          <h2 className="text-xs font-extrabold uppercase tracking-wider text-navy flex items-center gap-1.5">
+            <Sparkles size={14} className="text-magenta" /> Conclusiones Automáticas del Periodo
+          </h2>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1 text-xs text-dark-grey">
+            {analytics.executiveNarrative.map((line, i) => (
+              <li key={i} className="flex items-start gap-1.5">
+                <span className="text-magenta font-bold">•</span>
+                <span>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Pestañas de vistas analíticas */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {(
+          [
+            { id: 'summary', label: 'Resumen Ejecutivo', icon: BarChart3 },
+            { id: 'team', label: `Equipo Técnico (${analytics.extendedTechs.length})`, icon: Users },
+            {
+              id: 'clients_fleet',
+              label:
+                effectiveScope === 'project'
+                  ? `Clientes (${analytics.extendedCustomers.length})`
+                  : `Clientes y Parque (${analytics.equipmentRows.length})`,
+              icon: Building2,
+            },
+            {
+              id: 'installations',
+              label: `${instVocab.plural} (${analytics.installationCompliance.total})`,
+              icon: CalendarClock,
+            },
+            {
+              id: 'costs',
+              label: `Repuestos y Costes (${base.consumedParts.length})`,
+              icon: Package,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                active
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-white text-dark-grey border-border hover:border-navy'
+              }`}
+            >
+              <Icon size={14} className={active ? 'text-magenta' : 'text-navy'} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       {loading ? (
-        <div className="h-48 bg-white rounded-md animate-pulse shadow-card" />
-      ) : (
-        <>
-          {/* Tiempo medio de cierre por tipo de parte */}
+        <div className="h-56 bg-white rounded-md animate-pulse shadow-card" />
+      ) : activeTab === 'summary' ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <ReportTimelineChart
+              data={base.timeline}
+              granularityLabel={base.timelineGranularityLabel}
+            />
+            <ReportBacklogAgingChart
+              buckets={analytics.backlogAging}
+              onSelectBucket={(b) =>
+                openDrilldown(
+                  `Backlog abierto: ${b.label}`,
+                  b.taskIds,
+                  `${b.count} parte(s) abiertos con esta antigüedad`
+                )
+              }
+            />
+          </div>
+
+          {/* Tiempo medio de cierre por tipo */}
           <div className="bg-white rounded-md shadow-card p-5 border border-border/60 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
-                  <Timer size={18} className="text-magenta" /> Tiempo Medio de Cierre por Tipo de Parte
+                  <Timer size={18} className="text-magenta" /> Tiempo Medio de Cierre por Tipo de
+                  Parte
                 </h2>
                 <p className="text-xs text-mid-grey mt-0.5">
                   Calculado desde apertura hasta cierre excluyendo fines de semana
                 </p>
               </div>
               <span className="text-xs font-bold text-navy bg-off-white border border-border px-2.5 py-1 rounded-xs">
-                Media global: {resolutionByType.global.formatted} ({resolutionByType.global.count})
+                Media global: {base.kpis.avgHoursFormatted} ({base.kpis.closedWithDurationCount})
               </span>
             </div>
             <div
               className={`grid grid-cols-2 ${
-                visibleResolutionByType.length === 2
-                  ? 'lg:grid-cols-2'
-                  : 'lg:grid-cols-4'
+                base.byType.length <= 2 ? 'lg:grid-cols-2' : 'lg:grid-cols-4'
               } gap-3`}
             >
-              {visibleResolutionByType.map((item) => (
+              {base.byType.map((item) => (
                 <div
                   key={item.taskType}
                   className="p-3 bg-off-white border border-border/80 rounded-sm space-y-1"
                 >
-                  <p className="text-xs font-bold text-dark-grey">
-                    {getTaskTypeLabel(item.taskType, effectiveScope)}
-                  </p>
-                  <p className="text-lg font-extrabold text-charcoal">{item.formatted}</p>
+                  <p className="text-xs font-bold text-dark-grey">{item.label}</p>
+                  <p className="text-lg font-extrabold text-charcoal">{item.avgFormatted}</p>
                   <p className="text-[11px] text-mid-grey">
-                    {item.count} cierre{item.count === 1 ? '' : 's'}
+                    {item.completed} cierre{item.completed === 1 ? '' : 's'} · {item.open} abierto
+                    {item.open === 1 ? '' : 's'} ({item.pct}%)
                   </p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Productos y Servicios más consumidos */}
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto">
-              <h2 className="text-base font-bold text-charcoal mb-4 flex items-center gap-2">
-                <Package size={18} className="text-magenta" /> Productos / Servicios Más Consumidos
+          {/* Comparativa Tech vs Project (Admin Global) */}
+          {showDeptBadge && analytics.departmentComparison.length === 2 && (
+            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+              <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
+                <Layers size={18} className="text-petrol" /> Comparativa Departamental: Tech vs.
+                Project
               </h2>
-              {topConsumedParts.length === 0 ? (
-                <p className="text-sm text-mid-grey">
-                  No se han registrado productos ni servicios en los partes filtrados.
-                </p>
-              ) : (
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                      <th className="py-2 pr-3">Producto / Servicio</th>
-                      <th className="py-2 px-2">Ref.</th>
-                      <th className="py-2 px-2 text-center">Partes</th>
-                      <th className="py-2 pl-2 text-right">Unidades</th>
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Departamento</th>
+                    <th className="py-2 px-2 text-center">Partes</th>
+                    <th className="py-2 px-2 text-center">Abiertos</th>
+                    <th className="py-2 px-2 text-center">Cerrados</th>
+                    <th className="py-2 px-2 text-center">Tasa Cierre</th>
+                    <th className="py-2 px-2 text-center">Ø Resolución</th>
+                    <th className="py-2 px-2 text-center">SLA %</th>
+                    <th className="py-2 pl-2 text-right">Coste Rep. Est.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {analytics.departmentComparison.map((d) => (
+                    <tr
+                      key={d.department}
+                      onClick={() =>
+                        openDrilldown(`Partes del departamento ${d.label}`, d.taskIds)
+                      }
+                      className="hover:bg-off-white cursor-pointer"
+                    >
+                      <td className="py-3 pr-3 font-extrabold text-navy">{d.label}</td>
+                      <td className="py-3 px-2 text-center font-bold">{d.total}</td>
+                      <td className="py-3 px-2 text-center text-magenta font-bold">{d.open}</td>
+                      <td className="py-3 px-2 text-center text-success font-bold">
+                        {d.completed}
+                      </td>
+                      <td className="py-3 px-2 text-center">{d.closeRate}%</td>
+                      <td className="py-3 px-2 text-center font-bold text-navy">
+                        {d.avgHoursFormatted}
+                      </td>
+                      <td className="py-3 px-2 text-center">
+                        {d.slaCompliancePct !== null ? `${d.slaCompliancePct}%` : '—'}
+                      </td>
+                      <td className="py-3 pl-2 text-right font-bold">
+                        {d.estimatedCost.toFixed(2).replace('.', ',')} €
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {topConsumedParts.map((row) => (
-                      <tr key={`${row.name}-${row.ref || ''}`}>
-                        <td className="py-2.5 pr-3 font-semibold text-charcoal">{row.name}</td>
-                        <td className="py-2.5 px-2 text-xs text-mid-grey">{row.ref || '—'}</td>
-                        <td className="py-2.5 px-2 text-center">{row.taskCount}</td>
-                        <td className="py-2.5 pl-2 text-right font-bold text-navy">
-                          {row.qty}
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Focos críticos abiertos */}
+          {base.criticalTasks.length > 0 && (
+            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+              <h2 className="text-base font-bold text-danger flex items-center gap-2">
+                <AlertTriangle size={18} /> Focos Críticos Abiertos ({base.criticalTasks.length})
+              </h2>
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Código</th>
+                    <th className="py-2 px-2">Cliente</th>
+                    <th className="py-2 px-2">Tipo</th>
+                    <th className="py-2 px-2">Prioridad</th>
+                    <th className="py-2 px-2">SLA</th>
+                    <th className="py-2 px-2">Técnico</th>
+                    <th className="py-2 pl-2 text-right">Antigüedad</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {base.criticalTasks.map((c) => {
+                    const taskObj = filteredTasks.find((t) => t.code === c.code);
+                    return (
+                      <tr key={c.code} className="hover:bg-danger/5">
+                        <td className="py-2.5 pr-3 font-bold text-navy">
+                          {taskObj ? (
+                            <Link href={`/tasks/${taskObj.id}`} className="hover:underline">
+                              {c.code}
+                            </Link>
+                          ) : (
+                            c.code
+                          )}
+                        </td>
+                        <td className="py-2.5 px-2 font-semibold text-charcoal">
+                          {c.customerName}
+                        </td>
+                        <td className="py-2.5 px-2 text-xs">{c.taskTypeLabel}</td>
+                        <td className="py-2.5 px-2">
+                          <PriorityBadge priority={c.priority} />
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-xs font-bold ${
+                            c.isOverdue ? 'text-danger' : 'text-dark-grey'
+                          }`}
+                        >
+                          {c.slaLabel}
+                        </td>
+                        <td className="py-2.5 px-2 text-xs">{c.technicianName}</td>
+                        <td className="py-2.5 pl-2 text-right text-xs font-bold text-mid-grey">
+                          {c.ageLabel}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
+          )}
+        </div>
+      ) : activeTab === 'team' ? (
+        <div className="space-y-5">
+          <ReportTechPerformanceChart techs={analytics.extendedTechs} />
 
-            {/* Top Clientes */}
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto">
-              <h2 className="text-base font-bold text-charcoal mb-4">
-                Partes por Cliente (Top 10)
+          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div>
+              <h2 className="text-base font-bold text-charcoal">
+                Desempeño Detallado por Técnico
               </h2>
-              {topCustomers.length === 0 ? (
-                <p className="text-sm text-mid-grey">
-                  No hay partes que coincidan con los filtros seleccionados.
-                </p>
-              ) : (
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                      <th className="py-2 pr-3">Cliente</th>
-                      <th className="py-2 px-2 text-center">Total Partes</th>
-                      <th className="py-2 pl-2 text-right">Abiertos</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {topCustomers.map((row) => (
-                      <tr key={row.customer.id}>
-                        <td className="py-3 pr-3 font-semibold text-charcoal">
-                          {row.customer.name}
-                        </td>
-                        <td className="py-3 px-2 text-center font-bold">{row.total}</td>
-                        <td className="py-3 pl-2 text-right text-magenta font-bold">
-                          {row.open}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              <p className="text-xs text-mid-grey">
+                Pulsa en cualquier fila para inspeccionar los partes de ese técnico
+              </p>
             </div>
-          </div>
-
-          {/* Tabla resumen por técnico */}
-          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto">
-            <h2 className="text-base font-bold text-charcoal mb-4">
-              Rendimiento por Técnico
-            </h2>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-border text-xs uppercase text-mid-grey">
                   <th className="py-2 pr-3">Técnico</th>
                   <th className="py-2 px-2 text-center">Totales</th>
+                  <th className="py-2 px-2 text-center">Abiertos</th>
                   <th className="py-2 px-2 text-center">Cerrados</th>
                   <th className="py-2 px-2 text-center">Tasa</th>
-                  <th className="py-2 pl-2 text-right">Ø Resol.</th>
+                  <th className="py-2 px-2 text-center">Ø Resol.</th>
+                  <th className="py-2 px-2 text-center">SLA %</th>
+                  <th className="py-2 px-2 text-center">Estancados</th>
+                  <th className="py-2 pl-2 text-right">Coste Rep.</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {techStats.map((row) => (
-                  <tr key={row.tech.id}>
-                    <td className="py-3 pr-3 font-semibold text-charcoal">
-                      {row.tech.full_name}
+                {analytics.extendedTechs.map((row) => (
+                  <tr
+                    key={row.id}
+                    onClick={() =>
+                      openDrilldown(
+                        `Partes de ${row.name}`,
+                        row.taskIds,
+                        `${row.total} parte(s) · Tasa cierre ${row.rate}%`
+                      )
+                    }
+                    className="hover:bg-off-white cursor-pointer"
+                  >
+                    <td className="py-3 pr-3">
+                      <span className="font-bold text-charcoal block">{row.name}</span>
+                      <span className="text-[11px] text-mid-grey">{row.roleLabel}</span>
                     </td>
-                    <td className="py-3 px-2 text-center">{row.total}</td>
+                    <td className="py-3 px-2 text-center font-bold">{row.total}</td>
+                    <td className="py-3 px-2 text-center text-magenta font-bold">{row.open}</td>
                     <td className="py-3 px-2 text-center font-bold text-success">
                       {row.completed}
                     </td>
                     <td className="py-3 px-2 text-center">{row.rate}%</td>
-                    <td className="py-3 pl-2 text-right text-navy font-bold">
-                      {row.avgHours === '—' ? '—' : `${row.avgHours}h`}
+                    <td className="py-3 px-2 text-center text-navy font-bold">{row.avgHours}</td>
+                    <td className="py-3 px-2 text-center">
+                      {row.slaCompliancePct !== null ? `${row.slaCompliancePct}%` : '—'}
+                    </td>
+                    <td className="py-3 px-2 text-center">
+                      {row.staleOpenCount > 0 ? (
+                        <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 rounded-xs">
+                          {row.staleOpenCount}
+                        </span>
+                      ) : (
+                        '0'
+                      )}
+                    </td>
+                    <td className="py-3 pl-2 text-right font-bold">
+                      {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </>
+
+          {base.byCreator.length > 0 && (
+            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+              <h2 className="text-base font-bold text-charcoal">
+                Actividad de Apertura por Usuario / Coordinación
+              </h2>
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Usuario creador</th>
+                    <th className="py-2 px-2">Rol</th>
+                    <th className="py-2 px-2 text-center">Partes creados</th>
+                    <th className="py-2 px-2 text-center">Cerrados</th>
+                    <th className="py-2 pl-2 text-right">% del total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {base.byCreator.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{c.name}</td>
+                      <td className="py-2.5 px-2 text-xs text-mid-grey">{c.roleLabel || '—'}</td>
+                      <td className="py-2.5 px-2 text-center font-bold">{c.total}</td>
+                      <td className="py-2.5 px-2 text-center text-success font-bold">
+                        {c.completed}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right font-bold text-navy">{c.pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'clients_fleet' ? (
+        <div className="space-y-5">
+          {/* Top Clientes */}
+          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div>
+              <h2 className="text-base font-bold text-charcoal">
+                Actividad y Coste por Cliente ({analytics.extendedCustomers.length})
+              </h2>
+              <p className="text-xs text-mid-grey">
+                Pulsa en un cliente para ver sus partes exactos del periodo
+              </p>
+            </div>
+            {analytics.extendedCustomers.length === 0 ? (
+              <p className="text-sm text-mid-grey">
+                No hay clientes con partes en el filtro actual.
+              </p>
+            ) : (
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Cliente</th>
+                    <th className="py-2 px-2">Ciudad</th>
+                    <th className="py-2 px-2 text-center">Total</th>
+                    <th className="py-2 px-2 text-center">Abiertos</th>
+                    <th className="py-2 px-2 text-center">Cerrados</th>
+                    <th className="py-2 px-2 text-center">Máq. Parque</th>
+                    <th className="py-2 pl-2 text-right">Coste Rep.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {analytics.extendedCustomers.slice(0, 25).map((row) => (
+                    <tr
+                      key={row.id}
+                      onClick={() =>
+                        openDrilldown(`Partes de ${row.name}`, row.taskIds, row.city || undefined)
+                      }
+                      className="hover:bg-off-white cursor-pointer"
+                    >
+                      <td className="py-2.5 pr-3 font-bold text-charcoal">{row.name}</td>
+                      <td className="py-2.5 px-2 text-xs text-mid-grey">{row.city || '—'}</td>
+                      <td className="py-2.5 px-2 text-center font-bold">{row.total}</td>
+                      <td className="py-2.5 px-2 text-center text-magenta font-bold">{row.open}</td>
+                      <td className="py-2.5 px-2 text-center text-success font-bold">
+                        {row.completed}
+                      </td>
+                      <td className="py-2.5 px-2 text-center text-navy font-bold">
+                        {row.parkMachinesCount}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right font-bold">
+                        {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {/* Parque de Equipos y Reincidencias */}
+          {effectiveScope !== 'project' && (
+            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
+                    <Printer size={18} className="text-petrol" /> Auditoría de Parque (CXC / RMA)
+                  </h2>
+                  <p className="text-xs text-mid-grey">
+                    Equipos ordenados por número de incidencias · Pulsa cualquiera para ver sus
+                    partes
+                  </p>
+                </div>
+                {analytics.problematicEquipments.length > 0 && (
+                  <span className="px-2.5 py-1 text-xs font-extrabold bg-danger/10 text-danger border border-danger/25 rounded-xs">
+                    {analytics.problematicEquipments.length} máquina(s) reincidente(s) (≥3 avisos)
+                  </span>
+                )}
+              </div>
+              {analytics.equipmentRows.length === 0 ? (
+                <p className="text-sm text-mid-grey">
+                  No se han registrado incidencias CXC/RMA con Nº de Serie en este filtro.
+                </p>
+              ) : (
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                      <th className="py-2 pr-3">Nº de Serie</th>
+                      <th className="py-2 px-2">Modelo</th>
+                      <th className="py-2 px-2">Cliente</th>
+                      <th className="py-2 px-2">Estado</th>
+                      <th className="py-2 px-2 text-center">Incidencias</th>
+                      <th className="py-2 px-2 text-right">Últ. Cont. B/N</th>
+                      <th className="py-2 pl-2 text-right">Coste Rep.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {analytics.equipmentRows.map((eq) => (
+                      <tr
+                        key={eq.normalizedSerial}
+                        onClick={() =>
+                          openDrilldown(
+                            `${eq.model} · S/N ${eq.serialNumber}`,
+                            eq.taskIds,
+                            eq.customerName
+                          )
+                        }
+                        className={`cursor-pointer ${
+                          eq.isProblematic ? 'bg-danger/[0.04] hover:bg-danger/10' : 'hover:bg-off-white'
+                        }`}
+                      >
+                        <td className="py-2.5 pr-3 font-bold text-navy tabular-nums">
+                          {eq.serialNumber}
+                        </td>
+                        <td className="py-2.5 px-2 font-semibold text-charcoal">{eq.model}</td>
+                        <td className="py-2.5 px-2 text-xs text-dark-grey">{eq.customerName}</td>
+                        <td className="py-2.5 px-2 text-xs">
+                          {eq.status === 'external'
+                            ? 'Externa'
+                            : EQUIPMENT_STATUS_META[eq.status]?.label || eq.status}
+                        </td>
+                        <td className="py-2.5 px-2 text-center">
+                          <span
+                            className={`px-2 py-0.5 text-xs font-extrabold rounded-xs ${
+                              eq.isProblematic
+                                ? 'bg-danger/15 text-danger'
+                                : 'bg-off-white text-charcoal'
+                            }`}
+                          >
+                            {eq.incidentsCount}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-right tabular-nums text-xs">
+                          {eq.latestMeterBw !== null
+                            ? eq.latestMeterBw.toLocaleString('es-ES')
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-bold tabular-nums">
+                          {eq.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'installations' ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-petrol">
+              <p className="text-[11px] font-bold text-mid-grey uppercase">
+                Cumplimiento de Fecha
+              </p>
+              <p className="text-2xl font-extrabold text-petrol mt-1">
+                {analytics.installationCompliance.onTimePct !== null
+                  ? `${analytics.installationCompliance.onTimePct}%`
+                  : '—'}
+              </p>
+              <p className="text-[11px] text-mid-grey mt-0.5">
+                {analytics.installationCompliance.onTimeCompleted} en plazo ·{' '}
+                {analytics.installationCompliance.lateCompleted} fuera de plazo
+              </p>
+            </div>
+            <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-navy">
+              <p className="text-[11px] font-bold text-mid-grey uppercase">Con Fecha Acordada</p>
+              <p className="text-2xl font-extrabold text-navy mt-1">
+                {analytics.installationCompliance.scheduled} /{' '}
+                {analytics.installationCompliance.total}
+              </p>
+              <p className="text-[11px] text-mid-grey mt-0.5">
+                {analytics.installationCompliance.unscheduled} pendientes de fechar
+              </p>
+            </div>
+            <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-success">
+              <p className="text-[11px] font-bold text-mid-grey uppercase">Cotejo Mercancía</p>
+              <p className="text-2xl font-extrabold text-success mt-1">
+                {analytics.installationCompliance.merchandiseCheckedPct}%
+              </p>
+              <p className="text-[11px] text-mid-grey mt-0.5">
+                {base.installationsSummary.merchandiseChecked} revisado(s)
+              </p>
+            </div>
+            <div className="bg-white rounded-md shadow-card p-4 border-l-4 border-magenta">
+              <p className="text-[11px] font-bold text-mid-grey uppercase">Parte Físico Adjunto</p>
+              <p className="text-2xl font-extrabold text-charcoal mt-1">
+                {analytics.installationCompliance.physicalOrderPct}%
+              </p>
+              <p className="text-[11px] text-mid-grey mt-0.5">
+                {base.installationsSummary.physicalOrderAttached} adjunto(s)
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
+              <CheckCircle2 size={18} className="text-petrol" /> Productos / Equipos Montados (
+              {analytics.installationCompliance.products.length})
+            </h2>
+            {analytics.installationCompliance.products.length === 0 ? (
+              <p className="text-sm text-mid-grey">
+                No hay productos de instalación registrados en los partes filtrados.
+              </p>
+            ) : (
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Producto / Equipo</th>
+                    <th className="py-2 px-2 text-center">Partes</th>
+                    <th className="py-2 px-2 text-center">Unidades</th>
+                    <th className="py-2 pl-2">Nº de Serie registrados</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {analytics.installationCompliance.products.map((prod) => (
+                    <tr
+                      key={prod.name}
+                      onClick={() =>
+                        openDrilldown(`Instalaciones con ${prod.name}`, prod.taskIds)
+                      }
+                      className="hover:bg-off-white cursor-pointer"
+                    >
+                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{prod.name}</td>
+                      <td className="py-2.5 px-2 text-center">{prod.taskCount}</td>
+                      <td className="py-2.5 px-2 text-center font-bold text-navy">{prod.qty}</td>
+                      <td className="py-2.5 pl-2 text-xs text-mid-grey tabular-nums">
+                        {prod.serialNumbers.length > 0 ? prod.serialNumbers.join(', ') : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Repuestos y Costes */
+        <div className="space-y-5">
+          {analytics.partsCost.byCustomer.length > 0 && (
+            <ReportCostByCustomerChart
+              byCustomer={analytics.partsCost.byCustomer}
+              onSelectCustomer={(c) =>
+                openDrilldown(`Repuestos imputados a ${c.customerName}`, c.taskIds)
+              }
+            />
+          )}
+
+          {analytics.partsCost.unpricedParts.length > 0 && (
+            <div className="p-3.5 bg-amber-50 border-l-4 border-amber-500 text-xs text-amber-950 rounded-xs">
+              <strong>Productos sin tarifa orientativa en catálogo ({analytics.partsCost.unpricedParts.length}):</strong>{' '}
+              {analytics.partsCost.unpricedParts
+                .slice(0, 6)
+                .map((p) => `${p.name} (x${p.qty})`)
+                .join(', ')}
+              {analytics.partsCost.unpricedParts.length > 6 ? '...' : ''}. Puedes configurar su
+              coste orientativo en <Link href="/parts" className="underline font-bold">Productos / Servicios</Link> para que se incluyan en el cálculo económico.
+            </div>
+          )}
+
+          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
+                <Package size={18} className="text-magenta" /> Desglose de Productos y Repuestos
+                Consumidos
+              </h2>
+              <span className="text-xs font-extrabold text-navy bg-off-white border border-border px-2.5 py-1 rounded-xs">
+                Total estimado:{' '}
+                {analytics.partsCost.totalEstimatedCost.toFixed(2).replace('.', ',')} €
+              </span>
+            </div>
+            {base.consumedParts.length === 0 ? (
+              <p className="text-sm text-mid-grey">
+                No se han registrado repuestos en los partes filtrados.
+              </p>
+            ) : (
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                    <th className="py-2 pr-3">Producto / Repuesto</th>
+                    <th className="py-2 px-2">Ref.</th>
+                    <th className="py-2 px-2 text-center">Partes</th>
+                    <th className="py-2 px-2 text-center">Unidades</th>
+                    <th className="py-2 px-2 text-right">Coste Ud.</th>
+                    <th className="py-2 pl-2 text-right">Total Est.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {base.consumedParts.map((row) => (
+                    <tr key={`${row.name}-${row.ref || ''}`}>
+                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{row.name}</td>
+                      <td className="py-2.5 px-2 text-xs text-mid-grey">{row.ref || '—'}</td>
+                      <td className="py-2.5 px-2 text-center">{row.taskCount}</td>
+                      <td className="py-2.5 px-2 text-center font-bold text-navy">{row.qty}</td>
+                      <td className="py-2.5 px-2 text-right text-xs">
+                        {row.unitCost !== null
+                          ? `${row.unitCost.toFixed(2).replace('.', ',')} €`
+                          : 'Sin tarifa'}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right font-bold">
+                        {row.estimatedCost !== null
+                          ? `${row.estimatedCost.toFixed(2).replace('.', ',')} €`
+                          : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Resumen compacto de partes cuando hay resultados */}
+      {!loading && filteredTasks.length > 0 && (
+        <div className="bg-white rounded-md shadow-card p-4 border border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs text-mid-grey">
+          <span>
+            Mostrando análisis agregado sobre <strong>{filteredTasks.length}</strong> parte(s).
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              openDrilldown(
+                'Listado completo de partes filtrados',
+                filteredTasks.slice(0, 150).map((t) => t.id),
+                filteredTasks.length > 150
+                  ? 'Mostrando los primeros 150 partes (usa Excel .xlsx para ver todos)'
+                  : undefined
+              )
+            }
+            className="inline-flex items-center gap-1 font-bold text-navy hover:underline cursor-pointer"
+          >
+            Ver partes individuales <ExternalLink size={12} />
+          </button>
+        </div>
+      )}
+
+      {showPdfModal && (
+        <ReportPdfModal
+          taskCount={filteredTasks.length}
+          customerFilterLabel={
+            customerFilter !== 'all'
+              ? customers.find((c) => c.id === customerFilter)?.name
+              : undefined
+          }
+          isSingleCustomer={customerFilter !== 'all'}
+          generating={generatingPdf}
+          onClose={() => {
+            if (!generatingPdf) setShowPdfModal(false);
+          }}
+          onExport={handleExportExtendedPDF}
+        />
+      )}
+
+      {drilldownState && (
+        <ReportDrilldownModal
+          title={drilldownState.title}
+          subtitle={drilldownState.subtitle}
+          tasks={drilldownTasks}
+          showDepartmentBadge={showDeptBadge}
+          onClose={() => setDrilldownState(null)}
+        />
       )}
     </div>
   );
