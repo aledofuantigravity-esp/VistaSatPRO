@@ -20,8 +20,10 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
+import { NOTIFICATION_READ_RETENTION_DAYS } from '@/lib/notification-retention';
 import {
   DEPARTMENT_META,
   getEffectiveDepartmentScope,
@@ -76,10 +78,14 @@ function NotificationsContent() {
     markRead,
     markAllRead,
     deleteReadNotification,
+    deleteAllReadNotifications,
     reload,
   } = useNotifications();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteAllRead, setConfirmDeleteAllRead] = useState(false);
+  const [deletingAllRead, setDeletingAllRead] = useState(false);
+  const [deleteFeedback, setDeleteFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [digestLoading, setDigestLoading] = useState(false);
   const [digestFeedback, setDigestFeedback] = useState<string | null>(null);
@@ -87,6 +93,7 @@ function NotificationsContent() {
   if (!profile) return null;
 
   const isManager = profile.role === 'admin' || profile.role === 'coordinator';
+  const readCount = notifications.filter((n) => n.is_read).length;
 
   const scopedNotifications = notifications.filter((n) =>
     n.task?.department ? matchesDepartmentScope(n.task.department, effectiveScope) : true
@@ -155,6 +162,7 @@ function NotificationsContent() {
 
   const handleDeleteNotification = async (id: string) => {
     setActionError(null);
+    setDeleteFeedback(null);
     setDeletingId(id);
     try {
       await deleteReadNotification(id);
@@ -164,6 +172,28 @@ function NotificationsContent() {
       );
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleConfirmDeleteAllRead = async () => {
+    setActionError(null);
+    setDeleteFeedback(null);
+    setDeletingAllRead(true);
+    try {
+      const deleted = await deleteAllReadNotifications();
+      setConfirmDeleteAllRead(false);
+      setDeleteFeedback(
+        deleted === 1
+          ? 'Se ha eliminado 1 notificación leída.'
+          : `Se han eliminado ${deleted} notificaciones leídas.`
+      );
+    } catch (err) {
+      setConfirmDeleteAllRead(false);
+      setActionError(
+        err instanceof Error ? err.message : 'No se pudieron borrar las notificaciones leídas.'
+      );
+    } finally {
+      setDeletingAllRead(false);
     }
   };
 
@@ -284,14 +314,33 @@ function NotificationsContent() {
             </span>
           </button>
         </div>
+
+        {readCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteAllRead(true)}
+            disabled={deletingAllRead}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-danger/30 bg-danger/5 text-danger hover:bg-danger hover:text-white text-xs font-bold rounded-xs transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <Trash2 size={14} /> Borrar todas las leídas ({readCount})
+          </button>
+        )}
       </div>
 
       {/* Nota informativa */}
       <div className="p-3 bg-navy/5 border-l-4 border-navy text-xs text-dark-grey">
         Solo recibes avisos de nuevas asignaciones o cambios realizados por{' '}
-        <strong>otros usuarios</strong>. Las notificaciones que ya hayas leído pueden
-        borrarse de forma individual.
+        <strong>otros usuarios</strong>. Las notificaciones leídas se eliminan
+        automáticamente pasados <strong>{NOTIFICATION_READ_RETENTION_DAYS} días</strong>{' '}
+        desde su lectura si no las borras antes; las notificaciones sin leer se conservan
+        hasta que las revises.
       </div>
+
+      {deleteFeedback && (
+        <p className="text-xs font-semibold text-success bg-success/10 p-3 border-l-4 border-success">
+          {deleteFeedback}
+        </p>
+      )}
 
       {digestFeedback && (
         <p className="text-xs font-semibold text-success bg-success/10 p-3 border-l-4 border-success">
@@ -435,6 +484,20 @@ function NotificationsContent() {
           })}
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmDeleteAllRead}
+        title="Borrar todas las notificaciones leídas"
+        subtitle={`${readCount} ${readCount === 1 ? 'notificación leída' : 'notificaciones leídas'}`}
+        description="¿Seguro que deseas eliminar todas las notificaciones que ya has leído de tu historial?"
+        warningNote="Solo se eliminarán las notificaciones marcadas como leídas. Las notificaciones sin leer permanecerán intactas."
+        confirmLabel="Sí, borrar leídas"
+        cancelLabel="Cancelar"
+        tone="danger"
+        isLoading={deletingAllRead}
+        onCancel={() => setConfirmDeleteAllRead(false)}
+        onConfirm={handleConfirmDeleteAllRead}
+      />
     </div>
   );
 }

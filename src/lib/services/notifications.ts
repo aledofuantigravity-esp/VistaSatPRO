@@ -1,5 +1,9 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
+import {
+  getReadNotificationCutoffIso,
+  NOTIFICATION_READ_RETENTION_DAYS,
+} from '@/lib/notification-retention';
 import type { AppNotification, PushSubscriptionRecord } from '@/types/database';
 
 export async function listNotifications(userId: string): Promise<AppNotification[]> {
@@ -64,6 +68,68 @@ export async function deleteNotification(id: string): Promise<void> {
       'No se pudo borrar la notificación. Comprueba si falta ejecutar la migración SQL 0017 en Supabase.'
     );
   }
+}
+
+export async function deleteAllReadNotifications(userId: string): Promise<number> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  const { data, error } = await supabase
+    .from('notifications')
+    .delete()
+    .eq('recipient_id', userId)
+    .eq('is_read', true)
+    .select('id');
+  if (error) throw new Error(error.message);
+  return data?.length ?? 0;
+}
+
+/**
+ * Limpieza oportunista en segundo plano para el usuario autenticado: elimina en Supabase
+ * (amparado por la política RLS `notifications_delete_own`) sus notificaciones ya leídas
+ * cuya lectura supere los `retentionDays` días naturales. No falla si la red/RLS rechaza.
+ */
+export async function purgeOwnExpiredReadNotifications(
+  userId: string,
+  retentionDays: number = NOTIFICATION_READ_RETENTION_DAYS
+): Promise<number> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return 0;
+
+  const cutoffIso = getReadNotificationCutoffIso(retentionDays);
+  let deletedTotal = 0;
+
+  try {
+    const { data: byReadAt, error: errReadAt } = await supabase
+      .from('notifications')
+      .delete()
+      .eq('recipient_id', userId)
+      .eq('is_read', true)
+      .lte('read_at', cutoffIso)
+      .select('id');
+
+    if (!errReadAt && byReadAt) {
+      deletedTotal += byReadAt.length;
+    }
+
+    const { data: byCreatedFallback, error: errFallback } = await supabase
+      .from('notifications')
+      .delete()
+      .eq('recipient_id', userId)
+      .eq('is_read', true)
+      .is('read_at', null)
+      .lte('created_at', cutoffIso)
+      .select('id');
+
+    if (!errFallback && byCreatedFallback) {
+      deletedTotal += byCreatedFallback.length;
+    }
+  } catch {
+    return deletedTotal;
+  }
+
+  return deletedTotal;
 }
 
 export async function listPushSubscriptions(userId: string): Promise<PushSubscriptionRecord[]> {

@@ -7,6 +7,7 @@ import { timingSafeEqualSecret } from '@/lib/server-security';
 import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
 import { purgeAllExpiredTrash } from '@/lib/trash-purge-server';
+import { purgeExpiredReadNotifications } from '@/lib/notification-retention-server';
 import type { Department, Profile, TaskPriority, TaskType } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -208,12 +209,40 @@ async function runSlaCheck(request: Request) {
         purgeErr instanceof Error ? purgeErr.message : 'Error en purga automática de papelera';
     }
 
+    let notificationsPurge: {
+      purgedCount: number;
+      cutoffIso?: string;
+      retentionDays?: number;
+      error?: string;
+    } = {
+      purgedCount: 0,
+    };
+
+    try {
+      const notifRes = await purgeExpiredReadNotifications(supabaseAdmin);
+      notificationsPurge = {
+        purgedCount: notifRes.purgedCount,
+        cutoffIso: notifRes.cutoffIso,
+        retentionDays: notifRes.retentionDays,
+      };
+    } catch (notifPurgeErr) {
+      captureMonitoringError(notifPurgeErr, {
+        route: '/api/sla/check',
+        scope: 'notifications_auto_purge',
+      });
+      notificationsPurge.error =
+        notifPurgeErr instanceof Error
+          ? notifPurgeErr.message
+          : 'Error en purga automática de notificaciones leídas';
+    }
+
     return NextResponse.json({
       ok: true,
       checked: tasks?.length || 0,
       notified,
       pushCount,
       trashPurge,
+      notificationsPurge,
     });
   } catch (error) {
     captureMonitoringError(error, { route: '/api/sla/check' });

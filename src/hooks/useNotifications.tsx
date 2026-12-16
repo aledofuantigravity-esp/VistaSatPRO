@@ -10,11 +10,14 @@ import {
   useState,
 } from 'react';
 import {
+  deleteAllReadNotifications as deleteAllReadNotificationsService,
   deleteNotification,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  purgeOwnExpiredReadNotifications,
 } from '@/lib/data-service';
+import { isReadNotificationExpired } from '@/lib/notification-retention';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { AppNotification } from '@/types/database';
@@ -28,6 +31,7 @@ interface NotificationsContextValue {
   markRead: (id: string) => Promise<void>;
   markAllRead: () => Promise<void>;
   deleteReadNotification: (id: string) => Promise<void>;
+  deleteAllReadNotifications: () => Promise<number>;
   reload: () => Promise<void>;
 }
 
@@ -44,6 +48,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const seenIdsRef = useRef<Set<string>>(new Set());
   const hasInitializedRef = useRef(false);
   const isRealtimeSubscribedRef = useRef(false);
+  const purgedUsersRef = useRef<Set<string>>(new Set());
 
   const load = useCallback(async (silent = false) => {
     await Promise.resolve();
@@ -53,14 +58,19 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     }
     if (!silent) setIsLoading(true);
     try {
+      if (!purgedUsersRef.current.has(userId)) {
+        purgedUsersRef.current.add(userId);
+        await purgeOwnExpiredReadNotifications(userId).catch(() => 0);
+      }
       const data = await listNotifications(userId);
-      setNotifications(data);
+      const activeData = data.filter((n) => !isReadNotificationExpired(n));
+      setNotifications(activeData);
       if (!hasInitializedRef.current) {
         hasInitializedRef.current = true;
-        data.forEach((n) => seenIdsRef.current.add(n.id));
+        activeData.forEach((n) => seenIdsRef.current.add(n.id));
       } else {
-        const newestUnread = data.find((n) => !n.is_read && !seenIdsRef.current.has(n.id));
-        data.forEach((n) => seenIdsRef.current.add(n.id));
+        const newestUnread = activeData.find((n) => !n.is_read && !seenIdsRef.current.has(n.id));
+        activeData.forEach((n) => seenIdsRef.current.add(n.id));
         if (newestUnread) {
           setLatestToast(newestUnread);
           if (typeof window !== 'undefined') {
@@ -188,6 +198,14 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const deleteAllReadNotifications = async (): Promise<number> => {
+    if (!userId) return 0;
+    const deletedCount = await deleteAllReadNotificationsService(userId);
+    setNotifications((prev) => prev.filter((n) => !n.is_read));
+    void load(true);
+    return deletedCount;
+  };
+
   return (
     <NotificationsContext.Provider
       value={{
@@ -199,6 +217,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
         markRead,
         markAllRead,
         deleteReadNotification,
+        deleteAllReadNotifications,
         reload: load,
       }}
     >
