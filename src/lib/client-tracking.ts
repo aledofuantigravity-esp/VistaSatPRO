@@ -30,7 +30,47 @@ export const TRACKABLE_TASK_TYPES = [
 
 export type TrackableTaskType = (typeof TRACKABLE_TASK_TYPES)[number];
 
+export const DEFAULT_TRACKING_EXPIRY_DAYS = 30;
+
+export const TRACKING_EXPIRY_OPTIONS: Array<{
+  label: string;
+  days: number | null;
+}> = [
+  { label: '7 días', days: 7 },
+  { label: '15 días', days: 15 },
+  { label: '30 días (recomendado)', days: 30 },
+  { label: '60 días', days: 60 },
+  { label: 'Sin caducidad', days: null },
+];
+
 const TRACKING_TOKEN_REGEX = /^[a-f0-9]{32,64}$/;
+
+/**
+ * Calcula la fecha ISO de caducidad a partir de un número de días (o null si no caduca).
+ */
+export function computeTrackingExpiresAt(
+  days: number | null | undefined,
+  now: Date = new Date()
+): string | null {
+  if (days === null || days === undefined || !Number.isFinite(days) || days <= 0) {
+    return null;
+  }
+  const safeDays = Math.min(365, Math.max(1, Math.round(days)));
+  return new Date(now.getTime() + safeDays * 86_400_000).toISOString();
+}
+
+/**
+ * Comprueba si un enlace público de seguimiento ya ha superado su fecha de caducidad.
+ */
+export function isTrackingExpired(
+  expiresAt: string | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!expiresAt) return false;
+  const parsedMs = Date.parse(expiresAt);
+  if (!Number.isFinite(parsedMs)) return false;
+  return parsedMs <= now.getTime();
+}
 
 export interface PublicTrackingPayload {
   code: string;
@@ -80,6 +120,7 @@ export interface RawTaskForPublicTracking {
   site_city?: string | null;
   tracking_enabled?: boolean | null;
   tracking_token?: string | null;
+  tracking_expires_at?: string | null;
   deleted_at?: string | null;
   customer?:
     | { name?: string | null; city?: string | null }
@@ -132,6 +173,7 @@ export function projectTaskToPublicTracking(
   if (rawTask.deleted_at) return null;
   if (!rawTask.tracking_enabled) return null;
   if (!isValidTrackingToken(rawTask.tracking_token)) return null;
+  if (isTrackingExpired(rawTask.tracking_expires_at)) return null;
 
   const normalizedStatus = normalizeTaskStatus(rawTask.status);
   const department = resolveDepartment(rawTask.department);

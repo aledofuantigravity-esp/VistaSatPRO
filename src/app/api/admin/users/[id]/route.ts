@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import {
   buildDefaultNotificationPreferencesForRole,
@@ -11,6 +10,7 @@ import {
 } from '@/lib/notification-preferences';
 import { canDeleteTargetUser, canManageTargetUser, resolveDepartment } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 import type { Department, NotificationLevel, UserRole } from '@/types/database';
 
 const channelToggleSchema = z.object({
@@ -85,52 +85,28 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const rl = await checkRateLimit(`admin-users-patch:${getClientIp(request)}`, 15, 60_000);
-    if (!rl.allowed) {
-      return rateLimitExceededResponse(rl);
-    }
-
     const { id: targetId } = await params;
     const idCheck = targetIdSchema.safeParse(targetId);
     if (!idCheck.success) {
       return NextResponse.json({ error: 'Identificador de usuario inválido' }, { status: 400 });
     }
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
 
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Supabase Admin no configurado en el servidor' },
-        { status: 503 }
-      );
+    const auth = await requireAuthenticatedApiProfile(request, {
+      allowedRoles: ['admin', 'coordinator'],
+    });
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`admin-users-patch:${auth.user.id}:${auth.ip}`, 15, 60_000);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
-    const {
-      data: { user },
-    } = await supabaseServer.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role, department, is_active')
-      .eq('id', user.id)
-      .single();
-
-    const isCallerAdmin = Boolean(callerProfile?.is_active && callerProfile.role === 'admin');
-    const isCallerCoord = Boolean(callerProfile?.is_active && callerProfile.role === 'coordinator');
-
-    if (!callerProfile || (!isCallerAdmin && !isCallerCoord)) {
-      return NextResponse.json(
-        { error: 'Solo un Administrador o Coordinador activo puede editar usuarios.' },
-        { status: 403 }
-      );
-    }
+    const { user, profile: callerProfile, supabaseAdmin } = auth;
+    const isCallerCoord = callerProfile.role === 'coordinator';
 
     const { data: targetCurrent } = await supabaseAdmin
       .from('profiles')
-      .select('role, department, notification_level')
+      .select('full_name, email, role, department, is_active, notification_level')
       .eq('id', targetId)
       .single();
 
@@ -325,6 +301,59 @@ export async function PATCH(
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    const targetLabel =
+      (updated as { full_name?: string } | null)?.full_name ||
+      targetCurrent.full_name ||
+      targetCurrent.email ||
+      targetId;
+
+    if (passwordUpdated) {
+      await logSecurityEvent(supabaseAdmin, {
+        eventType: 'user_password_changed',
+        actor: callerProfile,
+        targetType: 'user',
+        targetId,
+        summary: `Contraseña actualizada y sesiones revocadas para ${targetLabel}`,
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      });
+    }
+
+    if (patch.is_active !== undefined && patch.is_active !== targetCurrent.is_active) {
+      await logSecurityEvent(supabaseAdmin, {
+        eventType: patch.is_active ? 'user_reactivated' : 'user_deactivated',
+        actor: callerProfile,
+        targetType: 'user',
+        targetId,
+        summary: patch.is_active
+          ? `Cuenta reactivada: ${targetLabel}`
+          : `Cuenta desactivada y acceso bloqueado: ${targetLabel}`,
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      });
+    }
+
+    if (
+      (patch.role !== undefined && patch.role !== targetCurrent.role) ||
+      (patch.department !== undefined && effectiveDepartment !== targetCurrent.department)
+    ) {
+      await logSecurityEvent(supabaseAdmin, {
+        eventType: 'user_role_changed',
+        actor: callerProfile,
+        targetType: 'user',
+        targetId,
+        summary: `Permisos actualizados en ${targetLabel}: ${targetCurrent.role} → ${effectiveRole}${effectiveDepartment ? ` (${effectiveDepartment})` : ''}`,
+        metadata: {
+          previousRole: targetCurrent.role,
+          newRole: effectiveRole,
+          previousDepartment: targetCurrent.department,
+          newDepartment: effectiveDepartment,
+        },
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      });
+    }
+
     return NextResponse.json({
       ok: true,
       profile: updated,
@@ -361,45 +390,23 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const rl = await checkRateLimit(`admin-users-delete:${getClientIp(request)}`, 10, 60_000);
-    if (!rl.allowed) {
-      return rateLimitExceededResponse(rl);
-    }
-
     const { id: targetId } = await params;
     const idCheck = targetIdSchema.safeParse(targetId);
     if (!idCheck.success) {
       return NextResponse.json({ error: 'Identificador de usuario inválido' }, { status: 400 });
     }
 
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Supabase Admin no configurado en el servidor' },
-        { status: 503 }
-      );
+    const auth = await requireAuthenticatedApiProfile(request, {
+      allowedRoles: ['admin'],
+    });
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`admin-users-delete:${auth.user.id}:${auth.ip}`, 10, 60_000);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
-    const {
-      data: { user },
-    } = await supabaseServer.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role, is_active')
-      .eq('id', user.id)
-      .single();
-
-    if (!callerProfile?.is_active || callerProfile.role !== 'admin') {
-      return NextResponse.json(
-        { error: 'Solo un Administrador activo puede eliminar usuarios por completo.' },
-        { status: 403 }
-      );
-    }
+    const { user, profile: callerProfile, supabaseAdmin } = auth;
 
     if (targetId === user.id) {
       return NextResponse.json(
@@ -410,7 +417,7 @@ export async function DELETE(
 
     const { data: targetCurrent } = await supabaseAdmin
       .from('profiles')
-      .select('id, role, department, is_active')
+      .select('id, full_name, email, role, department, is_active')
       .eq('id', targetId)
       .single();
 
@@ -560,6 +567,22 @@ export async function DELETE(
         { status: softDelErr.code === '42703' ? 503 : 400 }
       );
     }
+
+    await logSecurityEvent(supabaseAdmin, {
+      eventType: 'user_deleted',
+      actor: callerProfile,
+      targetType: 'user',
+      targetId,
+      summary: `Usuario enviado a papelera: ${targetCurrent.full_name || targetCurrent.email || targetId}`,
+      metadata: {
+        role: targetCurrent.role,
+        department: targetCurrent.department,
+        reassignedTasks,
+        reason: deletionReason,
+      },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
 
     return NextResponse.json({
       ok: true,

@@ -1,6 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { getJwtIssuedAtMs, isSessionRevokedByTimestamp } from '@/lib/security';
+import {
+  getJwtIssuedAtMs,
+  isSessionRevokedByTimestamp,
+  resolveSupabaseOriginsForCsp,
+} from '@/lib/security';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
 
 function buildCspHeader(nonce: string, isHttps: boolean): string {
@@ -8,15 +12,18 @@ function buildCspHeader(nonce: string, isHttps: boolean): string {
   const scriptSrc = isProd
     ? `'self' 'nonce-${nonce}' 'strict-dynamic'`
     : `'self' 'unsafe-inline' 'unsafe-eval'`;
+  const { httpsOrigin, wssOrigin } = resolveSupabaseOriginsForCsp(
+    process.env.NEXT_PUBLIC_SUPABASE_URL
+  );
 
   const directives = [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com data:",
-    "img-src 'self' data: blob: https://*.supabase.co",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.ingest.de.sentry.io",
-    "frame-src 'self' https://*.supabase.co blob:",
+    `img-src 'self' data: blob: ${httpsOrigin}`,
+    `connect-src 'self' ${httpsOrigin} ${wssOrigin} https://*.ingest.sentry.io https://*.ingest.de.sentry.io`,
+    `frame-src 'self' ${httpsOrigin} blob:`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -101,10 +108,12 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith('/installations') ||
     pathname.startsWith('/calendar') ||
     pathname.startsWith('/customers') ||
+    pathname.startsWith('/equipment') ||
     pathname.startsWith('/parts') ||
     pathname.startsWith('/users') ||
     pathname.startsWith('/reports') ||
     pathname.startsWith('/notifications') ||
+    pathname.startsWith('/trash') ||
     pathname.startsWith('/profile');
 
   if (!user && isProtected) {
@@ -116,13 +125,14 @@ export async function proxy(request: NextRequest) {
   if (user && (isProtected || pathname === '/login')) {
     let prof: {
       role?: string;
+      department?: string | null;
       is_active?: boolean;
       session_revoked_at?: string | null;
     } | null = null;
 
     const { data: profData, error: profErr } = await supabase
       .from('profiles')
-      .select('role, is_active, session_revoked_at')
+      .select('role, department, is_active, session_revoked_at')
       .eq('id', user.id)
       .single();
 
@@ -176,6 +186,16 @@ export async function proxy(request: NextRequest) {
       (pathname.startsWith('/reports') || pathname.startsWith('/calendar')) &&
       prof?.role !== 'admin' &&
       prof?.role !== 'coordinator'
+    ) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/dashboard';
+      return withCsp(NextResponse.redirect(url));
+    }
+
+    if (
+      pathname.startsWith('/equipment') &&
+      prof?.role !== 'admin' &&
+      prof?.department === 'project'
     ) {
       const url = request.nextUrl.clone();
       url.pathname = '/dashboard';

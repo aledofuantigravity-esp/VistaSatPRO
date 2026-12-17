@@ -131,3 +131,37 @@ export function isSafePreviewUrl(url: string | null | undefined): boolean {
   }
   return false;
 }
+
+/**
+ * Resuelve los orígenes exactos HTTPS y WSS del proyecto Supabase configurado
+ * para fijarlos en las directivas CSP (`img-src`, `connect-src`, `frame-src`).
+ */
+export function resolveSupabaseOriginsForCsp(supabaseUrl: string | undefined): {
+  httpsOrigin: string;
+  wssOrigin: string;
+  isExact: boolean;
+} {
+  const fallback = {
+    httpsOrigin: 'https://*.supabase.co',
+    wssOrigin: 'wss://*.supabase.co',
+    isExact: false,
+  };
+  if (!supabaseUrl) return fallback;
+  const trimmed = supabaseUrl.trim();
+  if (!trimmed || trimmed.includes('tu-proyecto.supabase.co')) return fallback;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return fallback;
+    }
+    const wsProtocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return {
+      httpsOrigin: parsed.origin,
+      wssOrigin: `${wsProtocol}//${parsed.host}`,
+      isExact: true,
+    };
+  } catch {
+    return fallback;
+  }
+}

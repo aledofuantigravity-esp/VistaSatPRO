@@ -268,6 +268,9 @@ export interface Task {
   tracking_enabled?: boolean;
   tracking_created_at?: string | null;
   tracking_created_by?: string | null;
+  tracking_expires_at?: string | null;
+  tracking_views_count?: number;
+  tracking_last_viewed_at?: string | null;
   // Auditoría y borrado lógico
   created_by: string | null;
   created_at: string;

@@ -93,11 +93,15 @@ export function buildAdminGlobalBackupPayload(
 }
 
 /**
- * Descarga todos los conjuntos clave desde Supabase y genera el archivo JSON de backup.
+ * Descarga todos los conjuntos clave desde Supabase y devuelve el payload JSON serializado.
  */
-export async function exportAdminGlobalBackupJson(
+export async function buildAdminGlobalBackupJsonString(
   viewer: Profile
-): Promise<{ filename: string; counts: AdminGlobalBackupCounts }> {
+): Promise<{
+  now: Date;
+  counts: AdminGlobalBackupCounts;
+  jsonString: string;
+}> {
   if (viewer.role !== 'admin') {
     throw new Error('Solo los administradores pueden exportar la copia global.');
   }
@@ -123,10 +127,14 @@ export async function exportAdminGlobalBackupJson(
     now
   );
 
-  const filename = buildAdminBackupFilename(now);
-  const blob = new Blob([JSON.stringify(payload, null, 2)], {
-    type: 'application/json;charset=utf-8;',
-  });
+  return {
+    now,
+    counts: payload.counts,
+    jsonString: JSON.stringify(payload, null, 2),
+  };
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -135,6 +143,41 @@ export async function exportAdminGlobalBackupJson(
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
 
-  return { filename, counts: payload.counts };
+/**
+ * Descarga todos los conjuntos clave desde Supabase y genera el archivo JSON de backup en claro.
+ */
+export async function exportAdminGlobalBackupJson(
+  viewer: Profile
+): Promise<{ filename: string; counts: AdminGlobalBackupCounts }> {
+  const { now, counts, jsonString } = await buildAdminGlobalBackupJsonString(viewer);
+  const filename = buildAdminBackupFilename(now);
+  const blob = new Blob([jsonString], {
+    type: 'application/json;charset=utf-8;',
+  });
+  triggerBlobDownload(blob, filename);
+
+  return { filename, counts };
+}
+
+/**
+ * Descarga la copia global cifrada con AES-256-GCM + PBKDF2 en formato `.vistasat.enc`.
+ */
+export async function exportAdminEncryptedBackup(
+  viewer: Profile,
+  passphrase: string
+): Promise<{ filename: string; counts: AdminGlobalBackupCounts }> {
+  const { buildEncryptedBackupFilename, encryptBackupJson } = await import(
+    '@/lib/encrypted-backup'
+  );
+  const { now, counts, jsonString } = await buildAdminGlobalBackupJsonString(viewer);
+  const envelope = await encryptBackupJson(jsonString, passphrase, now);
+  const filename = buildEncryptedBackupFilename(now);
+  const blob = new Blob([JSON.stringify(envelope, null, 2)], {
+    type: 'application/octet-stream',
+  });
+  triggerBlobDownload(blob, filename);
+
+  return { filename, counts };
 }

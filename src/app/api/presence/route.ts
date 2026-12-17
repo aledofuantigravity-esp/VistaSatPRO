@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 
 /**
  * POST /api/presence
@@ -11,26 +9,12 @@ import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/ra
  */
 export async function POST(request: Request) {
   try {
-    const rl = await checkRateLimit(`presence:${getClientIp(request)}`, 60, 60_000);
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`presence:${auth.user.id}:${auth.ip}`, 60, 60_000);
     if (!rl.allowed) {
       return rateLimitExceededResponse(rl);
-    }
-
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json({ error: 'Servicio de base de datos no configurado.' }, { status: 503 });
-    }
-
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json({ ok: false }, { status: 503 });
-    }
-
-    const {
-      data: { user },
-    } = await supabaseServer.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
     }
 
     let isOnline = true;
@@ -43,13 +27,13 @@ export async function POST(request: Request) {
       // keepalive / body vacío
     }
 
-    await supabaseAdmin
+    await auth.supabaseAdmin
       .from('profiles')
       .update({
         is_online: isOnline,
         last_seen_at: new Date().toISOString(),
       })
-      .eq('id', user.id)
+      .eq('id', auth.user.id)
       .eq('is_active', true);
 
     return NextResponse.json({ ok: true });

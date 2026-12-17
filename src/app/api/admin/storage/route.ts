@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireAuthenticatedApiProfile, type AuthenticatedApiProfile } from '@/lib/api-auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { resolveDepartment } from '@/lib/departments';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 import { purgeTrashedTasksByIds } from '@/lib/trash-purge-server';
 import {
   ATTACHMENT_BUCKET_NAME,
@@ -46,73 +47,41 @@ type CallerAuthorization =
   | {
       ok: true;
       userId: string;
+      profile: AuthenticatedApiProfile;
+      ip: string;
+      userAgent: string;
       isAdmin: boolean;
       departmentScope: 'all' | Department;
       supabaseAdmin: NonNullable<ReturnType<typeof getSupabaseAdminClient>>;
     };
 
 async function authorizeCaller(request: Request, rlPrefix: string): Promise<CallerAuthorization> {
-  const rl = await checkRateLimit(`${rlPrefix}:${getClientIp(request)}`, 20, 60_000);
+  const auth = await requireAuthenticatedApiProfile(request, {
+    allowedRoles: ['admin', 'coordinator'],
+  });
+  if (!auth.ok) {
+    return { ok: false, response: auth.response };
+  }
+
+  const rl = await checkRateLimit(`${rlPrefix}:${auth.user.id}:${auth.ip}`, 20, 60_000);
   if (!rl.allowed) {
     return { ok: false, response: rateLimitExceededResponse(rl) };
   }
 
-  const supabaseServer = await getSupabaseServerClient();
-  const supabaseAdmin = getSupabaseAdminClient();
-  if (!supabaseServer || !supabaseAdmin) {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: 'Supabase Admin no configurado en el servidor.' },
-        { status: 503 }
-      ),
-    };
-  }
-
-  const {
-    data: { user },
-  } = await supabaseServer.auth.getUser();
-  if (!user) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: 'No autenticado' }, { status: 401 }),
-    };
-  }
-
-  const { data: callerProfile, error: profileErr } = await supabaseAdmin
-    .from('profiles')
-    .select('role, department, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileErr || !callerProfile || !callerProfile.is_active) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: 'Cuenta desactivada o sin perfil.' }, { status: 403 }),
-    };
-  }
-
-  if (callerProfile.role !== 'admin' && callerProfile.role !== 'coordinator') {
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: 'Solo administradores o coordinadores pueden consultar el almacenamiento.' },
-        { status: 403 }
-      ),
-    };
-  }
-
-  const isAdmin = callerProfile.role === 'admin';
+  const isAdmin = auth.profile.role === 'admin';
   const departmentScope: 'all' | Department = isAdmin
     ? 'all'
-    : resolveDepartment(callerProfile.department);
+    : resolveDepartment(auth.profile.department);
 
   return {
     ok: true,
-    userId: user.id,
+    userId: auth.user.id,
+    profile: auth.profile,
+    ip: auth.ip,
+    userAgent: auth.userAgent,
     isAdmin,
     departmentScope,
-    supabaseAdmin,
+    supabaseAdmin: auth.supabaseAdmin,
   };
 }
 
@@ -492,6 +461,16 @@ export async function POST(request: Request) {
       const allowedIds = allowedTasks.map((t) => t.id);
       const summary = await purgeTrashedTasksByIds(auth.supabaseAdmin, allowedIds);
 
+      await logSecurityEvent(auth.supabaseAdmin, {
+        eventType: 'storage_cleanup',
+        actor: auth.profile,
+        targetType: 'storage',
+        summary: `Limpieza manual de partes en papelera: ${summary.purgedCount} parte(s) (${formatBytesEs(summary.freedBytes)})`,
+        metadata: { action: 'purge_old_trash', deletedCount: summary.purgedCount, freedBytes: summary.freedBytes },
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      });
+
       const result: StorageCleanupActionResult = {
         action: 'purge_old_trash',
         deletedCount: summary.purgedCount,
@@ -564,6 +543,16 @@ export async function POST(request: Request) {
         .filter((p): p is string => Boolean(p));
       await removeStoragePathsInChunks(auth.supabaseAdmin, paths);
 
+      await logSecurityEvent(auth.supabaseAdmin, {
+        eventType: 'storage_cleanup',
+        actor: auth.profile,
+        targetType: 'storage',
+        summary: `Limpieza manual de adjuntos: ${allowedIds.length} archivo(s) (${formatBytesEs(freedBytes)})`,
+        metadata: { action: 'delete_attachments', deletedCount: allowedIds.length, freedBytes },
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      });
+
       const result: StorageCleanupActionResult = {
         action: 'delete_attachments',
         deletedCount: allowedIds.length,
@@ -618,6 +607,16 @@ export async function POST(request: Request) {
     );
 
     await removeStoragePathsInChunks(auth.supabaseAdmin, verifiedPaths);
+
+    await logSecurityEvent(auth.supabaseAdmin, {
+      eventType: 'storage_cleanup',
+      actor: auth.profile,
+      targetType: 'storage',
+      summary: `Limpieza manual de huérfanos en Storage: ${verifiedPaths.length} archivo(s) (${formatBytesEs(freedBytes)})`,
+      metadata: { action: 'delete_orphan_files', deletedCount: verifiedPaths.length, freedBytes },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
 
     const result: StorageCleanupActionResult = {
       action: 'delete_orphan_files',

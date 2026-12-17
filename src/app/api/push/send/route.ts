@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
@@ -42,39 +41,15 @@ const pushPayloadSchema = z.union([
  */
 export async function POST(request: Request) {
   try {
-    const supabaseAdmin = getSupabaseAdminClient();
-    const supabaseServer = await getSupabaseServerClient();
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
 
-    if (!supabaseAdmin || !supabaseServer) {
-      return NextResponse.json(
-        { error: 'Servicio de base de datos no configurado.' },
-        { status: 503 }
-      );
-    }
-
-    // 1. Autenticación obligatoria en TODAS las llamadas
-    const {
-      data: { user: authUser },
-    } = await supabaseServer.auth.getUser();
-
-    if (!authUser) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
+    const { supabaseAdmin, user: authUser, profile: callerProfile } = auth;
 
     // Límite por usuario autenticado (evita bloqueos por IP compartida en oficina o acciones en lote)
     const rl = await checkRateLimit(`push:user:${authUser.id}`, 60, 60_000);
     if (!rl.allowed) {
       return rateLimitExceededResponse(rl);
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('id, full_name, role, department, is_active')
-      .eq('id', authUser.id)
-      .single();
-
-    if (!callerProfile || !callerProfile.is_active) {
-      return NextResponse.json({ error: 'Cuenta desactivada o sin perfil' }, { status: 403 });
     }
 
     const rawBody = await request.json();

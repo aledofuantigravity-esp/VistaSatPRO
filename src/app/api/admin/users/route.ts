@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { resolveDepartment } from '@/lib/departments';
 import {
   buildDefaultNotificationPreferencesForRole,
   syncLegacyNotificationLevel,
 } from '@/lib/notification-preferences';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { validatePasswordStrength } from '@/lib/security';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 
 const createUserSchema = z.object({
   email: z.string().trim().email('Correo electrónico inválido'),
@@ -37,43 +37,18 @@ const createUserSchema = z.object({
  */
 export async function POST(request: Request) {
   try {
-    const rl = await checkRateLimit(`admin-users-post:${getClientIp(request)}`, 10, 60_000);
+    const auth = await requireAuthenticatedApiProfile(request, {
+      allowedRoles: ['admin', 'coordinator'],
+    });
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`admin-users-post:${auth.user.id}:${auth.ip}`, 10, 60_000);
     if (!rl.allowed) {
       return rateLimitExceededResponse(rl);
     }
 
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Supabase Admin no configurado en el servidor' },
-        { status: 503 }
-      );
-    }
-
-    const {
-      data: { user },
-    } = await supabaseServer.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('role, department, is_active')
-      .eq('id', user.id)
-      .single();
-
-    const isCallerAdmin = callerProfile?.is_active && callerProfile.role === 'admin';
-    const isCallerCoord = callerProfile?.is_active && callerProfile.role === 'coordinator';
-
-    if (!isCallerAdmin && !isCallerCoord) {
-      return NextResponse.json(
-        { error: 'Solo un Administrador o Coordinador activo puede crear usuarios.' },
-        { status: 403 }
-      );
-    }
+    const { supabaseAdmin, profile: callerProfile } = auth;
+    const isCallerCoord = callerProfile.role === 'coordinator';
 
     const rawBody = await request.json();
     const parsed = createUserSchema.safeParse(rawBody);
@@ -154,6 +129,21 @@ export async function POST(request: Request) {
         })
         .eq('id', created.user.id);
     }
+
+    await logSecurityEvent(supabaseAdmin, {
+      eventType: 'user_created',
+      actor: callerProfile,
+      targetType: 'user',
+      targetId: created.user.id,
+      summary: `Usuario creado: ${full_name} (${role}${effectiveDepartment ? ` · ${effectiveDepartment}` : ''})`,
+      metadata: {
+        email,
+        role,
+        department: effectiveDepartment,
+      },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
 
     return NextResponse.json({ ok: true, userId: created.user.id });
   } catch (error) {

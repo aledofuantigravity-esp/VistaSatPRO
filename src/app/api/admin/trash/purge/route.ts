@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireAuthenticatedApiProfile, type AuthenticatedApiProfile } from '@/lib/api-auth';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { captureMonitoringError } from '@/lib/monitoring';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { formatBytesEs } from '@/lib/storage-monitor';
 import { TRASH_RETENTION_DAYS } from '@/lib/trash-purge';
@@ -44,52 +44,27 @@ export async function POST(request: Request) {
       timingSafeEqualSecret(providedSecret, expectedSecret as string);
 
     let callerUserId: string | null = null;
+    let callerProfile: AuthenticatedApiProfile | null = null;
+    let callerIp: string | null = null;
+    let callerUserAgent: string | null = null;
 
     if (!authorizedBySecret) {
-      if (!isSupabaseConfigured()) {
-        return NextResponse.json(
-          { error: 'Servicio de autenticación no configurado.' },
-          { status: 503 }
-        );
-      }
-
-      const supabase = await getSupabaseServerClient();
-      if (!supabase) {
-        return NextResponse.json(
-          { error: 'Servicio de autenticación no disponible.' },
-          { status: 503 }
-        );
-      }
-      const {
-        data: { user },
-        error: authErr,
-      } = await supabase.auth.getUser();
-
-      if (authErr || !user) {
-        return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-      }
-
-      callerUserId = user.id;
+      const auth = await requireAuthenticatedApiProfile(request, {
+        allowedRoles: ['admin'],
+      });
+      if (!auth.ok) return auth.response;
 
       const rl = await checkRateLimit(
-        `admin_trash_purge:${user.id}:${getClientIp(request)}`,
+        `admin_trash_purge:${auth.user.id}:${auth.ip}`,
         15,
         60_000
       );
       if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-      const { data: profile, error: profErr } = await supabase
-        .from('profiles')
-        .select('role, is_active')
-        .eq('id', user.id)
-        .single();
-
-      if (profErr || !profile || profile.is_active === false || profile.role !== 'admin') {
-        return NextResponse.json(
-          { error: 'Solo los administradores pueden ejecutar la purga de la papelera.' },
-          { status: 403 }
-        );
-      }
+      callerUserId = auth.user.id;
+      callerProfile = auth.profile;
+      callerIp = auth.ip;
+      callerUserAgent = auth.userAgent;
     }
 
     const supabaseAdmin = getSupabaseAdminClient();
@@ -132,6 +107,16 @@ export async function POST(request: Request) {
         parsed.data.entityType,
         parsed.data.id
       );
+      await logSecurityEvent(supabaseAdmin, {
+        eventType: 'trash_purged',
+        actor: callerProfile,
+        targetType: parsed.data.entityType,
+        targetId: parsed.data.id,
+        summary: `Elemento purgado definitivamente de papelera (${parsed.data.entityType}) · ${formatBytesEs(res.freedBytes)}`,
+        metadata: { mode: 'single', entityType: parsed.data.entityType, freedBytes: res.freedBytes },
+        ipAddress: callerIp,
+        userAgent: callerUserAgent,
+      });
       return NextResponse.json({
         ok: true,
         mode: 'single',
@@ -150,6 +135,16 @@ export async function POST(request: Request) {
       retentionDays: TRASH_RETENTION_DAYS,
       department,
       actorId: callerUserId,
+    });
+
+    await logSecurityEvent(supabaseAdmin, {
+      eventType: 'trash_purged',
+      actor: callerProfile ?? { id: null, full_name: 'Sistema (Cron)', role: 'system' },
+      targetType: 'trash',
+      summary: `Purga automática/manual de papelera caducada (${department}): ${result.purgedCount} elemento(s) · ${formatBytesEs(result.freedBytes)}`,
+      metadata: { mode: 'expired', department, purgedCount: result.purgedCount, freedBytes: result.freedBytes },
+      ipAddress: callerIp,
+      userAgent: callerUserAgent,
     });
 
     return NextResponse.json({

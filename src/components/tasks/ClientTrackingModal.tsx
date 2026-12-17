@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import {
   Check,
+  Clock,
   Copy,
   ExternalLink,
+  Eye,
   Link2,
   MessageCircle,
   PowerOff,
@@ -15,21 +17,29 @@ import {
 import {
   buildClientTrackingUrl,
   buildTrackingWhatsAppUrl,
+  DEFAULT_TRACKING_EXPIRY_DAYS,
+  isTrackingExpired,
+  TRACKING_EXPIRY_OPTIONS,
   type TrackableTaskType,
 } from '@/lib/client-tracking';
 import { getEffectiveInstallationScheduledDates } from '@/lib/installation-dates';
 import type { Task } from '@/types/database';
 
+export interface ClientTrackingUpdatedPatch {
+  tracking_token: string | null;
+  tracking_enabled: boolean;
+  tracking_created_at: string | null;
+  tracking_created_by: string | null;
+  tracking_expires_at?: string | null;
+  tracking_views_count?: number;
+  tracking_last_viewed_at?: string | null;
+}
+
 interface ClientTrackingModalProps {
   task: Task;
   taskType: TrackableTaskType;
   onClose: () => void;
-  onTrackingUpdated: (patch: {
-    tracking_token: string | null;
-    tracking_enabled: boolean;
-    tracking_created_at: string | null;
-    tracking_created_by: string | null;
-  }) => void;
+  onTrackingUpdated: (patch: ClientTrackingUpdatedPatch) => void;
 }
 
 export function ClientTrackingModal({
@@ -39,13 +49,18 @@ export function ClientTrackingModal({
   onTrackingUpdated,
 }: ClientTrackingModalProps) {
   const [busyAction, setBusyAction] = useState<
-    'generate' | 'regenerate' | 'disable' | 'enable' | null
+    'generate' | 'regenerate' | 'disable' | 'enable' | 'update_expiry' | null
   >(null);
+  const [selectedExpiryDays, setSelectedExpiryDays] = useState<number | null>(
+    DEFAULT_TRACKING_EXPIRY_DAYS
+  );
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isActive = Boolean(task.tracking_enabled && task.tracking_token);
+  const isExpired = isTrackingExpired(task.tracking_expires_at);
+  const viewsCount = Number(task.tracking_views_count ?? 0);
   const hasPreviousToken = Boolean(task.tracking_token);
   const origin =
     typeof window !== 'undefined' ? window.location.origin : '';
@@ -71,22 +86,40 @@ export function ClientTrackingModal({
     : '';
 
   const runAction = async (
-    action: 'generate' | 'regenerate' | 'disable' | 'enable'
+    action: 'generate' | 'regenerate' | 'disable' | 'enable' | 'update_expiry',
+    overrideDays?: number | null
   ) => {
     setBusyAction(action);
     setErrorMsg(null);
     setCopied(false);
     try {
+      const payload: {
+        action: 'generate' | 'regenerate' | 'disable' | 'enable' | 'update_expiry';
+        expiresInDays?: number | null;
+      } = { action };
+      if (
+        action === 'generate' ||
+        action === 'regenerate' ||
+        action === 'enable' ||
+        action === 'update_expiry'
+      ) {
+        payload.expiresInDays =
+          overrideDays !== undefined ? overrideDays : selectedExpiryDays;
+      }
+
       const res = await fetch(`/api/tasks/${encodeURIComponent(task.id)}/tracking`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(payload),
       });
       const body = (await res.json().catch(() => ({}))) as {
         tracking_token?: string | null;
         tracking_enabled?: boolean;
         tracking_created_at?: string | null;
         tracking_created_by?: string | null;
+        tracking_expires_at?: string | null;
+        tracking_views_count?: number;
+        tracking_last_viewed_at?: string | null;
         error?: string;
       };
       if (!res.ok) {
@@ -99,6 +132,9 @@ export function ClientTrackingModal({
         tracking_enabled: Boolean(body.tracking_enabled),
         tracking_created_at: body.tracking_created_at ?? null,
         tracking_created_by: body.tracking_created_by ?? null,
+        tracking_expires_at: body.tracking_expires_at ?? null,
+        tracking_views_count: Number(body.tracking_views_count ?? 0),
+        tracking_last_viewed_at: body.tracking_last_viewed_at ?? null,
       });
     } catch {
       setErrorMsg('Error de red al conectar con el servidor.');
@@ -187,6 +223,30 @@ export function ClientTrackingModal({
                 </p>
               </div>
 
+              <div className="space-y-2">
+                <label
+                  htmlFor="tracking-expiry-initial"
+                  className="block text-[11px] font-bold uppercase text-mid-grey"
+                >
+                  Vigencia del enlace
+                </label>
+                <select
+                  id="tracking-expiry-initial"
+                  value={selectedExpiryDays === null ? 'none' : String(selectedExpiryDays)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedExpiryDays(val === 'none' ? null : Number(val));
+                  }}
+                  className="w-full px-3 py-2 text-xs bg-bg-input border border-border rounded-lg text-charcoal"
+                >
+                  {TRACKING_EXPIRY_OPTIONS.map((opt) => (
+                    <option key={opt.label} value={opt.days === null ? 'none' : String(opt.days)}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <button
                 type="button"
                 disabled={Boolean(busyAction)}
@@ -207,17 +267,86 @@ export function ClientTrackingModal({
             </div>
           ) : (
             <div className="space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-extrabold uppercase">
-                  <span className="w-2 h-2 rounded-full bg-emerald-600" />
-                  Enlace activo
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold uppercase ${
+                      isExpired
+                        ? 'bg-danger/10 text-danger border-danger/30'
+                        : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                    }`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        isExpired ? 'bg-danger' : 'bg-emerald-600'
+                      }`}
+                    />
+                    {isExpired ? 'Enlace caducado' : 'Enlace activo'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-off-white border border-border text-[11px] font-bold text-charcoal tabular-nums">
+                    <Eye size={12} className="text-navy" />
+                    {viewsCount} {viewsCount === 1 ? 'consulta' : 'consultas'}
+                  </span>
+                </div>
                 {task.tracking_created_at && (
                   <span className="text-[11px] text-mid-grey">
                     Generado el{' '}
                     {new Date(task.tracking_created_at).toLocaleDateString('es-ES')}
                   </span>
                 )}
+              </div>
+
+              {/* Caducidad y última lectura */}
+              <div className="p-2.5 rounded-lg bg-off-white/80 border border-border/80 space-y-2 text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-dark-grey">
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <Clock size={12} className="text-navy" />
+                    {task.tracking_expires_at
+                      ? isExpired
+                        ? `Caducó el ${new Date(task.tracking_expires_at).toLocaleDateString('es-ES')}`
+                        : `Caduca el ${new Date(task.tracking_expires_at).toLocaleDateString('es-ES')}`
+                      : 'Sin caducidad automática'}
+                  </span>
+                  {task.tracking_last_viewed_at && (
+                    <span className="text-mid-grey tabular-nums">
+                      Última vista:{' '}
+                      {new Date(task.tracking_last_viewed_at).toLocaleString('es-ES', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={selectedExpiryDays === null ? 'none' : String(selectedExpiryDays)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedExpiryDays(val === 'none' ? null : Number(val));
+                    }}
+                    aria-label="Cambiar vigencia del enlace"
+                    className="flex-1 px-2.5 py-1.5 text-xs bg-white border border-border rounded text-charcoal"
+                  >
+                    {TRACKING_EXPIRY_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.label}
+                        value={opt.days === null ? 'none' : String(opt.days)}
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={Boolean(busyAction)}
+                    onClick={() => void runAction('update_expiry')}
+                    className="px-2.5 py-1.5 rounded border border-navy text-navy hover:bg-navy hover:text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {busyAction === 'update_expiry' ? 'Aplicando…' : 'Aplicar plazo'}
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">

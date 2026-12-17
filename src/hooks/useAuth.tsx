@@ -16,6 +16,7 @@ import {
 } from '@/lib/data-service';
 import { clearOfflineQueue } from '@/lib/offline-queue';
 import { getJwtIssuedAtMs, isSessionRevokedByTimestamp } from '@/lib/security';
+import { recordClientSecurityEvent } from '@/lib/security-audit';
 import { useAppCache } from '@/store/app-cache';
 import type { Profile } from '@/types/database';
 
@@ -337,6 +338,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { error: 'Correo o contraseña incorrectos o cuenta desactivada.' };
     }
     await loadCurrentUser();
+    recordClientSecurityEvent({
+      eventType: 'session_login',
+      summary: `Inicio de sesión correcto (${email})`,
+    });
     router.push('/dashboard');
     return {};
   };
@@ -357,6 +362,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOutAllDevices = async () => {
     if (profile?.id) {
+      recordClientSecurityEvent({
+        eventType: 'sessions_revoked_all',
+        summary: `Cierre global de sesiones solicitado por ${profile.full_name}`,
+      });
       await sendPresenceHeartbeat(profile.id, false);
     }
     await purgeClientSessionData();

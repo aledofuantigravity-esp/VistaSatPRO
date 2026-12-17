@@ -1,12 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { captureMonitoringError } from '@/lib/monitoring';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 import { restoreUnifiedTrashItem, TrashServiceError } from '@/lib/trash-purge-server';
-import type { Department, UserRole } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,46 +20,17 @@ const restoreSchema = z.object({
  */
 export async function POST(request: Request) {
   try {
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json(
-        { error: 'Servicio de autenticación no configurado.' },
-        { status: 503 }
-      );
-    }
-
-    const supabase = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabase || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Servicio de base de datos no disponible.' },
-        { status: 503 }
-      );
-    }
-
-    const {
-      data: { user },
-      error: authErr,
-    } = await supabase.auth.getUser();
-    if (authErr || !user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
 
     const rl = await checkRateLimit(
-      `unified-trash-restore:${user.id}:${getClientIp(request)}`,
+      `unified-trash-restore:${auth.user.id}:${auth.ip}`,
       20,
       60_000
     );
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const { data: profile, error: profErr } = await supabaseAdmin
-      .from('profiles')
-      .select('id, role, department, is_active')
-      .eq('id', user.id)
-      .single();
-
-    if (profErr || !profile || profile.is_active === false) {
-      return NextResponse.json({ error: 'Usuario inactivo o sin perfil válido.' }, { status: 403 });
-    }
+    const { profile, supabaseAdmin } = auth;
 
     const body = await request.json().catch(() => null);
     const parsed = restoreSchema.safeParse(body);
@@ -77,12 +46,23 @@ export async function POST(request: Request) {
       supabaseAdmin,
       {
         id: profile.id,
-        role: profile.role as UserRole,
-        department: (profile.department as Department | null) ?? null,
+        role: profile.role,
+        department: profile.department,
       },
       entityType,
       id
     );
+
+    await logSecurityEvent(supabaseAdmin, {
+      eventType: 'trash_restored',
+      actor: profile,
+      targetType: entityType,
+      targetId: id,
+      summary: `Restaurado desde papelera (${entityType}): ${label}`,
+      metadata: { entityType, label },
+      ipAddress: auth.ip,
+      userAgent: auth.userAgent,
+    });
 
     return NextResponse.json({
       ok: true,

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
+  isTrackingExpired,
   isValidTrackingToken,
   projectTaskToPublicTracking,
   TRACKABLE_TASK_TYPES,
@@ -14,7 +15,8 @@ const PUBLIC_HEADERS = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
-const PUBLIC_TRACKING_COLUMNS = [
+const BASE_PUBLIC_TRACKING_COLUMNS = [
+  'id',
   'code',
   'department',
   'task_type',
@@ -40,6 +42,12 @@ const PUBLIC_TRACKING_COLUMNS = [
   'deleted_at',
   'customer:customers(name, city)',
   'assignee:profiles!tasks_assigned_to_fkey(full_name, phone, email)',
+];
+
+const EXTENDED_PUBLIC_TRACKING_COLUMNS = [
+  ...BASE_PUBLIC_TRACKING_COLUMNS,
+  'tracking_expires_at',
+  'tracking_views_count',
 ].join(', ');
 
 export async function GET(
@@ -67,14 +75,29 @@ export async function GET(
     );
   }
 
-  const { data, error } = await supabaseAdmin
+  let hasExtendedColumns = true;
+  let { data, error } = await supabaseAdmin
     .from('tasks')
-    .select(PUBLIC_TRACKING_COLUMNS)
+    .select(EXTENDED_PUBLIC_TRACKING_COLUMNS)
     .eq('tracking_token', token.trim())
     .eq('tracking_enabled', true)
     .is('deleted_at', null)
     .in('task_type', [...TRACKABLE_TASK_TYPES])
     .maybeSingle();
+
+  if (error?.code === '42703' || error?.code === 'PGRST204') {
+    hasExtendedColumns = false;
+    const retry = await supabaseAdmin
+      .from('tasks')
+      .select(BASE_PUBLIC_TRACKING_COLUMNS.join(', '))
+      .eq('tracking_token', token.trim())
+      .eq('tracking_enabled', true)
+      .is('deleted_at', null)
+      .in('task_type', [...TRACKABLE_TASK_TYPES])
+      .maybeSingle();
+    data = retry.data as typeof data;
+    error = retry.error;
+  }
 
   if (error) {
     captureMonitoringError(error, { scope: 'publicTrackingLookup' });
@@ -84,15 +107,43 @@ export async function GET(
     );
   }
 
-  const tracking = projectTaskToPublicTracking(
-    (data ?? null) as RawTaskForPublicTracking | null
-  );
+  const rawRow = (data ?? null) as
+    | (RawTaskForPublicTracking & {
+        id?: string;
+        tracking_views_count?: number | null;
+      })
+    | null;
+
+  if (rawRow && isTrackingExpired(rawRow.tracking_expires_at)) {
+    return NextResponse.json(
+      { error: 'Este enlace de seguimiento ha caducado. Solicita uno nuevo al equipo técnico.' },
+      { status: 404, headers: PUBLIC_HEADERS }
+    );
+  }
+
+  const tracking = projectTaskToPublicTracking(rawRow);
 
   if (!tracking) {
     return NextResponse.json(
       { error: 'Enlace de seguimiento no disponible o desactivado.' },
       { status: 404, headers: PUBLIC_HEADERS }
     );
+  }
+
+  // Registrar consulta discreta de cliente (sin alterar updated_at operativo)
+  if (hasExtendedColumns && rawRow?.id) {
+    try {
+      const nextViews = Math.max(0, Number(rawRow.tracking_views_count ?? 0)) + 1;
+      await supabaseAdmin
+        .from('tasks')
+        .update({
+          tracking_views_count: nextViews,
+          tracking_last_viewed_at: new Date().toISOString(),
+        })
+        .eq('id', rawRow.id);
+    } catch {
+      // Best effort: nunca bloquear la visualización pública del cliente
+    }
   }
 
   return NextResponse.json({ tracking }, { status: 200, headers: PUBLIC_HEADERS });

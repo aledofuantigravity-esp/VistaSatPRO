@@ -1,11 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
-import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { captureMonitoringError } from '@/lib/monitoring';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { listUnifiedTrashForViewer } from '@/lib/trash-purge-server';
-import type { AdminDepartmentScope, Department, UserRole } from '@/types/database';
+import type { AdminDepartmentScope } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,46 +16,17 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(request: Request) {
   try {
-    if (!isSupabaseConfigured()) {
-      return NextResponse.json(
-        { error: 'Servicio de autenticación no configurado.' },
-        { status: 503 }
-      );
-    }
-
-    const supabase = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabase || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Servicio de base de datos no disponible.' },
-        { status: 503 }
-      );
-    }
-
-    const {
-      data: { user },
-      error: authErr,
-    } = await supabase.auth.getUser();
-    if (authErr || !user) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
 
     const rl = await checkRateLimit(
-      `unified-trash-get:${user.id}:${getClientIp(request)}`,
+      `unified-trash-get:${auth.user.id}:${auth.ip}`,
       30,
       60_000
     );
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const { data: profile, error: profErr } = await supabaseAdmin
-      .from('profiles')
-      .select('id, role, department, is_active')
-      .eq('id', user.id)
-      .single();
-
-    if (profErr || !profile || profile.is_active === false) {
-      return NextResponse.json({ error: 'Usuario inactivo o sin perfil válido.' }, { status: 403 });
-    }
+    const { profile, supabaseAdmin } = auth;
 
     const { searchParams } = new URL(request.url);
     const scopeParam = searchParams.get('scope');
@@ -70,8 +39,8 @@ export async function GET(request: Request) {
       supabaseAdmin,
       {
         id: profile.id,
-        role: profile.role as UserRole,
-        department: (profile.department as Department | null) ?? null,
+        role: profile.role,
+        department: profile.department,
       },
       { adminScope }
     );

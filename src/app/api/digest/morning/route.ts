@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { resolveDepartment } from '@/lib/departments';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { buildMorningDigestForRecipient, getMadridDateKey } from '@/lib/morning-digest';
 import { evaluateMorningDigestDelivery } from '@/lib/notification-preferences';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { timingSafeEqualSecret } from '@/lib/server-security';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
 import type { Profile, Task } from '@/types/database';
 
@@ -240,39 +240,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const rl = await checkRateLimit(`digest-self:${getClientIp(request)}`, 10, 60_000);
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`digest-self:${auth.user.id}:${auth.ip}`, 10, 60_000);
     if (!rl.allowed) {
       return rateLimitExceededResponse(rl);
     }
 
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Servicio de base de datos no configurado.' },
-        { status: 503 }
-      );
-    }
-
-    const {
-      data: { user: authUser },
-    } = await supabaseServer.auth.getUser();
-    if (!authUser) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
-
-    const { data: callerProfile } = await supabaseAdmin
-      .from('profiles')
-      .select('id, role, department, is_active')
-      .eq('id', authUser.id)
-      .single();
-
-    if (!callerProfile || !callerProfile.is_active) {
-      return NextResponse.json(
-        { error: 'Cuenta desactivada o sin perfil activo.' },
-        { status: 403 }
-      );
-    }
+    const { supabaseAdmin, user: authUser, profile: callerProfile } = auth;
 
     const rawBody = await request.json().catch(() => ({}));
     const parsed = manualDigestSchema.safeParse(rawBody);

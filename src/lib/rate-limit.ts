@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 
 interface BucketEntry {
   count: number;
@@ -7,6 +8,7 @@ interface BucketEntry {
 
 declare global {
   var __vistasatRateLimitStore: Map<string, BucketEntry> | undefined;
+  var __vistasatPgRateLimitUnavailableUntil: number | undefined;
 }
 
 const store = globalThis.__vistasatRateLimitStore ?? new Map<string, BucketEntry>();
@@ -43,11 +45,11 @@ export async function checkRateLimit(
 ): Promise<RateLimitResult> {
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
 
-  // Camino opcional distribuido con Upstash Redis REST (si está configurado)
+  // Camino 1 (opcional): Upstash Redis REST distribuido
   if (upstashUrl && upstashToken) {
     try {
-      const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
       const redisKey = `rl:${key}`;
       const res = await fetch(`${upstashUrl}/pipeline`, {
         method: 'POST',
@@ -73,7 +75,44 @@ export async function checkRateLimit(
         };
       }
     } catch {
-      // Fallback silencioso a memoria local si Upstash falla
+      // Fallback al siguiente almacén si Upstash falla
+    }
+  }
+
+  // Camino 2: PostgreSQL atómico en Supabase (`consume_rate_limit` de migración 0042)
+  const pgBlockedUntil = globalThis.__vistasatPgRateLimitUnavailableUntil ?? 0;
+  if (Date.now() >= pgBlockedUntil) {
+    const supabaseAdmin = getSupabaseAdminClient();
+    if (supabaseAdmin) {
+      try {
+        const { data, error } = await supabaseAdmin.rpc('consume_rate_limit', {
+          p_key: key,
+          p_limit: limit,
+          p_window_sec: windowSec,
+        });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          const row = data[0] as {
+            allowed?: boolean;
+            current_count?: number;
+            retry_after_sec?: number;
+          };
+          const count = Number(row.current_count ?? 1);
+          const allowed = Boolean(row.allowed);
+          const retryAfterSec = allowed ? 0 : Math.max(1, Number(row.retry_after_sec ?? 1));
+          return {
+            allowed,
+            limit,
+            remaining: Math.max(0, limit - count),
+            retryAfterSec,
+          };
+        }
+        if (error && (error.code === '42883' || error.code === 'PGRST202' || error.code === '42P01')) {
+          // Migración 0042 aún no ejecutada: evitar reintentar en cada petición durante 5 minutos
+          globalThis.__vistasatPgRateLimitUnavailableUntil = Date.now() + 5 * 60_000;
+        }
+      } catch {
+        // Fallback silencioso a memoria local
+      }
     }
   }
 

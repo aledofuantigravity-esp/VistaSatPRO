@@ -22,6 +22,8 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { AdminBackupModal } from '@/components/backup/AdminBackupModal';
+import { SecurityAuditCard } from '@/components/profile/SecurityAuditCard';
 import { StorageMonitorCard } from '@/components/profile/StorageMonitorCard';
 import { NotificationPreferencesEditor } from '@/components/users/NotificationPreferencesEditor';
 import { UserActivityTimeline } from '@/components/users/UserActivityTimeline';
@@ -44,6 +46,7 @@ import {
 } from '@/lib/push-client';
 import { getUserRoleDisplayLabel, resolveDepartment } from '@/lib/departments';
 import { validatePasswordStrength } from '@/lib/security';
+import { recordClientSecurityEvent } from '@/lib/security-audit';
 import {
   type NotificationPreferences,
   type PushSubscriptionRecord,
@@ -77,6 +80,7 @@ type ProfileSectionId =
   | 'activity'
   | 'backup'
   | 'storage'
+  | 'security_audit'
   | 'pwa';
 
 const SCOPE_LABELS: Record<NotificationPreferences['scope'], string> = {
@@ -194,7 +198,7 @@ function ProfileContentInner({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPass, setChangingPass] = useState(false);
   const [passMsg, setPassMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [exportingBackup, setExportingBackup] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
     null
   );
@@ -202,30 +206,6 @@ function ProfileContentInner({
 
   const toggleSection = (sectionId: ProfileSectionId) => {
     setOpenSection((prev) => (prev === sectionId ? null : sectionId));
-  };
-
-  const handleDownloadAdminBackup = async () => {
-    if (profile.role !== 'admin') return;
-    setExportingBackup(true);
-    setBackupFeedback(null);
-    try {
-      const { exportAdminGlobalBackupJson } = await import('@/lib/admin-backup');
-      const { filename, counts } = await exportAdminGlobalBackupJson(profile);
-      setBackupFeedback({
-        type: 'ok',
-        text: `Descargado ${filename} (${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios).`,
-      });
-    } catch (err) {
-      setBackupFeedback({
-        type: 'err',
-        text:
-          err instanceof Error
-            ? err.message
-            : 'No se pudo descargar la copia de seguridad global.',
-      });
-    } finally {
-      setExportingBackup(false);
-    }
   };
 
   const loadSubs = useCallback(async () => {
@@ -392,6 +372,10 @@ function ProfileContentInner({
     setChangingPass(true);
     try {
       await changeOwnPassword(currentPassword, newPassword, profile);
+      recordClientSecurityEvent({
+        eventType: 'password_changed_self',
+        summary: `El usuario ${profile.full_name} cambió su propia contraseña`,
+      });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -747,14 +731,14 @@ function ProfileContentInner({
         {profile.role === 'admin' && (
           <ProfileAccordionCard
             icon={<DatabaseBackup size={18} className="text-magenta" />}
-            title="Copia de Seguridad Global (Admin)"
-            subtitle="Descarga en JSON todos los partes, clientes, equipos, productos y usuarios"
+            title="Copia de Seguridad Global (AES-256 / JSON)"
+            subtitle="Exporta cifrado con contraseña (.vistasat.enc), descifra o descarga JSON"
             isOpen={openSection === 'backup'}
             onToggle={() => toggleSection('backup')}
           >
             <div className="space-y-3">
               <p className="text-xs text-mid-grey leading-relaxed">
-                Descarga en 1 clic un respaldo completo en JSON con todos los partes (incluyendo Papelera), clientes, Parque / Reparaciones, catálogo de productos y usuarios.
+                Genera un respaldo completo (partes, Papelera, clientes, Parque, catálogo y usuarios) cifrado con <strong>AES-256-GCM</strong> o en JSON plano, o descifra un archivo <code className="font-mono">.vistasat.enc</code> localmente.
               </p>
               {backupFeedback && (
                 <p
@@ -771,10 +755,9 @@ function ProfileContentInner({
                 type="button"
                 size="sm"
                 variant="primary"
-                isLoading={exportingBackup}
-                onClick={handleDownloadAdminBackup}
+                onClick={() => setShowBackupModal(true)}
               >
-                <DatabaseBackup size={14} /> Descargar Backup Completo (.json)
+                <DatabaseBackup size={14} /> Abrir Gestor de Backup Cifrado
               </Button>
             </div>
           </ProfileAccordionCard>
@@ -790,6 +773,20 @@ function ProfileContentInner({
             onToggle={() => toggleSection('storage')}
           >
             <StorageMonitorCard profile={profile} embedded />
+          </ProfileAccordionCard>
+        )}
+
+        {/* 8. Auditoría de Seguridad Inmutable (solo Administradores) */}
+        {profile.role === 'admin' && (
+          <ProfileAccordionCard
+            icon={<Shield size={18} className="text-navy" />}
+            title="Auditoría de Seguridad Inmutable (Admin)"
+            subtitle="Inicios de sesión, cambios de usuarios, exportaciones y enlaces de cliente"
+            badge={{ label: 'Solo Admin', className: 'bg-navy/10 text-navy' }}
+            isOpen={openSection === 'security_audit'}
+            onToggle={() => toggleSection('security_audit')}
+          >
+            <SecurityAuditCard />
           </ProfileAccordionCard>
         )}
 
@@ -868,6 +865,20 @@ function ProfileContentInner({
           <LogOut size={16} /> Cerrar sesión
         </Button>
       </div>
+
+      {profile.role === 'admin' && (
+        <AdminBackupModal
+          open={showBackupModal}
+          viewer={profile}
+          onClose={() => setShowBackupModal(false)}
+          onExported={({ encrypted, filename, counts }) => {
+            setBackupFeedback({
+              type: 'ok',
+              text: `${encrypted ? 'Backup cifrado AES-256' : 'Backup JSON'} descargado (${filename}): ${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios.`,
+            });
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { normalizeNotificationPreferences } from '@/lib/notification-preferences';
 import { computeSnoozeUntilIso } from '@/lib/notification-ui';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import type { NotificationLevel, NotificationPreferences, UserRole } from '@/types/database';
 
 export const dynamic = 'force-dynamic';
@@ -21,24 +20,13 @@ const snoozeSchema = z.object({
  */
 export async function POST(request: Request) {
   try {
-    const rl = await checkRateLimit(`notif-snooze:${getClientIp(request)}`, 20, 60_000);
+    const auth = await requireAuthenticatedApiProfile(request);
+    if (!auth.ok) return auth.response;
+
+    const rl = await checkRateLimit(`notif-snooze:${auth.user.id}:${auth.ip}`, 20, 60_000);
     if (!rl.allowed) return rateLimitExceededResponse(rl);
 
-    const supabaseServer = await getSupabaseServerClient();
-    const supabaseAdmin = getSupabaseAdminClient();
-    if (!supabaseServer || !supabaseAdmin) {
-      return NextResponse.json(
-        { error: 'Servicio de base de datos no configurado.' },
-        { status: 503 }
-      );
-    }
-
-    const {
-      data: { user: authUser },
-    } = await supabaseServer.auth.getUser();
-    if (!authUser) {
-      return NextResponse.json({ error: 'No autenticado' }, { status: 401 });
-    }
+    const { supabaseAdmin, user: authUser } = auth;
 
     const rawBody = await request.json().catch(() => null);
     const parsed = snoozeSchema.safeParse(rawBody);

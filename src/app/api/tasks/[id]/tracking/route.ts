@@ -1,15 +1,20 @@
 import { randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { isTrackableTaskType } from '@/lib/client-tracking';
+import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
+import {
+  computeTrackingExpiresAt,
+  DEFAULT_TRACKING_EXPIRY_DAYS,
+  isTrackableTaskType,
+} from '@/lib/client-tracking';
 import { resolveDepartment } from '@/lib/departments';
 import { captureMonitoringError } from '@/lib/monitoring';
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rate-limit';
-import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
+import { logSecurityEvent } from '@/lib/security-audit-server';
 
 const trackingActionSchema = z.object({
-  action: z.enum(['generate', 'regenerate', 'disable', 'enable']),
+  action: z.enum(['generate', 'regenerate', 'disable', 'enable', 'update_expiry']),
+  expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
 });
 
 const uuidSchema = z.string().uuid();
@@ -29,15 +34,22 @@ function isMissingTrackingColumnsError(err: { code?: string; message?: string } 
   );
 }
 
+function isMissingExtendedTrackingColumnsError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const msg = `${err.code || ''} ${err.message || ''}`.toLowerCase();
+  return (
+    msg.includes('tracking_expires_at') ||
+    msg.includes('tracking_views_count') ||
+    msg.includes('tracking_last_viewed_at') ||
+    err.code === '42703' ||
+    err.code === 'PGRST204'
+  );
+}
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const rl = await checkRateLimit(`task-tracking:${getClientIp(request)}`, 20, 60_000);
-  if (!rl.allowed) {
-    return rateLimitExceededResponse(rl);
-  }
-
   const { id } = await context.params;
   if (!uuidSchema.safeParse(id).success) {
     return NextResponse.json(
@@ -45,6 +57,18 @@ export async function POST(
       { status: 400, headers: NO_STORE_HEADERS }
     );
   }
+
+  const auth = await requireAuthenticatedApiProfile(request, {
+    headers: NO_STORE_HEADERS,
+  });
+  if (!auth.ok) return auth.response;
+
+  const rl = await checkRateLimit(`task-tracking:${auth.user.id}:${auth.ip}`, 20, 60_000);
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl);
+  }
+
+  const { user, profile: callerProfile, supabaseAdmin } = auth;
 
   let bodyRaw: unknown;
   try {
@@ -64,45 +88,43 @@ export async function POST(
     );
   }
 
-  const supabaseServer = await getSupabaseServerClient();
-  const supabaseAdmin = getSupabaseAdminClient();
-  if (!supabaseServer || !supabaseAdmin) {
-    return NextResponse.json(
-      { error: 'Servicio de seguimiento no configurado en el servidor.' },
-      { status: 503, headers: NO_STORE_HEADERS }
-    );
-  }
+  type TaskTrackingRow = {
+    id: string;
+    code?: string | null;
+    task_type: string;
+    department: string | null;
+    assigned_to: string | null;
+    created_by: string | null;
+    deleted_at: string | null;
+    tracking_token: string | null;
+    tracking_enabled: boolean | null;
+    tracking_created_at: string | null;
+    tracking_expires_at?: string | null;
+    tracking_views_count?: number | null;
+    tracking_last_viewed_at?: string | null;
+  };
 
-  const {
-    data: { user },
-  } = await supabaseServer.auth.getUser();
-  if (!user) {
-    return NextResponse.json(
-      { error: 'No autenticado.' },
-      { status: 401, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  const { data: callerProfile, error: profileErr } = await supabaseAdmin
-    .from('profiles')
-    .select('id, role, department, is_active')
-    .eq('id', user.id)
-    .single();
-
-  if (profileErr || !callerProfile || !callerProfile.is_active) {
-    return NextResponse.json(
-      { error: 'Cuenta desactivada o sin perfil.' },
-      { status: 403, headers: NO_STORE_HEADERS }
-    );
-  }
-
-  const { data: taskRow, error: taskErr } = await supabaseAdmin
+  let hasExtendedCols = true;
+  let { data: taskRowData, error: taskErr } = await supabaseAdmin
     .from('tasks')
     .select(
-      'id, task_type, department, assigned_to, created_by, deleted_at, tracking_token, tracking_enabled, tracking_created_at'
+      'id, code, task_type, department, assigned_to, created_by, deleted_at, tracking_token, tracking_enabled, tracking_created_at, tracking_expires_at, tracking_views_count, tracking_last_viewed_at'
     )
     .eq('id', id)
     .maybeSingle();
+
+  if (taskErr && isMissingExtendedTrackingColumnsError(taskErr)) {
+    hasExtendedCols = false;
+    const retry = await supabaseAdmin
+      .from('tasks')
+      .select(
+        'id, code, task_type, department, assigned_to, created_by, deleted_at, tracking_token, tracking_enabled, tracking_created_at'
+      )
+      .eq('id', id)
+      .maybeSingle();
+    taskRowData = retry.data as typeof taskRowData;
+    taskErr = retry.error;
+  }
 
   if (taskErr) {
     if (isMissingTrackingColumnsError(taskErr)) {
@@ -121,6 +143,7 @@ export async function POST(
     );
   }
 
+  const taskRow = taskRowData as TaskTrackingRow | null;
   if (!taskRow) {
     return NextResponse.json(
       { error: 'Parte no encontrado.' },
@@ -161,48 +184,80 @@ export async function POST(
     );
   }
 
-  const { action } = parsed.data;
-  const nowIso = new Date().toISOString();
+  const { action, expiresInDays } = parsed.data;
+  const now = new Date();
+  const nowIso = now.toISOString();
   const nextToken = () => randomBytes(24).toString('hex');
+  const requestedDays =
+    expiresInDays === undefined ? DEFAULT_TRACKING_EXPIRY_DAYS : expiresInDays;
+  const computedExpiry = computeTrackingExpiresAt(requestedDays, now);
 
-  let patch: {
+  const patch: {
     tracking_token?: string;
-    tracking_enabled: boolean;
+    tracking_enabled?: boolean;
     tracking_created_at?: string;
     tracking_created_by?: string;
-  };
+    tracking_expires_at?: string | null;
+    tracking_views_count?: number;
+    tracking_last_viewed_at?: string | null;
+  } = {};
 
   if (action === 'disable') {
-    patch = { tracking_enabled: false };
+    patch.tracking_enabled = false;
+  } else if (action === 'update_expiry') {
+    if (!taskRow.tracking_token) {
+      return NextResponse.json(
+        { error: 'Primero genera un enlace de seguimiento.' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (hasExtendedCols) {
+      patch.tracking_expires_at = computeTrackingExpiresAt(expiresInDays ?? null, now);
+    }
   } else if (action === 'regenerate') {
-    patch = {
-      tracking_token: nextToken(),
-      tracking_enabled: true,
-      tracking_created_at: nowIso,
-      tracking_created_by: user.id,
-    };
+    patch.tracking_token = nextToken();
+    patch.tracking_enabled = true;
+    patch.tracking_created_at = nowIso;
+    patch.tracking_created_by = user.id;
+    if (hasExtendedCols) {
+      patch.tracking_expires_at = computedExpiry;
+      patch.tracking_views_count = 0;
+      patch.tracking_last_viewed_at = null;
+    }
   } else {
-    // 'generate' o 'enable': reutiliza el token existente si ya tenía uno, o crea uno nuevo
+    // 'generate' o 'enable'
     if (taskRow.tracking_token) {
-      patch = { tracking_enabled: true };
+      patch.tracking_enabled = true;
+      if (hasExtendedCols && expiresInDays !== undefined) {
+        patch.tracking_expires_at = computedExpiry;
+      } else if (hasExtendedCols && !taskRow.tracking_expires_at) {
+        patch.tracking_expires_at = computeTrackingExpiresAt(DEFAULT_TRACKING_EXPIRY_DAYS, now);
+      }
     } else {
-      patch = {
-        tracking_token: nextToken(),
-        tracking_enabled: true,
-        tracking_created_at: nowIso,
-        tracking_created_by: user.id,
-      };
+      patch.tracking_token = nextToken();
+      patch.tracking_enabled = true;
+      patch.tracking_created_at = nowIso;
+      patch.tracking_created_by = user.id;
+      if (hasExtendedCols) {
+        patch.tracking_expires_at = computedExpiry;
+        patch.tracking_views_count = 0;
+        patch.tracking_last_viewed_at = null;
+      }
     }
   }
 
-  const { data: updated, error: updateErr } = await supabaseAdmin
+  const selectCols = hasExtendedCols
+    ? 'tracking_token, tracking_enabled, tracking_created_at, tracking_created_by, tracking_expires_at, tracking_views_count, tracking_last_viewed_at'
+    : 'tracking_token, tracking_enabled, tracking_created_at, tracking_created_by';
+
+  const { data: updatedData, error: updateErr } = await supabaseAdmin
     .from('tasks')
     .update(patch)
     .eq('id', id)
-    .select('tracking_token, tracking_enabled, tracking_created_at, tracking_created_by')
+    .select(selectCols)
     .single();
 
-  if (updateErr || !updated) {
+  if (updateErr || !updatedData) {
     if (isMissingTrackingColumnsError(updateErr)) {
       return NextResponse.json(
         {
@@ -219,6 +274,16 @@ export async function POST(
     );
   }
 
+  const updated = updatedData as unknown as {
+    tracking_token: string | null;
+    tracking_enabled: boolean;
+    tracking_created_at: string | null;
+    tracking_created_by: string | null;
+    tracking_expires_at?: string | null;
+    tracking_views_count?: number | null;
+    tracking_last_viewed_at?: string | null;
+  };
+
   try {
     const auditEntry =
       action === 'disable'
@@ -226,34 +291,59 @@ export async function POST(
             old_value: 'enabled',
             new_value: 'disabled',
             note: 'Enlace público de seguimiento desactivado',
+            secEvent: 'tracking_link_disabled' as const,
+          }
+        : action === 'update_expiry'
+        ? {
+            old_value: taskRow.tracking_expires_at ?? 'none',
+            new_value: updated.tracking_expires_at ?? 'none',
+            note: updated.tracking_expires_at
+              ? `Caducidad de enlace fijada hasta ${new Date(updated.tracking_expires_at).toLocaleDateString('es-ES')}`
+              : 'Caducidad de enlace configurada sin fecha límite',
+            secEvent: 'tracking_expiry_updated' as const,
           }
         : action === 'regenerate'
         ? {
             old_value: 'previous_token',
             new_value: 'regenerated',
             note: 'Enlace público de seguimiento regenerado (el enlace anterior quedó invalidado)',
+            secEvent: 'tracking_link_regenerated' as const,
           }
         : taskRow.tracking_token
         ? {
             old_value: 'disabled',
             new_value: 'enabled',
             note: 'Enlace público de seguimiento reactivado para el cliente',
+            secEvent: 'tracking_link_enabled' as const,
           }
         : {
             old_value: null,
             new_value: 'enabled',
             note: 'Enlace público de seguimiento generado para el cliente',
+            secEvent: 'tracking_link_generated' as const,
           };
 
-    await supabaseAdmin.from('task_history').insert({
-      task_id: id,
-      actor_id: user.id,
-      event_type: 'field_updated',
-      field_name: 'client_tracking',
-      old_value: auditEntry.old_value,
-      new_value: auditEntry.new_value,
-      note: auditEntry.note,
-    });
+    await Promise.all([
+      supabaseAdmin.from('task_history').insert({
+        task_id: id,
+        actor_id: user.id,
+        event_type: 'field_updated',
+        field_name: 'client_tracking',
+        old_value: auditEntry.old_value,
+        new_value: auditEntry.new_value,
+        note: auditEntry.note,
+      }),
+      logSecurityEvent(supabaseAdmin, {
+        eventType: auditEntry.secEvent,
+        actor: callerProfile,
+        targetType: 'task',
+        targetId: id,
+        summary: `${taskRow.code || id}: ${auditEntry.note}`,
+        metadata: { action, expiresAt: updated.tracking_expires_at ?? null },
+        ipAddress: auth.ip,
+        userAgent: auth.userAgent,
+      }),
+    ]);
   } catch (auditErr) {
     captureMonitoringError(auditErr, { scope: 'taskTrackingAudit', taskId: id, action });
   }
@@ -264,6 +354,9 @@ export async function POST(
       tracking_enabled: Boolean(updated.tracking_enabled),
       tracking_created_at: updated.tracking_created_at ?? null,
       tracking_created_by: updated.tracking_created_by ?? null,
+      tracking_expires_at: updated.tracking_expires_at ?? null,
+      tracking_views_count: Number(updated.tracking_views_count ?? 0),
+      tracking_last_viewed_at: updated.tracking_last_viewed_at ?? null,
     },
     { status: 200, headers: NO_STORE_HEADERS }
   );

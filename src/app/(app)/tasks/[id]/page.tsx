@@ -1614,7 +1614,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             useAppCache.getState().invalidateTaskDetail(task.id);
             showTempMessage(
               patch.tracking_enabled
-                ? 'Enlace de seguimiento para el cliente activado.'
+                ? 'Enlace de seguimiento para el cliente actualizado.'
                 : 'Enlace de seguimiento desactivado.'
             );
           }}

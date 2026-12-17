@@ -33,8 +33,10 @@ import {
 } from 'lucide-react';
 import { PriorityBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { AdminBackupModal } from '@/components/backup/AdminBackupModal';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { MobileBottomSheet } from '@/components/ui/MobileBottomSheet';
+import { recordClientSecurityEvent } from '@/lib/security-audit';
 import type { ReportPdfExportSelection } from '@/components/reports/ReportPdfModal';
 import {
   ReportBacklogAgingChart,
@@ -196,9 +198,9 @@ function ReportsContent() {
 
   // Exportaciones y modales
   const [showPdfModal, setShowPdfModal] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
-  const [exportingBackup, setExportingBackup] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<string | null>(null);
   const [backupNeedsReminder, setBackupNeedsReminder] = useState(false);
   const [drilldownState, setDrilldownState] = useState<{
@@ -772,6 +774,12 @@ function ReportsContent() {
       headers,
       rows
     );
+    recordClientSecurityEvent({
+      eventType: 'report_exported',
+      targetType: 'report',
+      summary: `Exportación CSV de informes (${filteredTasks.length} parte(s))`,
+      metadata: { format: 'csv', count: filteredTasks.length },
+    });
   };
 
   const handleExportXlsx = async () => {
@@ -784,6 +792,12 @@ function ReportsContent() {
         filters: filtersSummary,
         departmentScope: effectiveScope,
         generatedBy: profile.full_name,
+      });
+      recordClientSecurityEvent({
+        eventType: 'report_exported',
+        targetType: 'report',
+        summary: `Exportación Excel multi-hoja (.xlsx) de informes (${filteredTasks.length} parte(s))`,
+        metadata: { format: 'xlsx', count: filteredTasks.length },
       });
     } finally {
       setExportingXlsx(false);
@@ -821,35 +835,21 @@ function ReportsContent() {
         generatedBy: profile.full_name,
         directorNotes: selection.directorNotes,
       });
+      recordClientSecurityEvent({
+        eventType: 'report_exported',
+        targetType: 'report',
+        summary: `Estudio PDF (${selection.templateId}) generado sobre ${filteredTasks.length} parte(s)`,
+        metadata: { format: 'pdf', templateId: selection.templateId, count: filteredTasks.length },
+      });
       setShowPdfModal(false);
     } finally {
       setGeneratingPdf(false);
     }
   };
 
-  const handleExportAdminBackup = async () => {
+  const handleExportAdminBackup = () => {
     if (profile.role !== 'admin') return;
-    setExportingBackup(true);
-    setBackupFeedback(null);
-    try {
-      const { exportAdminGlobalBackupJson } = await import('@/lib/admin-backup');
-      const { counts } = await exportAdminGlobalBackupJson(profile);
-      try {
-        localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
-      } catch {
-        // Silencioso
-      }
-      setBackupNeedsReminder(false);
-      setBackupFeedback(
-        `Backup global descargado: ${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios.`
-      );
-    } catch (err) {
-      setBackupFeedback(
-        err instanceof Error ? err.message : 'No se pudo generar la copia de seguridad.'
-      );
-    } finally {
-      setExportingBackup(false);
-    }
+    setShowBackupModal(true);
   };
 
   const { base, comparison } = analytics;
@@ -894,11 +894,10 @@ function ReportsContent() {
             <Button
               variant="secondary"
               size="sm"
-              isLoading={exportingBackup}
               onClick={handleExportAdminBackup}
-              title="Descargar copia de seguridad global en JSON (solo Admin)"
+              title="Generar copia de seguridad global cifrada AES-256 o JSON (solo Admin)"
             >
-              <DatabaseBackup size={15} /> Backup (.json)
+              <DatabaseBackup size={15} /> Backup (.enc / .json)
             </Button>
           )}
           <Button
@@ -924,8 +923,7 @@ function ReportsContent() {
               type="button"
               size="sm"
               variant="secondary"
-              isLoading={exportingBackup}
-              onClick={() => void handleExportAdminBackup()}
+              onClick={handleExportAdminBackup}
             >
               <DatabaseBackup size={13} /> Descargar Backup ahora
             </Button>
@@ -2212,6 +2210,25 @@ function ReportsContent() {
           </div>
         </div>
       </MobileBottomSheet>
+
+      {profile.role === 'admin' && (
+        <AdminBackupModal
+          open={showBackupModal}
+          viewer={profile}
+          onClose={() => setShowBackupModal(false)}
+          onExported={({ encrypted, counts }) => {
+            try {
+              localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+            } catch {
+              // Silencioso
+            }
+            setBackupNeedsReminder(false);
+            setBackupFeedback(
+              `${encrypted ? 'Backup global cifrado AES-256' : 'Backup global JSON'} descargado: ${counts.tasks} partes, ${counts.customers} clientes, ${counts.equipments} equipos, ${counts.partsCatalog} productos y ${counts.profiles} usuarios.`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

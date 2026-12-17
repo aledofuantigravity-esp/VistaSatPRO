@@ -126,23 +126,25 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function replaceExtensionToJpg(filename: string): string {
+function replaceExtensionForCleanMime(filename: string, isPng: boolean): string {
+  const ext = isPng ? '.png' : '.jpg';
   const dotIdx = filename.lastIndexOf('.');
-  if (dotIdx <= 0) return `${filename}.jpg`;
-  return `${filename.slice(0, dotIdx)}.jpg`;
+  if (dotIdx <= 0) return `${filename}${ext}`;
+  return `${filename.slice(0, dotIdx)}${ext}`;
 }
 
 /**
- * Comprime y redimensiona automáticamente una fotografía en el navegador mediante <canvas>,
- * eliminando además metadatos EXIF innecesarios. Conserva intactos archivos pequeños (< 150 KB)
- * cuyas dimensiones ya entren en `maxDimension`.
+ * Comprime, redimensiona y sanitiza una fotografía en el navegador mediante `<canvas>`,
+ * garantizando la eliminación de metadatos EXIF/GPS (cámara, ubicación, dispositivo)
+ * antes de subirla a Supabase Storage.
  */
 export async function compressImageFile(
   file: File,
-  options?: { maxDimension?: number; quality?: number }
+  options?: { maxDimension?: number; quality?: number; stripMetadata?: boolean }
 ): Promise<File> {
   const maxDimension = options?.maxDimension ?? 1600;
   const quality = options?.quality ?? 0.82;
+  const stripMetadata = options?.stripMetadata !== false;
 
   if (
     typeof document === 'undefined' ||
@@ -160,7 +162,7 @@ export async function compressImageFile(
     if (naturalW === 0 || naturalH === 0) return file;
 
     const needsResize = Math.max(naturalW, naturalH) > maxDimension;
-    if (!needsResize && file.size <= 150 * 1024) {
+    if (!stripMetadata && !needsResize && file.size <= 150 * 1024) {
       return file;
     }
 
@@ -174,23 +176,26 @@ export async function compressImageFile(
     const ctx = canvas.getContext('2d');
     if (!ctx) return file;
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, targetW, targetH);
+    const preservePng = file.type === 'image/png' && !needsResize;
+    if (!preservePng) {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+    }
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
+    const outputMime = preservePng ? 'image/png' : 'image/jpeg';
     const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob((result) => resolve(result), 'image/jpeg', quality);
+      canvas.toBlob((result) => resolve(result), outputMime, quality);
     });
 
     if (!blob) return file;
 
-    // Si no hubo reducción real ni redimensionado, devolvemos el original
-    if (!needsResize && blob.size >= file.size) {
+    if (!stripMetadata && !needsResize && blob.size >= file.size) {
       return file;
     }
 
-    return new File([blob], replaceExtensionToJpg(file.name), {
-      type: 'image/jpeg',
+    return new File([blob], replaceExtensionForCleanMime(file.name, preservePng), {
+      type: outputMime,
       lastModified: Date.now(),
     });
   } catch {
