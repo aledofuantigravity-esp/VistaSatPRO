@@ -1454,7 +1454,16 @@ function ReportsContent() {
         </div>
       ) : activeTab === 'team' ? (
         <div className="space-y-5">
-          <ReportTechPerformanceChart techs={analytics.extendedTechs} />
+          <ReportTechPerformanceChart
+            techs={analytics.extendedTechs}
+            onSelectTech={(row) =>
+              openDrilldown(
+                `Partes de ${row.name}`,
+                row.taskIds,
+                `${row.total} parte(s) · Tasa cierre ${row.rate}%`
+              )
+            }
+          />
 
           <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
             <div>
