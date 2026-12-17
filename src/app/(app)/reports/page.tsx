@@ -34,6 +34,7 @@ import {
 import { PriorityBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
+import { MobileBottomSheet } from '@/components/ui/MobileBottomSheet';
 import type { ReportPdfExportSelection } from '@/components/reports/ReportPdfModal';
 import {
   ReportBacklogAgingChart,
@@ -186,6 +187,7 @@ function ReportsContent() {
   const [searchText, setSearchText] = useState('');
   const deferredSearch = useDeferredValue(searchText);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [mobileFilterSheetOpen, setMobileFilterSheetOpen] = useState(false);
 
   // Informes favoritos guardados
   const [presets, setPresets] = useState<SavedReportPreset[]>([]);
@@ -448,6 +450,195 @@ function ReportsContent() {
     cityFilter !== 'all' ||
     creatorFilter !== 'all' ||
     Boolean(searchText.trim());
+
+  const activeMobileFiltersCount = [
+    periodPreset === 'custom',
+    typeFilter !== 'all',
+    techFilter !== 'all',
+    customerFilter !== 'all',
+    statusFilter !== 'all',
+    priorityFilter !== 'all',
+    cityFilter !== 'all',
+    creatorFilter !== 'all',
+    Boolean(searchText.trim()),
+  ].filter(Boolean).length;
+
+  const renderPrimaryFilters = (comboboxId: string, gridClassName: string) => (
+    <div className={gridClassName}>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Desde
+        </label>
+        <input
+          type="date"
+          value={dateFrom}
+          onChange={(e) => {
+            setPeriodPreset('custom');
+            setDateFrom(e.target.value);
+          }}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        />
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Hasta
+        </label>
+        <input
+          type="date"
+          value={dateTo}
+          onChange={(e) => {
+            setPeriodPreset('custom');
+            setDateTo(e.target.value);
+          }}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        />
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Tipo de parte
+        </label>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as TaskType | 'all')}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Todos los tipos</option>
+          {visibleTypes.map((tt) => (
+            <option key={tt} value={tt}>
+              {getTaskTypeLabel(tt, effectiveScope)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Técnico
+        </label>
+        <select
+          value={techFilter}
+          onChange={(e) => setTechFilter(e.target.value)}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Todos</option>
+          <option value="unassigned">Sin asignar</option>
+          {technicians.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.full_name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label
+          htmlFor={comboboxId}
+          className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
+        >
+          Cliente
+        </label>
+        <CustomerCombobox
+          inputId={comboboxId}
+          mode="filter"
+          compact
+          customers={customers}
+          selectedCustomerId={customerFilter}
+          onSelectCustomer={setCustomerFilter}
+          allLabel="Todos"
+        />
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Estado
+        </label>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as TaskStatus | 'all')}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Todos</option>
+          {Object.entries(TASK_STATUS_META).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
+  const renderSecondaryFilters = (gridClassName: string) => (
+    <div className={gridClassName}>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Prioridad
+        </label>
+        <select
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'all')}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Todas las prioridades</option>
+          {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Ciudad / Zona
+        </label>
+        <select
+          value={cityFilter}
+          onChange={(e) => setCityFilter(e.target.value)}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Todas las ciudades</option>
+          {availableCities.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Creado por
+        </label>
+        <select
+          value={creatorFilter}
+          onChange={(e) => setCreatorFilter(e.target.value)}
+          className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+        >
+          <option value="all">Cualquier usuario</option>
+          {creators.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.full_name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
+          Buscar S/N, equipo, código, albarán
+        </label>
+        <div className="relative">
+          <Search
+            size={13}
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mid-grey"
+          />
+          <input
+            type="search"
+            enterKeyHint="search"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Ej. VS-2026, S/N, Ricoh..."
+            className="w-full pl-8 pr-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+          />
+        </div>
+      </div>
+    </div>
+  );
 
   const applyPeriodPreset = (preset: Exclude<ReportPeriodPreset, 'custom'>) => {
     const range = computePeriodPresetRange(preset);
@@ -764,9 +955,9 @@ function ReportsContent() {
       )}
 
       {/* Barra de Atajos de Periodo + Favoritos Guardados */}
-      <div className="bg-white rounded-md shadow-card p-3.5 sm:p-4 border border-border/60 space-y-3">
+      <div className="bg-white rounded-md shadow-card p-3 sm:p-4 border border-border/60 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible w-full sm:w-auto">
             {(
               [
                 { id: '7d', label: 'Últimos 7 días' },
@@ -781,7 +972,7 @@ function ReportsContent() {
                 key={p.id}
                 type="button"
                 onClick={() => applyPeriodPreset(p.id)}
-                className={`px-2.5 py-1 text-xs font-bold rounded-xs border transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 text-xs font-bold rounded-xs border transition-colors cursor-pointer whitespace-nowrap flex-shrink-0 ${
                   periodPreset === p.id
                     ? 'bg-navy text-white border-navy'
                     : 'bg-off-white text-dark-grey border-border hover:border-navy'
@@ -792,11 +983,28 @@ function ReportsContent() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setMobileFilterSheetOpen(true)}
+              className={`sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xs border cursor-pointer ${
+                activeMobileFiltersCount > 0
+                  ? 'border-navy bg-navy text-white'
+                  : 'border-border bg-off-white text-charcoal'
+              }`}
+            >
+              <SlidersHorizontal size={13} />
+              Filtros
+              {activeMobileFiltersCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-white text-navy text-[10px] font-extrabold">
+                  {activeMobileFiltersCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setShowAdvancedFilters((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xs border border-border bg-off-white text-charcoal hover:border-navy cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xs border border-border bg-off-white text-charcoal hover:border-navy cursor-pointer"
             >
               <SlidersHorizontal size={13} />
               {showAdvancedFilters ? 'Ocultar filtros extra' : 'Más filtros'}
@@ -804,7 +1012,7 @@ function ReportsContent() {
             <button
               type="button"
               onClick={() => setSavingPreset((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-xs border border-magenta/40 bg-magenta/5 text-magenta hover:bg-magenta/10 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 text-xs font-bold rounded-xs border border-magenta/40 bg-magenta/5 text-magenta hover:bg-magenta/10 cursor-pointer"
             >
               <BookmarkPlus size={13} /> Guardar informe
             </button>
@@ -866,181 +1074,17 @@ function ReportsContent() {
           </div>
         )}
 
-        {/* Filtros principales */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Desde
-            </label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setPeriodPreset('custom');
-                setDateFrom(e.target.value);
-              }}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Hasta
-            </label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setPeriodPreset('custom');
-                setDateTo(e.target.value);
-              }}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Tipo de parte
-            </label>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as TaskType | 'all')}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            >
-              <option value="all">Todos los tipos</option>
-              {visibleTypes.map((tt) => (
-                <option key={tt} value={tt}>
-                  {getTaskTypeLabel(tt, effectiveScope)}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Técnico
-            </label>
-            <select
-              value={techFilter}
-              onChange={(e) => setTechFilter(e.target.value)}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            >
-              <option value="all">Todos</option>
-              <option value="unassigned">Sin asignar</option>
-              {technicians.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.full_name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label
-              htmlFor="reports-customer-combobox"
-              className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
-            >
-              Cliente
-            </label>
-            <CustomerCombobox
-              inputId="reports-customer-combobox"
-              mode="filter"
-              compact
-              customers={customers}
-              selectedCustomerId={customerFilter}
-              onSelectCustomer={setCustomerFilter}
-              allLabel="Todos"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-              Estado
-            </label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as TaskStatus | 'all')}
-              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-            >
-              <option value="all">Todos</option>
-              {Object.entries(TASK_STATUS_META).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </div>
+        {/* Filtros principales y secundarios (en móvil van en Bottom Sheet) */}
+        <div className="hidden sm:block space-y-2.5">
+          {renderPrimaryFilters(
+            'reports-customer-combobox',
+            'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5'
+          )}
+          {showAdvancedFilters &&
+            renderSecondaryFilters(
+              'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-border/60'
+            )}
         </div>
-
-        {/* Filtros secundarios desplegables */}
-        {showAdvancedFilters && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-border/60">
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Prioridad
-              </label>
-              <select
-                value={priorityFilter}
-                onChange={(e) => setPriorityFilter(e.target.value as TaskPriority | 'all')}
-                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-              >
-                <option value="all">Todas las prioridades</option>
-                {Object.entries(TASK_PRIORITY_META).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Ciudad / Zona
-              </label>
-              <select
-                value={cityFilter}
-                onChange={(e) => setCityFilter(e.target.value)}
-                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-              >
-                <option value="all">Todas las ciudades</option>
-                {availableCities.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Creado por
-              </label>
-              <select
-                value={creatorFilter}
-                onChange={(e) => setCreatorFilter(e.target.value)}
-                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-              >
-                <option value="all">Cualquier usuario</option>
-                {creators.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.full_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-mid-grey mb-1">
-                Buscar S/N, equipo, código, albarán
-              </label>
-              <div className="relative">
-                <Search
-                  size={13}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-mid-grey"
-                />
-                <input
-                  type="search"
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  placeholder="Ej. VS-2026, S/N, Ricoh..."
-                  className="w-full pl-8 pr-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                />
-              </div>
-            </div>
-          </div>
-        )}
 
         {hasFilters && (
           <div className="flex justify-end">
@@ -1222,111 +1266,191 @@ function ReportsContent() {
 
           {/* Comparativa Tech vs Project (Admin Global) */}
           {showDeptBadge && analytics.departmentComparison.length === 2 && (
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
               <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
                 <Layers size={18} className="text-petrol" /> Comparativa Departamental: Tech vs.
                 Project
               </h2>
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Departamento</th>
-                    <th className="py-2 px-2 text-center">Partes</th>
-                    <th className="py-2 px-2 text-center">Abiertos</th>
-                    <th className="py-2 px-2 text-center">Cerrados</th>
-                    <th className="py-2 px-2 text-center">Tasa Cierre</th>
-                    <th className="py-2 px-2 text-center">Ø Resolución</th>
-                    <th className="py-2 px-2 text-center">SLA %</th>
-                    <th className="py-2 pl-2 text-right">Coste Rep. Est.</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {analytics.departmentComparison.map((d) => (
-                    <tr
-                      key={d.department}
-                      onClick={() =>
-                        openDrilldown(`Partes del departamento ${d.label}`, d.taskIds)
-                      }
-                      className="hover:bg-off-white cursor-pointer"
-                    >
-                      <td className="py-3 pr-3 font-extrabold text-navy">{d.label}</td>
-                      <td className="py-3 px-2 text-center font-bold">{d.total}</td>
-                      <td className="py-3 px-2 text-center text-magenta font-bold">{d.open}</td>
-                      <td className="py-3 px-2 text-center text-success font-bold">
-                        {d.completed}
-                      </td>
-                      <td className="py-3 px-2 text-center">{d.closeRate}%</td>
-                      <td className="py-3 px-2 text-center font-bold text-navy">
-                        {d.avgHoursFormatted}
-                      </td>
-                      <td className="py-3 px-2 text-center">
-                        {d.slaCompliancePct !== null ? `${d.slaCompliancePct}%` : '—'}
-                      </td>
-                      <td className="py-3 pl-2 text-right font-bold">
+
+              <div className="sm:hidden space-y-2">
+                {analytics.departmentComparison.map((d) => (
+                  <button
+                    key={d.department}
+                    type="button"
+                    onClick={() =>
+                      openDrilldown(`Partes del departamento ${d.label}`, d.taskIds)
+                    }
+                    className="w-full text-left p-3 rounded-sm border border-border bg-off-white/50 active:bg-off-white space-y-2 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-navy text-sm">{d.label}</span>
+                      <span className="text-xs font-extrabold text-charcoal">
                         {d.estimatedCost.toFixed(2).replace('.', ',')} €
-                      </td>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-mid-grey block">Partes</span>
+                        <span className="font-bold text-charcoal">
+                          {d.total} ({d.open} ab.)
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-mid-grey block">Cierre / SLA</span>
+                        <span className="font-bold text-success">
+                          {d.closeRate}% ·{' '}
+                          {d.slaCompliancePct !== null ? `${d.slaCompliancePct}%` : '—'}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-mid-grey block">Ø Resol.</span>
+                        <span className="font-bold text-navy">{d.avgHoursFormatted}</span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                      <th className="py-2 pr-3">Departamento</th>
+                      <th className="py-2 px-2 text-center">Partes</th>
+                      <th className="py-2 px-2 text-center">Abiertos</th>
+                      <th className="py-2 px-2 text-center">Cerrados</th>
+                      <th className="py-2 px-2 text-center">Tasa Cierre</th>
+                      <th className="py-2 px-2 text-center">Ø Resolución</th>
+                      <th className="py-2 px-2 text-center">SLA %</th>
+                      <th className="py-2 pl-2 text-right">Coste Rep. Est.</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {analytics.departmentComparison.map((d) => (
+                      <tr
+                        key={d.department}
+                        onClick={() =>
+                          openDrilldown(`Partes del departamento ${d.label}`, d.taskIds)
+                        }
+                        className="hover:bg-off-white cursor-pointer"
+                      >
+                        <td className="py-3 pr-3 font-extrabold text-navy">{d.label}</td>
+                        <td className="py-3 px-2 text-center font-bold">{d.total}</td>
+                        <td className="py-3 px-2 text-center text-magenta font-bold">{d.open}</td>
+                        <td className="py-3 px-2 text-center text-success font-bold">
+                          {d.completed}
+                        </td>
+                        <td className="py-3 px-2 text-center">{d.closeRate}%</td>
+                        <td className="py-3 px-2 text-center font-bold text-navy">
+                          {d.avgHoursFormatted}
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          {d.slaCompliancePct !== null ? `${d.slaCompliancePct}%` : '—'}
+                        </td>
+                        <td className="py-3 pl-2 text-right font-bold">
+                          {d.estimatedCost.toFixed(2).replace('.', ',')} €
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
           {/* Focos críticos abiertos */}
           {base.criticalTasks.length > 0 && (
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
               <h2 className="text-base font-bold text-danger flex items-center gap-2">
                 <AlertTriangle size={18} /> Focos Críticos Abiertos ({base.criticalTasks.length})
               </h2>
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Código</th>
-                    <th className="py-2 px-2">Cliente</th>
-                    <th className="py-2 px-2">Tipo</th>
-                    <th className="py-2 px-2">Prioridad</th>
-                    <th className="py-2 px-2">SLA</th>
-                    <th className="py-2 px-2">Técnico</th>
-                    <th className="py-2 pl-2 text-right">Antigüedad</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {base.criticalTasks.map((c) => {
-                    const taskObj = filteredTasks.find((t) => t.code === c.code);
-                    return (
-                      <tr key={c.code} className="hover:bg-danger/5">
-                        <td className="py-2.5 pr-3 font-bold text-navy">
-                          {taskObj ? (
-                            <Link href={`/tasks/${taskObj.id}`} className="hover:underline">
-                              {c.code}
-                            </Link>
-                          ) : (
-                            c.code
-                          )}
-                        </td>
-                        <td className="py-2.5 px-2 font-semibold text-charcoal">
-                          {c.customerName}
-                        </td>
-                        <td className="py-2.5 px-2 text-xs">{c.taskTypeLabel}</td>
-                        <td className="py-2.5 px-2">
-                          <PriorityBadge priority={c.priority} />
-                        </td>
-                        <td
-                          className={`py-2.5 px-2 text-xs font-bold ${
-                            c.isOverdue ? 'text-danger' : 'text-dark-grey'
-                          }`}
-                        >
-                          {c.slaLabel}
-                        </td>
-                        <td className="py-2.5 px-2 text-xs">{c.technicianName}</td>
-                        <td className="py-2.5 pl-2 text-right text-xs font-bold text-mid-grey">
-                          {c.ageLabel}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+
+              <div className="sm:hidden space-y-2">
+                {base.criticalTasks.map((c) => {
+                  const taskObj = filteredTasks.find((t) => t.code === c.code);
+                  return (
+                    <div
+                      key={c.code}
+                      className="p-3 rounded-sm border border-danger/25 bg-danger/[0.03] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        {taskObj ? (
+                          <Link
+                            href={`/tasks/${taskObj.id}`}
+                            className="font-extrabold text-sm text-navy hover:underline"
+                          >
+                            {c.code}
+                          </Link>
+                        ) : (
+                          <span className="font-extrabold text-sm text-navy">{c.code}</span>
+                        )}
+                        <PriorityBadge priority={c.priority} />
+                      </div>
+                      <p className="text-xs font-bold text-charcoal truncate">{c.customerName}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-mid-grey">
+                          {c.taskTypeLabel} · {c.technicianName}
+                        </span>
+                        <span className={`font-bold ${c.isOverdue ? 'text-danger' : 'text-dark-grey'}`}>
+                          {c.slaLabel} · {c.ageLabel}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                      <th className="py-2 pr-3">Código</th>
+                      <th className="py-2 px-2">Cliente</th>
+                      <th className="py-2 px-2">Tipo</th>
+                      <th className="py-2 px-2">Prioridad</th>
+                      <th className="py-2 px-2">SLA</th>
+                      <th className="py-2 px-2">Técnico</th>
+                      <th className="py-2 pl-2 text-right">Antigüedad</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {base.criticalTasks.map((c) => {
+                      const taskObj = filteredTasks.find((t) => t.code === c.code);
+                      return (
+                        <tr key={c.code} className="hover:bg-danger/5">
+                          <td className="py-2.5 pr-3 font-bold text-navy">
+                            {taskObj ? (
+                              <Link href={`/tasks/${taskObj.id}`} className="hover:underline">
+                                {c.code}
+                              </Link>
+                            ) : (
+                              c.code
+                            )}
+                          </td>
+                          <td className="py-2.5 px-2 font-semibold text-charcoal">
+                            {c.customerName}
+                          </td>
+                          <td className="py-2.5 px-2 text-xs">{c.taskTypeLabel}</td>
+                          <td className="py-2.5 px-2">
+                            <PriorityBadge priority={c.priority} />
+                          </td>
+                          <td
+                            className={`py-2.5 px-2 text-xs font-bold ${
+                              c.isOverdue ? 'text-danger' : 'text-dark-grey'
+                            }`}
+                          >
+                            {c.slaLabel}
+                          </td>
+                          <td className="py-2.5 px-2 text-xs">{c.technicianName}</td>
+                          <td className="py-2.5 pl-2 text-right text-xs font-bold text-mid-grey">
+                            {c.ageLabel}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -1334,7 +1458,7 @@ function ReportsContent() {
         <div className="space-y-5">
           <ReportTechPerformanceChart techs={analytics.extendedTechs} />
 
-          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
             <div>
               <h2 className="text-base font-bold text-charcoal">
                 Desempeño Detallado por Técnico
@@ -1343,101 +1467,185 @@ function ReportsContent() {
                 Pulsa en cualquier fila para inspeccionar los partes de ese técnico
               </p>
             </div>
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                  <th className="py-2 pr-3">Técnico</th>
-                  <th className="py-2 px-2 text-center">Totales</th>
-                  <th className="py-2 px-2 text-center">Abiertos</th>
-                  <th className="py-2 px-2 text-center">Cerrados</th>
-                  <th className="py-2 px-2 text-center">Tasa</th>
-                  <th className="py-2 px-2 text-center">Ø Resol.</th>
-                  <th className="py-2 px-2 text-center">SLA %</th>
-                  <th className="py-2 px-2 text-center">Estancados</th>
-                  <th className="py-2 pl-2 text-right">Coste Rep.</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {analytics.extendedTechs.map((row) => (
-                  <tr
-                    key={row.id}
-                    onClick={() =>
-                      openDrilldown(
-                        `Partes de ${row.name}`,
-                        row.taskIds,
-                        `${row.total} parte(s) · Tasa cierre ${row.rate}%`
-                      )
-                    }
-                    className="hover:bg-off-white cursor-pointer"
-                  >
-                    <td className="py-3 pr-3">
-                      <span className="font-bold text-charcoal block">{row.name}</span>
-                      <span className="text-[11px] text-mid-grey">{row.roleLabel}</span>
-                    </td>
-                    <td className="py-3 px-2 text-center font-bold">{row.total}</td>
-                    <td className="py-3 px-2 text-center text-magenta font-bold">{row.open}</td>
-                    <td className="py-3 px-2 text-center font-bold text-success">
-                      {row.completed}
-                    </td>
-                    <td className="py-3 px-2 text-center">{row.rate}%</td>
-                    <td className="py-3 px-2 text-center text-navy font-bold">{row.avgHours}</td>
-                    <td className="py-3 px-2 text-center">
-                      {row.slaCompliancePct !== null ? `${row.slaCompliancePct}%` : '—'}
-                    </td>
-                    <td className="py-3 px-2 text-center">
-                      {row.staleOpenCount > 0 ? (
-                        <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 rounded-xs">
-                          {row.staleOpenCount}
-                        </span>
-                      ) : (
-                        '0'
-                      )}
-                    </td>
-                    <td className="py-3 pl-2 text-right font-bold">
-                      {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
 
-          {base.byCreator.length > 0 && (
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
-              <h2 className="text-base font-bold text-charcoal">
-                Actividad de Apertura por Usuario / Coordinación
-              </h2>
+            <div className="sm:hidden space-y-2">
+              {analytics.extendedTechs.map((row) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() =>
+                    openDrilldown(
+                      `Partes de ${row.name}`,
+                      row.taskIds,
+                      `${row.total} parte(s) · Tasa cierre ${row.rate}%`
+                    )
+                  }
+                  className="w-full text-left p-3 rounded-sm border border-border bg-off-white/40 active:bg-off-white space-y-2 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-charcoal truncate">{row.name}</p>
+                      <p className="text-[11px] text-mid-grey">{row.roleLabel}</p>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <span className="text-xs font-extrabold text-navy block">
+                        {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                      </span>
+                      {row.staleOpenCount > 0 && (
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded-xs">
+                          {row.staleOpenCount} estanc.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px] pt-1 border-t border-border/50">
+                    <div>
+                      <span className="text-mid-grey block">Tot/Ab</span>
+                      <span className="font-bold text-charcoal">
+                        {row.total}/<span className="text-magenta">{row.open}</span>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mid-grey block">Cerr.</span>
+                      <span className="font-bold text-success">
+                        {row.completed} ({row.rate}%)
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mid-grey block">Ø Resol.</span>
+                      <span className="font-bold text-navy">{row.avgHours}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-mid-grey block">SLA</span>
+                      <span className="font-bold text-charcoal">
+                        {row.slaCompliancePct !== null ? `${row.slaCompliancePct}%` : '—'}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="hidden sm:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Usuario creador</th>
-                    <th className="py-2 px-2">Rol</th>
-                    <th className="py-2 px-2 text-center">Partes creados</th>
+                    <th className="py-2 pr-3">Técnico</th>
+                    <th className="py-2 px-2 text-center">Totales</th>
+                    <th className="py-2 px-2 text-center">Abiertos</th>
                     <th className="py-2 px-2 text-center">Cerrados</th>
-                    <th className="py-2 pl-2 text-right">% del total</th>
+                    <th className="py-2 px-2 text-center">Tasa</th>
+                    <th className="py-2 px-2 text-center">Ø Resol.</th>
+                    <th className="py-2 px-2 text-center">SLA %</th>
+                    <th className="py-2 px-2 text-center">Estancados</th>
+                    <th className="py-2 pl-2 text-right">Coste Rep.</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {base.byCreator.map((c) => (
-                    <tr key={c.id}>
-                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{c.name}</td>
-                      <td className="py-2.5 px-2 text-xs text-mid-grey">{c.roleLabel || '—'}</td>
-                      <td className="py-2.5 px-2 text-center font-bold">{c.total}</td>
-                      <td className="py-2.5 px-2 text-center text-success font-bold">
-                        {c.completed}
+                  {analytics.extendedTechs.map((row) => (
+                    <tr
+                      key={row.id}
+                      onClick={() =>
+                        openDrilldown(
+                          `Partes de ${row.name}`,
+                          row.taskIds,
+                          `${row.total} parte(s) · Tasa cierre ${row.rate}%`
+                        )
+                      }
+                      className="hover:bg-off-white cursor-pointer"
+                    >
+                      <td className="py-3 pr-3">
+                        <span className="font-bold text-charcoal block">{row.name}</span>
+                        <span className="text-[11px] text-mid-grey">{row.roleLabel}</span>
                       </td>
-                      <td className="py-2.5 pl-2 text-right font-bold text-navy">{c.pct}%</td>
+                      <td className="py-3 px-2 text-center font-bold">{row.total}</td>
+                      <td className="py-3 px-2 text-center text-magenta font-bold">{row.open}</td>
+                      <td className="py-3 px-2 text-center font-bold text-success">
+                        {row.completed}
+                      </td>
+                      <td className="py-3 px-2 text-center">{row.rate}%</td>
+                      <td className="py-3 px-2 text-center text-navy font-bold">{row.avgHours}</td>
+                      <td className="py-3 px-2 text-center">
+                        {row.slaCompliancePct !== null ? `${row.slaCompliancePct}%` : '—'}
+                      </td>
+                      <td className="py-3 px-2 text-center">
+                        {row.staleOpenCount > 0 ? (
+                          <span className="px-1.5 py-0.5 text-[11px] font-bold bg-amber-100 text-amber-800 rounded-xs">
+                            {row.staleOpenCount}
+                          </span>
+                        ) : (
+                          '0'
+                        )}
+                      </td>
+                      <td className="py-3 pl-2 text-right font-bold">
+                        {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {base.byCreator.length > 0 && (
+            <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
+              <h2 className="text-base font-bold text-charcoal">
+                Actividad de Apertura por Usuario / Coordinación
+              </h2>
+
+              <div className="sm:hidden space-y-2">
+                {base.byCreator.map((c) => (
+                  <div
+                    key={c.id}
+                    className="p-3 rounded-sm border border-border bg-off-white/40 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-charcoal truncate">{c.name}</p>
+                      <p className="text-[11px] text-mid-grey">{c.roleLabel || '—'}</p>
+                    </div>
+                    <div className="text-right text-xs flex-shrink-0">
+                      <p className="font-bold text-charcoal">
+                        {c.total} creados · <span className="text-success">{c.completed} cerr.</span>
+                      </p>
+                      <p className="text-[11px] font-bold text-navy">{c.pct}% del total</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                      <th className="py-2 pr-3">Usuario creador</th>
+                      <th className="py-2 px-2">Rol</th>
+                      <th className="py-2 px-2 text-center">Partes creados</th>
+                      <th className="py-2 px-2 text-center">Cerrados</th>
+                      <th className="py-2 pl-2 text-right">% del total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {base.byCreator.map((c) => (
+                      <tr key={c.id}>
+                        <td className="py-2.5 pr-3 font-semibold text-charcoal">{c.name}</td>
+                        <td className="py-2.5 px-2 text-xs text-mid-grey">{c.roleLabel || '—'}</td>
+                        <td className="py-2.5 px-2 text-center font-bold">{c.total}</td>
+                        <td className="py-2.5 px-2 text-center text-success font-bold">
+                          {c.completed}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-bold text-navy">{c.pct}%</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
       ) : activeTab === 'clients_fleet' ? (
         <div className="space-y-5">
           {/* Top Clientes */}
-          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
             <div>
               <h2 className="text-base font-bold text-charcoal">
                 Actividad y Coste por Cliente ({analytics.extendedCustomers.length})
@@ -1451,50 +1659,93 @@ function ReportsContent() {
                 No hay clientes con partes en el filtro actual.
               </p>
             ) : (
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Cliente</th>
-                    <th className="py-2 px-2">Ciudad</th>
-                    <th className="py-2 px-2 text-center">Total</th>
-                    <th className="py-2 px-2 text-center">Abiertos</th>
-                    <th className="py-2 px-2 text-center">Cerrados</th>
-                    <th className="py-2 px-2 text-center">Máq. Parque</th>
-                    <th className="py-2 pl-2 text-right">Coste Rep.</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+              <>
+                <div className="sm:hidden space-y-2">
                   {analytics.extendedCustomers.slice(0, 25).map((row) => (
-                    <tr
+                    <button
                       key={row.id}
+                      type="button"
                       onClick={() =>
                         openDrilldown(`Partes de ${row.name}`, row.taskIds, row.city || undefined)
                       }
-                      className="hover:bg-off-white cursor-pointer"
+                      className="w-full text-left p-3 rounded-sm border border-border bg-off-white/40 active:bg-off-white space-y-1.5 cursor-pointer"
                     >
-                      <td className="py-2.5 pr-3 font-bold text-charcoal">{row.name}</td>
-                      <td className="py-2.5 px-2 text-xs text-mid-grey">{row.city || '—'}</td>
-                      <td className="py-2.5 px-2 text-center font-bold">{row.total}</td>
-                      <td className="py-2.5 px-2 text-center text-magenta font-bold">{row.open}</td>
-                      <td className="py-2.5 px-2 text-center text-success font-bold">
-                        {row.completed}
-                      </td>
-                      <td className="py-2.5 px-2 text-center text-navy font-bold">
-                        {row.parkMachinesCount}
-                      </td>
-                      <td className="py-2.5 pl-2 text-right font-bold">
-                        {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
-                      </td>
-                    </tr>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-charcoal truncate">{row.name}</p>
+                          <p className="text-[11px] text-mid-grey">{row.city || 'Sin ciudad'}</p>
+                        </div>
+                        <span className="text-xs font-extrabold text-charcoal flex-shrink-0">
+                          {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 border-t border-border/50">
+                        <div>
+                          <span className="text-mid-grey block">Partes</span>
+                          <span className="font-bold text-charcoal">
+                            {row.total} ({row.open} ab.)
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-mid-grey block">Cerrados</span>
+                          <span className="font-bold text-success">{row.completed}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-mid-grey block">Máq. Parque</span>
+                          <span className="font-bold text-navy">{row.parkMachinesCount}</span>
+                        </div>
+                      </div>
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                        <th className="py-2 pr-3">Cliente</th>
+                        <th className="py-2 px-2">Ciudad</th>
+                        <th className="py-2 px-2 text-center">Total</th>
+                        <th className="py-2 px-2 text-center">Abiertos</th>
+                        <th className="py-2 px-2 text-center">Cerrados</th>
+                        <th className="py-2 px-2 text-center">Máq. Parque</th>
+                        <th className="py-2 pl-2 text-right">Coste Rep.</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {analytics.extendedCustomers.slice(0, 25).map((row) => (
+                        <tr
+                          key={row.id}
+                          onClick={() =>
+                            openDrilldown(`Partes de ${row.name}`, row.taskIds, row.city || undefined)
+                          }
+                          className="hover:bg-off-white cursor-pointer"
+                        >
+                          <td className="py-2.5 pr-3 font-bold text-charcoal">{row.name}</td>
+                          <td className="py-2.5 px-2 text-xs text-mid-grey">{row.city || '—'}</td>
+                          <td className="py-2.5 px-2 text-center font-bold">{row.total}</td>
+                          <td className="py-2.5 px-2 text-center text-magenta font-bold">{row.open}</td>
+                          <td className="py-2.5 px-2 text-center text-success font-bold">
+                            {row.completed}
+                          </td>
+                          <td className="py-2.5 px-2 text-center text-navy font-bold">
+                            {row.parkMachinesCount}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right font-bold">
+                            {row.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
 
           {/* Parque de Equipos y Reincidencias */}
           {effectiveScope !== 'project' && (
-            <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+            <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
@@ -1516,22 +1767,12 @@ function ReportsContent() {
                   No se han registrado incidencias CXC/RMA con Nº de Serie en este filtro.
                 </p>
               ) : (
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                      <th className="py-2 pr-3">Nº de Serie</th>
-                      <th className="py-2 px-2">Modelo</th>
-                      <th className="py-2 px-2">Cliente</th>
-                      <th className="py-2 px-2">Estado</th>
-                      <th className="py-2 px-2 text-center">Incidencias</th>
-                      <th className="py-2 px-2 text-right">Últ. Cont. B/N</th>
-                      <th className="py-2 pl-2 text-right">Coste Rep.</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+                <>
+                  <div className="sm:hidden space-y-2">
                     {analytics.equipmentRows.map((eq) => (
-                      <tr
+                      <button
                         key={eq.normalizedSerial}
+                        type="button"
                         onClick={() =>
                           openDrilldown(
                             `${eq.model} · S/N ${eq.serialNumber}`,
@@ -1539,43 +1780,111 @@ function ReportsContent() {
                             eq.customerName
                           )
                         }
-                        className={`cursor-pointer ${
-                          eq.isProblematic ? 'bg-danger/[0.04] hover:bg-danger/10' : 'hover:bg-off-white'
+                        className={`w-full text-left p-3 rounded-sm border space-y-1.5 cursor-pointer ${
+                          eq.isProblematic
+                            ? 'border-danger/30 bg-danger/[0.04] active:bg-danger/10'
+                            : 'border-border bg-off-white/40 active:bg-off-white'
                         }`}
                       >
-                        <td className="py-2.5 pr-3 font-bold text-navy tabular-nums">
-                          {eq.serialNumber}
-                        </td>
-                        <td className="py-2.5 px-2 font-semibold text-charcoal">{eq.model}</td>
-                        <td className="py-2.5 px-2 text-xs text-dark-grey">{eq.customerName}</td>
-                        <td className="py-2.5 px-2 text-xs">
-                          {eq.status === 'external'
-                            ? 'Externa'
-                            : EQUIPMENT_STATUS_META[eq.status]?.label || eq.status}
-                        </td>
-                        <td className="py-2.5 px-2 text-center">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-navy tabular-nums">
+                              S/N {eq.serialNumber}
+                            </p>
+                            <p className="text-sm font-bold text-charcoal truncate">{eq.model}</p>
+                            <p className="text-[11px] text-dark-grey truncate">{eq.customerName}</p>
+                          </div>
                           <span
-                            className={`px-2 py-0.5 text-xs font-extrabold rounded-xs ${
+                            className={`px-2 py-0.5 text-xs font-extrabold rounded-xs flex-shrink-0 ${
                               eq.isProblematic
                                 ? 'bg-danger/15 text-danger'
-                                : 'bg-off-white text-charcoal'
+                                : 'bg-white border border-border text-charcoal'
                             }`}
                           >
-                            {eq.incidentsCount}
+                            {eq.incidentsCount} av.
                           </span>
-                        </td>
-                        <td className="py-2.5 px-2 text-right tabular-nums text-xs">
-                          {eq.latestMeterBw !== null
-                            ? eq.latestMeterBw.toLocaleString('es-ES')
-                            : '—'}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right font-bold tabular-nums">
-                          {eq.estimatedPartsCost.toFixed(2).replace('.', ',')} €
-                        </td>
-                      </tr>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] pt-1 border-t border-border/50">
+                          <span className="text-mid-grey">
+                            {eq.status === 'external'
+                              ? 'Externa'
+                              : EQUIPMENT_STATUS_META[eq.status]?.label || eq.status}{' '}
+                            · B/N{' '}
+                            {eq.latestMeterBw !== null
+                              ? eq.latestMeterBw.toLocaleString('es-ES')
+                              : '—'}
+                          </span>
+                          <span className="font-bold text-charcoal tabular-nums">
+                            {eq.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                          </span>
+                        </div>
+                      </button>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                          <th className="py-2 pr-3">Nº de Serie</th>
+                          <th className="py-2 px-2">Modelo</th>
+                          <th className="py-2 px-2">Cliente</th>
+                          <th className="py-2 px-2">Estado</th>
+                          <th className="py-2 px-2 text-center">Incidencias</th>
+                          <th className="py-2 px-2 text-right">Últ. Cont. B/N</th>
+                          <th className="py-2 pl-2 text-right">Coste Rep.</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {analytics.equipmentRows.map((eq) => (
+                          <tr
+                            key={eq.normalizedSerial}
+                            onClick={() =>
+                              openDrilldown(
+                                `${eq.model} · S/N ${eq.serialNumber}`,
+                                eq.taskIds,
+                                eq.customerName
+                              )
+                            }
+                            className={`cursor-pointer ${
+                              eq.isProblematic ? 'bg-danger/[0.04] hover:bg-danger/10' : 'hover:bg-off-white'
+                            }`}
+                          >
+                            <td className="py-2.5 pr-3 font-bold text-navy tabular-nums">
+                              {eq.serialNumber}
+                            </td>
+                            <td className="py-2.5 px-2 font-semibold text-charcoal">{eq.model}</td>
+                            <td className="py-2.5 px-2 text-xs text-dark-grey">{eq.customerName}</td>
+                            <td className="py-2.5 px-2 text-xs">
+                              {eq.status === 'external'
+                                ? 'Externa'
+                                : EQUIPMENT_STATUS_META[eq.status]?.label || eq.status}
+                            </td>
+                            <td className="py-2.5 px-2 text-center">
+                              <span
+                                className={`px-2 py-0.5 text-xs font-extrabold rounded-xs ${
+                                  eq.isProblematic
+                                    ? 'bg-danger/15 text-danger'
+                                    : 'bg-off-white text-charcoal'
+                                }`}
+                              >
+                                {eq.incidentsCount}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-2 text-right tabular-nums text-xs">
+                              {eq.latestMeterBw !== null
+                                ? eq.latestMeterBw.toLocaleString('es-ES')
+                                : '—'}
+                            </td>
+                            <td className="py-2.5 pl-2 text-right font-bold tabular-nums">
+                              {eq.estimatedPartsCost.toFixed(2).replace('.', ',')} €
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           )}
@@ -1627,7 +1936,7 @@ function ReportsContent() {
             </div>
           </div>
 
-          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
             <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
               <CheckCircle2 size={18} className="text-petrol" /> Productos / Equipos Montados (
               {analytics.installationCompliance.products.length})
@@ -1637,34 +1946,63 @@ function ReportsContent() {
                 No hay productos de instalación registrados en los partes filtrados.
               </p>
             ) : (
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Producto / Equipo</th>
-                    <th className="py-2 px-2 text-center">Partes</th>
-                    <th className="py-2 px-2 text-center">Unidades</th>
-                    <th className="py-2 pl-2">Nº de Serie registrados</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+              <>
+                <div className="sm:hidden space-y-2">
                   {analytics.installationCompliance.products.map((prod) => (
-                    <tr
+                    <button
                       key={prod.name}
+                      type="button"
                       onClick={() =>
                         openDrilldown(`Instalaciones con ${prod.name}`, prod.taskIds)
                       }
-                      className="hover:bg-off-white cursor-pointer"
+                      className="w-full text-left p-3 rounded-sm border border-border bg-off-white/40 active:bg-off-white space-y-1 cursor-pointer"
                     >
-                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{prod.name}</td>
-                      <td className="py-2.5 px-2 text-center">{prod.taskCount}</td>
-                      <td className="py-2.5 px-2 text-center font-bold text-navy">{prod.qty}</td>
-                      <td className="py-2.5 pl-2 text-xs text-mid-grey tabular-nums">
-                        {prod.serialNumbers.length > 0 ? prod.serialNumbers.join(', ') : '—'}
-                      </td>
-                    </tr>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-bold text-charcoal">{prod.name}</p>
+                        <span className="text-xs font-extrabold text-navy flex-shrink-0">
+                          {prod.qty} ud. · {prod.taskCount} p.
+                        </span>
+                      </div>
+                      {prod.serialNumbers.length > 0 && (
+                        <p className="text-[11px] text-mid-grey tabular-nums break-words">
+                          S/N: {prod.serialNumbers.join(', ')}
+                        </p>
+                      )}
+                    </button>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                        <th className="py-2 pr-3">Producto / Equipo</th>
+                        <th className="py-2 px-2 text-center">Partes</th>
+                        <th className="py-2 px-2 text-center">Unidades</th>
+                        <th className="py-2 pl-2">Nº de Serie registrados</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {analytics.installationCompliance.products.map((prod) => (
+                        <tr
+                          key={prod.name}
+                          onClick={() =>
+                            openDrilldown(`Instalaciones con ${prod.name}`, prod.taskIds)
+                          }
+                          className="hover:bg-off-white cursor-pointer"
+                        >
+                          <td className="py-2.5 pr-3 font-semibold text-charcoal">{prod.name}</td>
+                          <td className="py-2.5 px-2 text-center">{prod.taskCount}</td>
+                          <td className="py-2.5 px-2 text-center font-bold text-navy">{prod.qty}</td>
+                          <td className="py-2.5 pl-2 text-xs text-mid-grey tabular-nums">
+                            {prod.serialNumbers.length > 0 ? prod.serialNumbers.join(', ') : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1692,7 +2030,7 @@ function ReportsContent() {
             </div>
           )}
 
-          <div className="bg-white rounded-md shadow-card p-5 border border-border/60 overflow-x-auto space-y-3">
+          <div className="bg-white rounded-md shadow-card p-4 sm:p-5 border border-border/60 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-charcoal flex items-center gap-2">
                 <Package size={18} className="text-magenta" /> Desglose de Productos y Repuestos
@@ -1708,38 +2046,73 @@ function ReportsContent() {
                 No se han registrado repuestos en los partes filtrados.
               </p>
             ) : (
-              <table className="w-full text-left border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-border text-xs uppercase text-mid-grey">
-                    <th className="py-2 pr-3">Producto / Repuesto</th>
-                    <th className="py-2 px-2">Ref.</th>
-                    <th className="py-2 px-2 text-center">Partes</th>
-                    <th className="py-2 px-2 text-center">Unidades</th>
-                    <th className="py-2 px-2 text-right">Coste Ud.</th>
-                    <th className="py-2 pl-2 text-right">Total Est.</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+              <>
+                <div className="sm:hidden space-y-2">
                   {base.consumedParts.map((row) => (
-                    <tr key={`${row.name}-${row.ref || ''}`}>
-                      <td className="py-2.5 pr-3 font-semibold text-charcoal">{row.name}</td>
-                      <td className="py-2.5 px-2 text-xs text-mid-grey">{row.ref || '—'}</td>
-                      <td className="py-2.5 px-2 text-center">{row.taskCount}</td>
-                      <td className="py-2.5 px-2 text-center font-bold text-navy">{row.qty}</td>
-                      <td className="py-2.5 px-2 text-right text-xs">
-                        {row.unitCost !== null
-                          ? `${row.unitCost.toFixed(2).replace('.', ',')} €`
-                          : 'Sin tarifa'}
-                      </td>
-                      <td className="py-2.5 pl-2 text-right font-bold">
-                        {row.estimatedCost !== null
-                          ? `${row.estimatedCost.toFixed(2).replace('.', ',')} €`
-                          : '—'}
-                      </td>
-                    </tr>
+                    <div
+                      key={`${row.name}-${row.ref || ''}`}
+                      className="p-3 rounded-sm border border-border bg-off-white/40 space-y-1"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-charcoal truncate">{row.name}</p>
+                          <p className="text-[11px] text-mid-grey">Ref. {row.ref || '—'}</p>
+                        </div>
+                        <span className="text-xs font-extrabold text-charcoal flex-shrink-0">
+                          {row.estimatedCost !== null
+                            ? `${row.estimatedCost.toFixed(2).replace('.', ',')} €`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-mid-grey">
+                        <span>
+                          {row.qty} ud. en {row.taskCount} parte(s)
+                        </span>
+                        <span>
+                          {row.unitCost !== null
+                            ? `${row.unitCost.toFixed(2).replace('.', ',')} € / ud.`
+                            : 'Sin tarifa'}
+                        </span>
+                      </div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden sm:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-xs uppercase text-mid-grey">
+                        <th className="py-2 pr-3">Producto / Repuesto</th>
+                        <th className="py-2 px-2">Ref.</th>
+                        <th className="py-2 px-2 text-center">Partes</th>
+                        <th className="py-2 px-2 text-center">Unidades</th>
+                        <th className="py-2 px-2 text-right">Coste Ud.</th>
+                        <th className="py-2 pl-2 text-right">Total Est.</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {base.consumedParts.map((row) => (
+                        <tr key={`${row.name}-${row.ref || ''}`}>
+                          <td className="py-2.5 pr-3 font-semibold text-charcoal">{row.name}</td>
+                          <td className="py-2.5 px-2 text-xs text-mid-grey">{row.ref || '—'}</td>
+                          <td className="py-2.5 px-2 text-center">{row.taskCount}</td>
+                          <td className="py-2.5 px-2 text-center font-bold text-navy">{row.qty}</td>
+                          <td className="py-2.5 px-2 text-right text-xs">
+                            {row.unitCost !== null
+                              ? `${row.unitCost.toFixed(2).replace('.', ',')} €`
+                              : 'Sin tarifa'}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right font-bold">
+                            {row.estimatedCost !== null
+                              ? `${row.estimatedCost.toFixed(2).replace('.', ',')} €`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1795,6 +2168,50 @@ function ReportsContent() {
           onClose={() => setDrilldownState(null)}
         />
       )}
+
+      <MobileBottomSheet
+        open={mobileFilterSheetOpen}
+        onClose={() => setMobileFilterSheetOpen(false)}
+        title="Filtros del informe"
+        subtitle={`${filteredTasks.length} parte(s) incluidos`}
+        footer={
+          <div className="flex items-center justify-between gap-2">
+            {hasFilters ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  resetFilters();
+                  setMobileFilterSheetOpen(false);
+                }}
+              >
+                <RotateCcw size={13} /> Limpiar
+              </Button>
+            ) : (
+              <span />
+            )}
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => setMobileFilterSheetOpen(false)}
+            >
+              Ver resultados ({filteredTasks.length})
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {renderPrimaryFilters(
+            'reports-customer-combobox-mobile',
+            'grid grid-cols-1 gap-3'
+          )}
+          <div className="pt-2 border-t border-border/60">
+            {renderSecondaryFilters('grid grid-cols-1 gap-3')}
+          </div>
+        </div>
+      </MobileBottomSheet>
     </div>
   );
 }

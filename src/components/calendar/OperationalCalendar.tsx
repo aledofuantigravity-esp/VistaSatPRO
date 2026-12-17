@@ -16,8 +16,10 @@ import {
   Clock,
   ExternalLink,
   FileDown,
+  Filter,
   Inbox,
   MapPin,
+  Phone,
   Plus,
   Search,
   UserCheck,
@@ -146,6 +148,14 @@ function CalendarEventCard({
     : [];
 
   const optTime = isInstAny ? normalizeOptionalTime(t.scheduled_time) : null;
+
+  const phone = t.site_contact_phone || t.customer?.contact_phone;
+  const fullAddress = [t.site_address || t.customer?.address, t.site_city || t.customer?.city]
+    .filter(Boolean)
+    .join(', ');
+  const mapsUrl = fullAddress
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`
+    : null;
 
   return (
     <div
@@ -343,6 +353,26 @@ function CalendarEventCard({
         >
           Ver ficha <ExternalLink size={11} />
         </Link>
+        {phone && (
+          <a
+            href={`tel:${phone.replace(/\s+/g, '')}`}
+            className="inline-flex items-center gap-1 px-2 py-1.5 bg-white border border-border text-[11px] font-bold text-petrol rounded-xs"
+            title="Llamar al contacto"
+          >
+            <Phone size={11} /> Llamar
+          </a>
+        )}
+        {mapsUrl && (
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 px-2 py-1.5 bg-white border border-border text-[11px] font-bold text-magenta rounded-xs"
+            title="Abrir Maps"
+          >
+            <MapPin size={11} /> Maps
+          </a>
+        )}
       </div>
     </div>
   );
@@ -378,7 +408,8 @@ export function OperationalCalendar({
   const [selectedDayKey, setSelectedDayKey] = useState(() => toLocalDateKey(new Date()));
 
   const [unscheduledOpen, setUnscheduledOpen] = useState(false);
-  const [overdueExpanded, setOverdueExpanded] = useState(true);
+  const [overdueExpanded, setOverdueExpanded] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [scheduleModalState, setScheduleModalState] = useState<{
     task: Task;
     initialDateKey?: string;
@@ -731,8 +762,88 @@ export function OperationalCalendar({
         </div>
       </div>
 
-      {/* 4 KPIs rápidos clicables */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* 4 KPIs rápidos: tira compacta 4 cols en smartphone + tarjetas detalladas en escritorio */}
+      <div className="sm:hidden grid grid-cols-4 gap-1.5">
+        <button
+          type="button"
+          onClick={() =>
+            setCategory((prev) =>
+              prev === 'installations' ? 'all' : 'installations'
+            )
+          }
+          className={`p-2 rounded-xl text-center border transition-all ${
+            category === 'installations'
+              ? 'bg-petrol text-white border-petrol'
+              : 'bg-white text-charcoal border-border'
+          }`}
+        >
+          <p className="text-base font-extrabold leading-none tabular-nums">
+            {kpis.installationsInPeriod}
+          </p>
+          <p className="text-[10px] font-bold uppercase mt-1 truncate opacity-85">
+            Cerradas
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setCategory((prev) => (prev === 'suggested' ? 'all' : 'suggested'))
+          }
+          className={`p-2 rounded-xl text-center border transition-all ${
+            category === 'suggested'
+              ? 'bg-navy text-white border-navy'
+              : 'bg-white text-charcoal border-border'
+          }`}
+        >
+          <p className="text-base font-extrabold leading-none tabular-nums">
+            {kpis.suggestedInPeriod}
+          </p>
+          <p className="text-[10px] font-bold uppercase mt-1 truncate opacity-85">
+            Sugeridas
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setUnscheduledOpen((prev) => !prev)}
+          className={`p-2 rounded-xl text-center border transition-all ${
+            unscheduledOpen
+              ? 'bg-magenta text-white border-magenta'
+              : 'bg-white text-charcoal border-border'
+          }`}
+        >
+          <p className="text-base font-extrabold leading-none tabular-nums">
+            {kpis.unscheduledTotal}
+          </p>
+          <p className="text-[10px] font-bold uppercase mt-1 truncate opacity-85">
+            Sin fecha
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setOverdueExpanded(true);
+            overdueRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className={`p-2 rounded-xl text-center border transition-all ${
+            kpis.overdueCount > 0
+              ? 'bg-danger/10 text-danger border-danger/40'
+              : 'bg-white text-success border-border'
+          }`}
+        >
+          <p className="text-base font-extrabold leading-none tabular-nums">
+            {kpis.overdueCount}
+          </p>
+          <p className="text-[10px] font-bold uppercase mt-1 truncate">
+            Atrasadas
+          </p>
+        </button>
+      </div>
+
+      {/* 4 KPIs rápidos clicables (Escritorio) */}
+      <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
         <button
           type="button"
           onClick={() =>
@@ -973,8 +1084,22 @@ export function OperationalCalendar({
             </h2>
           </div>
 
-          {/* Modos de vista: Mes | Semana | Agenda */}
-          <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white">
+          {/* Modos de vista: Mes | Semana | Agenda + botón Filtros en móvil */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+              aria-expanded={mobileFiltersOpen}
+              className={`sm:hidden inline-flex items-center gap-1 px-2.5 py-1.5 border text-xs font-bold rounded-xs ${
+                mobileFiltersOpen || category !== 'all' || techId !== 'all' || search.trim()
+                  ? 'bg-navy text-white border-navy'
+                  : 'bg-off-white text-charcoal border-border'
+              }`}
+            >
+              <Filter size={13} /> Filtros
+            </button>
+
+            <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white">
             {(
               [
                 { id: 'month', label: 'Mes' },
@@ -995,9 +1120,11 @@ export function OperationalCalendar({
                 {v.label}
               </button>
             ))}
+            </div>
           </div>
         </div>
 
+        <div className={`${mobileFiltersOpen ? 'block' : 'hidden'} sm:block space-y-2.5`}>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {/* Filtro categoría */}
           <div className="inline-flex border border-border rounded-xs overflow-hidden bg-off-white h-[38px]">
@@ -1046,6 +1173,7 @@ export function OperationalCalendar({
             />
             <input
               type="search"
+              enterKeyHint="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar cliente, código, equipo..."
@@ -1106,6 +1234,7 @@ export function OperationalCalendar({
               Vencimiento SLA
             </span>
           )}
+        </div>
         </div>
       </div>
 
@@ -1236,7 +1365,7 @@ export function OperationalCalendar({
                             setSelectedDayKey
                           )
                         }
-                        className={`text-left p-1 sm:p-2 min-h-[62px] sm:min-h-[104px] flex flex-col justify-between transition-colors min-w-0 ${
+                        className={`text-left p-1 sm:p-2 min-h-[46px] sm:min-h-[104px] flex flex-col justify-between transition-colors min-w-0 ${
                           !cell.inCurrentMonth
                             ? 'bg-off-white/60 text-light-grey'
                             : 'bg-white text-charcoal'
@@ -1327,27 +1456,31 @@ export function OperationalCalendar({
                           )}
                         </div>
 
-                        {/* Smartphone: píldoras compactas por color sin overflow */}
-                        <div className="flex flex-wrap items-center gap-0.5 sm:hidden mt-1">
+                        {/* Smartphone: puntos de color limpios estilo mini-calendario nativo */}
+                        <div className="flex flex-wrap items-center gap-1 sm:hidden mt-1">
                           {openInstItems.length > 0 && (
-                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-petrol text-white text-[9px] font-bold">
-                              {openInstItems.length}
-                            </span>
+                            <span
+                              className="w-2 h-2 rounded-full bg-petrol"
+                              title={`${openInstItems.length} inst. cerradas`}
+                            />
                           )}
                           {openSugItems.length > 0 && (
-                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full border border-dashed border-navy bg-navy/10 text-navy text-[9px] font-bold">
-                              {openSugItems.length}
-                            </span>
+                            <span
+                              className="w-2 h-2 rounded-full border border-navy bg-navy/25"
+                              title={`${openSugItems.length} sugeridas`}
+                            />
                           )}
                           {openSlaItems.length > 0 && (
-                            <span className="inline-flex items-center justify-center px-1 min-w-[15px] h-4 rounded-full bg-warning text-white text-[9px] font-bold">
-                              {openSlaItems.length}
-                            </span>
+                            <span
+                              className="w-2 h-2 rounded-full bg-warning"
+                              title={`${openSlaItems.length} vencimientos SLA`}
+                            />
                           )}
                           {completedItems.length > 0 && (
-                            <span className="inline-flex items-center justify-center px-1 min-w-[18px] h-4 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[9px] font-bold">
-                              ✓{completedItems.length}
-                            </span>
+                            <span
+                              className="w-2 h-2 rounded-full bg-emerald-600"
+                              title={`${completedItems.length} completadas`}
+                            />
                           )}
                         </div>
                       </button>

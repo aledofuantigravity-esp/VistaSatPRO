@@ -129,7 +129,8 @@ export function ClientTrackingModal({
       aria-labelledby="client-tracking-modal-title"
     >
       <div
-        className="bg-white w-full sm:max-w-lg rounded-t-xl sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
+        className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col mobile-sheet-enter"
+        style={{ paddingBottom: 'var(--safe-bottom)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-navy text-white px-5 py-3.5 border-b-4 border-magenta flex items-center justify-between gap-2">

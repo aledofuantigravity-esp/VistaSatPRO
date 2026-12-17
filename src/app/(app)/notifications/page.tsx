@@ -32,8 +32,10 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
+import { PullToRefreshIndicator } from '@/components/ui/PullToRefreshIndicator';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { savePushSubscription } from '@/lib/data-service';
 import {
   DEPARTMENT_META,
@@ -218,6 +220,7 @@ function NotificationsContent() {
     () => notifications.filter((n) => n.is_read).length,
     [notifications]
   );
+  const pullRefresh = usePullToRefresh(() => reload());
 
   const visibleNotifications = useMemo(
     () =>
@@ -698,6 +701,12 @@ function NotificationsContent() {
 
   return (
     <div className="p-3.5 sm:p-6 max-w-4xl mx-auto space-y-4">
+      <PullToRefreshIndicator
+        pullDistance={pullRefresh.pullDistance}
+        refreshing={pullRefresh.refreshing}
+        readyToRelease={pullRefresh.readyToRelease}
+      />
+
       {/* Cabecera corporativa */}
       <div className="bg-gradient-to-r from-navy to-petrol text-white rounded-md shadow-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
@@ -946,6 +955,7 @@ function NotificationsContent() {
           />
           <input
             type="search"
+            enterKeyHint="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por parte (VS-...), cliente, técnico o texto..."

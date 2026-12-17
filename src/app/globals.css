@@ -91,6 +91,11 @@
   to   { transform: scaleX(0); }
 }
 
+@keyframes sheet-slide-up {
+  from { transform: translateY(100%); opacity: 0.7; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -142,6 +147,10 @@
   animation: slide-up-fade 0.25s ease-out;
 }
 
+.mobile-sheet-enter {
+  animation: sheet-slide-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .fade-in-up {
   animation: slide-up-fade 0.2s ease-out;
 }
@@ -160,11 +169,21 @@
   animation: toast-progress 5s linear forwards;
 }
 
+@media (max-width: 639px) {
+  /* Refuerzo de contraste para lectura a plena luz del día en smartphone */
+  :root {
+    --color-mid-grey: #4F5660;
+    --color-light-grey: #6C737E;
+    --color-border: #D5D9DF;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .badge-urgent,
   .notif-bell-ring,
   .notif-badge-glow,
   .notif-toast-progress,
+  .mobile-sheet-enter,
   .fade-in-up {
     animation: none !important;
   }

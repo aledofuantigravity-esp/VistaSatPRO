@@ -13,6 +13,7 @@ import {
   FileText,
   Gauge,
   History,
+  Loader2,
   MessageSquare,
   PackagePlus,
   Pencil,
@@ -43,6 +44,7 @@ import { TaskMaterialsSection } from '@/components/tasks/TaskMaterialsSection';
 import { TaskResolutionSection } from '@/components/tasks/TaskResolutionSection';
 import { TaskTechnicalNotesSection } from '@/components/tasks/TaskTechnicalNotesSection';
 import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/Badge';
 
 const FinishInstallationModal = dynamic(
   () =>
@@ -125,6 +127,11 @@ import {
   SECTION_ANCHOR_IDS,
   type TaskDetailSectionKey,
 } from '@/lib/task-layout';
+import {
+  getMobileTabForSection,
+  MOBILE_TASK_TAB_META,
+  type MobileTaskTab,
+} from '@/lib/mobile-task-tabs';
 import {
   canEditTaskOperationalSections,
   extractTechnicalNotes,
@@ -218,8 +225,22 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   const [mobileSectionOverrides, setMobileSectionOverrides] = useState<
     Partial<Record<TaskDetailSectionKey, boolean>>
   >({});
+  const [mobileTab, setMobileTab] = useState<MobileTaskTab>('work');
+  const [showStickyMiniHeader, setShowStickyMiniHeader] = useState(false);
+  const [uploadingQuickPhoto, setUploadingQuickPhoto] = useState(false);
+  const quickCameraInputRef = useRef<HTMLInputElement | null>(null);
   const suppressReloadRef = useRef(false);
   const activeTaskIdRef = useRef(taskId);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onScroll = () => {
+      const next = window.scrollY > 180;
+      setShowStickyMiniHeader((prev) => (prev !== next ? next : prev));
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -870,11 +891,10 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
     }
     if (key === 'description') return true;
     if (key === 'installation_products') return true;
-    if (key === 'comments') return comments.length > 0;
-    if (taskType === 'rma_incident' && key === 'gallery') return true;
+    if (key === 'comments' || key === 'technical_notes') return true;
+    if (key === 'gallery' || key === 'resolution' || key === 'materials') return true;
     if (taskType === 'cxc_incident' && key === 'cxc_meters') return true;
     if (taskType === 'installation' && key === 'installation_workflow') return true;
-    if (taskType === 'task' && key === 'technical_notes') return true;
     return false;
   };
 
@@ -884,12 +904,45 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
   };
 
   const jumpToSection = (key: TaskDetailSectionKey, anchorId: string) => {
+    setMobileTab(getMobileTabForSection(key));
     setMobileSectionOverrides((prev) => ({ ...prev, [key]: true }));
     setTimeout(() => {
       document
         .getElementById(anchorId)
         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 30);
+  };
+
+  const handleQuickMobilePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !task || !profile || isDeleted) return;
+    setUploadingQuickPhoto(true);
+    try {
+      const res = await uploadTaskAttachment(task.id, file, undefined, profile, {
+        kind: 'photo',
+      });
+      setMobileTab('media');
+      setMobileSectionOverrides((prev) => ({ ...prev, gallery: true }));
+      if (res.offlineQueued) {
+        showTempMessage('Sin conexión: foto guardada para subir al recuperar señal.');
+      } else {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('vistasat:toast', {
+              detail: { message: 'Fotografía añadida al parte' },
+            })
+          );
+        }
+        await load(true);
+      }
+    } catch (err) {
+      showTempMessage(
+        err instanceof Error ? err.message : 'No se pudo subir la fotografía.'
+      );
+    } finally {
+      setUploadingQuickPhoto(false);
+    }
   };
 
   const technicalNotesCount = extractTechnicalNotes(
@@ -952,6 +1005,34 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         </div>
       )}
 
+      {showStickyMiniHeader && (
+        <div
+          className="sm:hidden fixed left-0 right-0 z-20 bg-white/95 backdrop-blur-xs border-b border-border shadow-nav px-3 py-2 flex items-center justify-between gap-2"
+          style={{ top: 'calc(56px + var(--safe-top))' }}
+        >
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="text-[11px] font-extrabold text-navy tracking-wider uppercase flex-shrink-0">
+              {task.code}
+            </span>
+            <span className="text-xs font-bold text-charcoal truncate">
+              {task.customer?.name || 'Cliente'}
+            </span>
+          </div>
+          {!isDeleted ? (
+            <button
+              type="button"
+              onClick={() => setShowStatusSheet(true)}
+              className="flex-shrink-0"
+              aria-label="Cambiar estado del parte"
+            >
+              <StatusBadge status={task.status} />
+            </button>
+          ) : (
+            <StatusBadge status={task.status} />
+          )}
+        </div>
+      )}
+
       <TaskHeaderSection
         task={task}
         taskType={taskType}
@@ -975,24 +1056,66 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         onChangePriority={(prio) => void handleChangePriority(prio)}
       />
 
-      <TaskDatesSummarySection task={task} />
+      {/* Selector de 3 pestañas en Smartphone: reduce drásticamente el scroll vertical */}
+      <div
+        className="sm:hidden grid grid-cols-3 gap-1 p-1 bg-white rounded-xl border border-border shadow-card"
+        role="tablist"
+        aria-label="Secciones del parte"
+      >
+        {MOBILE_TASK_TAB_META.map((tab) => {
+          const active = mobileTab === tab.id;
+          const badgeCount =
+            tab.id === 'communication'
+              ? comments.length + technicalNotesCount
+              : tab.id === 'media'
+              ? attachments.length
+              : 0;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobileTab(tab.id)}
+              className={`py-2 px-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                active ? 'bg-navy text-white shadow-xs' : 'text-mid-grey hover:text-charcoal'
+              }`}
+            >
+              <span className="truncate">{tab.label}</span>
+              {badgeCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
+                    active ? 'bg-magenta text-white' : 'bg-off-white text-navy border border-border'
+                  }`}
+                >
+                  {badgeCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-      {taskType === 'installation' && (
-        <div id="sec-installation-schedule" className="scroll-mt-24">
-          <InstallationScheduleSection
-            task={task}
-            currentUser={profile}
-            isDeleted={isDeleted}
-            onChanged={() => load(true)}
-            onFeedback={showTempMessage}
-          />
-        </div>
-      )}
+      <div className={mobileTab === 'work' ? 'space-y-3 sm:space-y-5' : 'hidden sm:block sm:space-y-5'}>
+        <TaskDatesSummarySection task={task} />
 
-      {/* Índice rápido clicable: 1 fila deslizable en móvil, envolvente en escritorio */}
+        {taskType === 'installation' && (
+          <div id="sec-installation-schedule" className="scroll-mt-24">
+            <InstallationScheduleSection
+              task={task}
+              currentUser={profile}
+              isDeleted={isDeleted}
+              onChanged={() => load(true)}
+              onFeedback={showTempMessage}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Índice rápido clicable en escritorio */}
       <nav
         aria-label="Acceso rápido a secciones del parte"
-        className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 px-0.5 overflow-x-auto no-scrollbar pb-0.5"
+        className="hidden sm:flex flex-wrap items-center gap-1.5 px-0.5 pb-0.5"
       >
         {getTaskQuickNavItems(taskType, task.department).map((item) => (
           <button
@@ -1317,11 +1440,14 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
         return getTaskSectionOrder(taskType).map((sectionKey) => {
           const content = renderSection(sectionKey);
           if (!content) return null;
+          const visibleOnMobile = getMobileTabForSection(sectionKey) === mobileTab;
           return (
             <div
               key={sectionKey}
               id={SECTION_ANCHOR_IDS[sectionKey]}
-              className="scroll-mt-28 sm:scroll-mt-20"
+              className={`scroll-mt-28 sm:scroll-mt-20 ${
+                visibleOnMobile ? 'block' : 'hidden sm:block'
+              }`}
             >
               {content}
             </div>
@@ -1332,13 +1458,37 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
       {/* Barra inferior contextual fija en móvil (sustituye la tab bar global dentro de la ficha) */}
       {!isDeleted && (
         <div
-          className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-border shadow-nav px-3 pt-2.5 flex items-center gap-2"
+          className="sm:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-xs border-t border-border shadow-nav px-2.5 pt-2 flex items-center gap-1.5"
           style={{ paddingBottom: 'max(0.625rem, var(--safe-bottom))' }}
         >
+          <input
+            ref={quickCameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => void handleQuickMobilePhoto(e)}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            disabled={uploadingQuickPhoto}
+            onClick={() => quickCameraInputRef.current?.click()}
+            aria-label="Hacer foto rápida"
+            title="Hacer foto rápida"
+            className="px-2.5 py-2.5 rounded-lg border border-border bg-off-white text-magenta text-xs font-bold inline-flex items-center justify-center min-h-[42px] min-w-[42px] disabled:opacity-50"
+          >
+            {uploadingQuickPhoto ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Camera size={16} />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => setShowSignatureModal(true)}
-            className="px-3 py-2.5 rounded-lg border border-border bg-off-white text-navy text-xs font-bold inline-flex items-center gap-1.5 min-h-[42px]"
+            className="px-2.5 py-2.5 rounded-lg border border-border bg-off-white text-navy text-xs font-bold inline-flex items-center gap-1 min-h-[42px]"
           >
             <PenTool size={14} />
             <span>{task.client_signature_url ? 'Firma ✓' : 'Firma'}</span>
@@ -1348,7 +1498,7 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
             type="button"
             disabled={Boolean(generatingPdfVariant)}
             onClick={() => setShowPdfModal(true)}
-            className="px-3 py-2.5 rounded-lg border border-navy text-navy bg-white text-xs font-bold inline-flex items-center gap-1.5 min-h-[42px] disabled:opacity-50"
+            className="px-2.5 py-2.5 rounded-lg border border-navy text-navy bg-white text-xs font-bold inline-flex items-center gap-1 min-h-[42px] disabled:opacity-50"
           >
             <FileDown size={14} />
             <span>PDF</span>

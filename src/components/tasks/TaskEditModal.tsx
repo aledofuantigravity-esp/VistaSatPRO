@@ -335,7 +335,8 @@ export function TaskEditModal({
       onClick={handleRequestClose}
     >
       <div
-        className="bg-white w-full sm:max-w-lg rounded-t-lg sm:rounded-lg p-5 space-y-4 max-h-[90dvh] overflow-y-auto"
+        className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-lg p-5 space-y-4 max-h-[90dvh] overflow-y-auto mobile-sheet-enter"
+        style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-2 border-b border-border">

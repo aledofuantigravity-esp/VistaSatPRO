@@ -8,6 +8,7 @@ import {
   ArrowRight,
   BarChart3,
   Bell,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -21,8 +22,10 @@ import { DashboardNotificationsWidget } from '@/components/dashboard/DashboardNo
 import { DashboardOperationalLists } from '@/components/dashboard/DashboardOperationalLists';
 import { KpiDrilldownPanel } from '@/components/dashboard/KpiDrilldownPanel';
 import { Button } from '@/components/ui/Button';
+import { PullToRefreshIndicator } from '@/components/ui/PullToRefreshIndicator';
 import { useAuth } from '@/hooks/useAuth';
 import { useNotifications } from '@/hooks/useNotifications';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { listTasks } from '@/lib/data-service';
 import {
   filterTasksByDepartmentScope,
@@ -122,6 +125,7 @@ export default function DashboardPage() {
   }, [loadData]);
 
   const isCoord = profile?.role === 'admin' || profile?.role === 'coordinator';
+  const pullRefresh = usePullToRefresh(() => loadData(true));
 
   const scopedTasks = useMemo(() => {
     if (!profile) return [];
@@ -202,9 +206,15 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="p-3 sm:p-6 space-y-3.5 sm:space-y-5 max-w-7xl mx-auto overflow-x-hidden">
+    <div className="p-3 sm:p-6 space-y-3 sm:space-y-5 max-w-7xl mx-auto overflow-x-hidden">
+      <PullToRefreshIndicator
+        pullDistance={pullRefresh.pullDistance}
+        refreshing={pullRefresh.refreshing}
+        readyToRelease={pullRefresh.readyToRelease}
+      />
+
       {/* Cabecera Ejecutiva / Operativa */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-navy to-petrol text-white rounded-xl sm:rounded-md shadow-card p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="relative overflow-hidden bg-gradient-to-r from-navy to-petrol text-white rounded-xl sm:rounded-md shadow-card p-3 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-4 min-w-0">
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(207,9,94,0.22),transparent_55%)] pointer-events-none"
@@ -263,6 +273,43 @@ export default function DashboardPage() {
             </>
           )}
         </div>
+      </div>
+
+      {/* 4 accesos rápidos de 1 toque en Smartphone */}
+      <div className="sm:hidden grid grid-cols-4 gap-1.5">
+        <Link
+          href="/tasks/new"
+          className="bg-magenta text-white rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 shadow-card text-[10px] font-bold active:scale-95 transition-transform"
+        >
+          <PlusCircle size={15} />
+          <span className="truncate">+ Parte</span>
+        </Link>
+        <Link
+          href="/tasks"
+          className="bg-white text-navy border border-border rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 shadow-card text-[10px] font-bold active:scale-95 transition-transform"
+        >
+          <Wrench size={15} className="text-navy" />
+          <span className="truncate">Tareas</span>
+        </Link>
+        <Link
+          href={isCoord ? '/calendar' : '/installations'}
+          className="bg-white text-navy border border-border rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 shadow-card text-[10px] font-bold active:scale-95 transition-transform"
+        >
+          <CalendarDays size={15} className="text-petrol" />
+          <span className="truncate">{isCoord ? 'Agenda' : 'Instalac.'}</span>
+        </Link>
+        <Link
+          href="/notifications"
+          className="relative bg-white text-navy border border-border rounded-xl py-2 px-1 flex flex-col items-center justify-center gap-1 shadow-card text-[10px] font-bold active:scale-95 transition-transform"
+        >
+          <Bell size={15} className={unreadCount > 0 ? 'text-magenta' : 'text-navy'} />
+          <span className="truncate">Avisos</span>
+          {unreadCount > 0 && (
+            <span className="absolute top-1 right-1.5 px-1 min-w-[16px] h-4 rounded-full bg-magenta text-white text-[9px] font-extrabold flex items-center justify-center leading-none">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </Link>
       </div>
 
       {/* Selector segmentado móvil: Operativa | Gráficas (solo Coordinador/Admin) */}

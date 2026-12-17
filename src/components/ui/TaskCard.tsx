@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Calendar, Camera, Clock, MapPin, Phone, Wrench, ChevronRight } from 'lucide-react';
+import { Calendar, Camera, ChevronDown, Clock, MapPin, Phone, Wrench, ChevronRight } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from './Badge';
 import { UserAvatar } from './UserAvatar';
 import { prefetchTaskDetail } from '@/lib/data-service';
@@ -38,6 +38,7 @@ interface TaskCardProps {
   dateContext?: TaskListTab;
   compactMobile?: boolean;
   showDepartment?: boolean;
+  onQuickStatus?: (task: Task) => void;
   footer?: React.ReactNode;
 }
 
@@ -49,6 +50,7 @@ export const TaskCard = memo(function TaskCard({
   dateContext = 'open',
   compactMobile = false,
   showDepartment = false,
+  onQuickStatus,
   footer,
 }: TaskCardProps) {
   const prefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -263,7 +265,24 @@ export const TaskCard = memo(function TaskCard({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-border">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <StatusBadge status={task.status} />
+              {onQuickStatus && dateContext !== 'trash' ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onQuickStatus(task);
+                  }}
+                  title="Cambiar estado rápidamente"
+                  aria-label={`Cambiar estado del parte ${task.code}`}
+                  className="inline-flex items-center gap-1 rounded-sm hover:ring-2 hover:ring-navy/20 active:scale-95 transition-all cursor-pointer"
+                >
+                  <StatusBadge status={task.status} />
+                  <ChevronDown size={12} className="text-navy -ml-0.5" />
+                </button>
+              ) : (
+                <StatusBadge status={task.status} />
+              )}
               <span className="text-[11px] font-semibold text-mid-grey truncate tabular-nums">
                 {contextDateBadge}
               </span>

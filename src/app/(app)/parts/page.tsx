@@ -661,6 +661,7 @@ function PartsCatalogContent() {
             <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
             <input
               type="search"
+              enterKeyHint="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar producto o servicio por nombre, referencia o categoría..."
@@ -952,6 +953,7 @@ function PartsCatalogContent() {
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     step="0.01"
                     value={unitCost}
@@ -991,14 +993,15 @@ function PartsCatalogContent() {
       {/* ── MODAL FICHA 360° PRODUCTO / SERVICIO ──────────────────────────────── */}
       {selectedPart && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-2 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-5"
           onClick={closePartDetail}
           role="dialog"
           aria-modal="true"
           aria-labelledby="part-360-title"
         >
           <div
-            className="w-full max-w-4xl max-h-[92vh] bg-white border border-border rounded-md shadow-elevated flex flex-col overflow-hidden"
+            className="w-full max-w-4xl max-h-[92dvh] bg-white border border-border rounded-t-2xl sm:rounded-md shadow-elevated flex flex-col overflow-hidden mobile-sheet-enter"
+            style={{ paddingBottom: 'var(--safe-bottom)' }}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Cabecera azul corporativa */}

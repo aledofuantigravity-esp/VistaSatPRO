@@ -741,6 +741,7 @@ function CustomersContent() {
               <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey" />
               <input
                 type="search"
+                enterKeyHint="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar cliente por nombre, CIF, ciudad..."
@@ -1164,7 +1165,8 @@ function CustomersContent() {
           onClick={closeCustomerDetail}
         >
           <div
-            className="bg-white w-full sm:max-w-3xl rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col"
+            className="bg-white w-full sm:max-w-3xl rounded-t-2xl sm:rounded-lg shadow-elevated overflow-hidden max-h-[92dvh] flex flex-col mobile-sheet-enter"
+            style={{ paddingBottom: 'var(--safe-bottom)' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-navy text-white px-5 py-4 flex items-center justify-between gap-3">
@@ -1717,6 +1719,7 @@ function CustomersContent() {
                   </label>
                   <input
                     type="tel"
+                    inputMode="tel"
                     value={contactPhone}
                     onChange={(e) => setContactPhone(e.target.value)}
                     className="w-full px-3 py-2 bg-bg-input border border-border text-charcoal"

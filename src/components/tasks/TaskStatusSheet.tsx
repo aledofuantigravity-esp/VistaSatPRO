@@ -20,7 +20,8 @@ export function TaskStatusSheet({
       onClick={onClose}
     >
       <div
-        className="bg-white w-full sm:max-w-md rounded-t-lg sm:rounded-lg p-5 space-y-3"
+        className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-lg p-5 space-y-3 mobile-sheet-enter"
+        style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom))' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-2 border-b border-border">

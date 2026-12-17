@@ -10,6 +10,8 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -43,6 +45,7 @@ import { SWUpdateBanner } from '@/components/pwa/SWUpdateBanner';
 import { InstallBanner } from '@/components/pwa/InstallBanner';
 import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { BackToTopButton } from '@/components/ui/BackToTopButton';
 import { NotificationToast } from '@/components/ui/NotificationToast';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { NotificationsPopover } from '@/components/layout/NotificationsPopover';
@@ -96,8 +99,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
+  const [mobileScopeOpen, setMobileScopeOpen] = useState(false);
+  const [microToast, setMicroToast] = useState<string | null>(null);
   const mobileBellRef = useRef<HTMLButtonElement | null>(null);
   const desktopBellRef = useRef<HTMLButtonElement | null>(null);
+  const microToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const onMicroToast = (ev: Event) => {
+      const msg = (ev as CustomEvent<{ message?: string }>).detail?.message;
+      if (!msg) return;
+      setMicroToast(msg);
+      if (microToastTimerRef.current) clearTimeout(microToastTimerRef.current);
+      microToastTimerRef.current = setTimeout(() => setMicroToast(null), 2600);
+    };
+    window.addEventListener('vistasat:toast', onMicroToast);
+    return () => {
+      window.removeEventListener('vistasat:toast', onMicroToast);
+      if (microToastTimerRef.current) clearTimeout(microToastTimerRef.current);
+    };
+  }, []);
 
   const redirectedRef = useRef(false);
 
@@ -411,14 +432,68 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             minHeight: 'calc(56px + var(--safe-top))',
           }}
         >
-          <div className="flex items-center gap-2">
-            <Link href="/dashboard">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Link href="/dashboard" className="flex-shrink-0">
               <BrandLogo variant="light" />
             </Link>
-            {userDeptMeta && (
-              <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-[2px] bg-[#F4F4F4] text-navy-dark border border-border">
-                {userDeptMeta.label}
-              </span>
+            {isAdmin ? (
+              <div className="relative flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setMobileScopeOpen((prev) => !prev)}
+                  aria-expanded={mobileScopeOpen}
+                  aria-label="Cambiar ámbito de departamento"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wide text-white ${
+                    adminDepartmentScope === 'project'
+                      ? 'bg-petrol'
+                      : adminDepartmentScope === 'tech'
+                      ? 'bg-plum'
+                      : 'bg-navy'
+                  }`}
+                >
+                  <span>
+                    {scopeOptions.find((o) => o.value === adminDepartmentScope)?.label ||
+                      'Global'}
+                  </span>
+                  <ChevronDown size={11} />
+                </button>
+                {mobileScopeOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setMobileScopeOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute left-0 top-8 z-50 w-36 bg-white border border-border rounded-lg shadow-elevated py-1 text-xs">
+                      {scopeOptions.map((opt) => {
+                        const active = adminDepartmentScope === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setAdminDepartmentScope(opt.value);
+                              setMobileScopeOpen(false);
+                            }}
+                            className={`w-full text-left px-3 py-2 flex items-center justify-between font-bold ${
+                              active ? 'bg-navy/5 text-navy' : 'text-charcoal hover:bg-off-white'
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {active && <Check size={13} className="text-magenta" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              userDeptMeta && (
+                <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded-[2px] bg-[#F4F4F4] text-navy-dark border border-border">
+                  {userDeptMeta.label}
+                </span>
+              )
             )}
           </div>
 
@@ -467,38 +542,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </header>
-
-        {/* Franja móvil de ámbito centrada para Administrador (Global / Tech / Project) */}
-        {isAdmin && (
-          <div className="lg:hidden bg-[#F4F4F4] border-b border-border px-3 py-1 flex items-center justify-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-mid-grey">
-              Ámbito
-            </span>
-            <div className="inline-flex rounded-[3px] border border-border bg-white p-0.5 gap-0.5">
-              {scopeOptions.map((opt) => {
-                const active = adminDepartmentScope === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setAdminDepartmentScope(opt.value)}
-                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-[2px] transition-colors ${
-                      active
-                        ? opt.value === 'project'
-                          ? 'bg-petrol text-white'
-                          : opt.value === 'tech'
-                          ? 'bg-plum text-white'
-                          : 'bg-navy text-white'
-                        : 'text-mid-grey hover:text-charcoal'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Cabecera superior escritorio estilo shop.vistalegre.com */}
         <div className="hidden lg:flex sticky top-0 z-20 h-16 bg-white border-b border-border px-6 items-center justify-between gap-6">
@@ -775,6 +818,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onDismiss={dismissToast}
         onMarkRead={markRead}
       />
+      {!hideMobileTabBar && <BackToTopButton />}
+      {microToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-24 lg:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full bg-charcoal text-white text-xs font-bold shadow-elevated flex items-center gap-2 toast-enter pointer-events-none"
+        >
+          <Check size={14} className="text-emerald-400" />
+          <span>{microToast}</span>
+        </div>
+      )}
       <InstallBanner />
       <InstallGuideSheet />
     </div>

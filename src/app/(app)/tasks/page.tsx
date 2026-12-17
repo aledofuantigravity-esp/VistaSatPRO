@@ -23,8 +23,11 @@ import {
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { PullToRefreshIndicator } from '@/components/ui/PullToRefreshIndicator';
 import { TaskCard } from '@/components/ui/TaskCard';
+import { TaskStatusSheet } from '@/components/tasks/TaskStatusSheet';
 import { useAuth } from '@/hooks/useAuth';
+import { usePullToRefresh } from '@/hooks/usePullToRefresh';
 import { downloadCsv } from '@/lib/csv';
 import {
   DEFAULT_STALE_TASK_DAYS,
@@ -33,7 +36,7 @@ import {
   isTaskStale,
   type DashboardKpiFilter,
 } from '@/lib/dashboard-helpers';
-import { bulkUpdateTasks, listProfiles, listTasks } from '@/lib/data-service';
+import { bulkUpdateTasks, listProfiles, listTasks, updateTaskStatus } from '@/lib/data-service';
 import {
   DEPARTMENT_META,
   filterProfilesByDepartmentScope,
@@ -75,6 +78,7 @@ import {
   type Profile,
   type Task,
   type TaskPriority,
+  type TaskStatus,
   type TaskType,
 } from '@/types/database';
 
@@ -142,6 +146,40 @@ function TasksContent() {
 
   const isCoord = profile?.role === 'admin' || profile?.role === 'coordinator';
 
+  const handleQuickStatusChange = async (nextStatus: TaskStatus) => {
+    if (!quickStatusTask || !profile) return;
+    const target = quickStatusTask;
+    setQuickStatusTask(null);
+    if (normalizeTaskStatus(target.status) === nextStatus) return;
+
+    setTasks((prev) =>
+      prev.map((item) => (item.id === target.id ? { ...item, status: nextStatus } : item))
+    );
+    try {
+      const res = await updateTaskStatus(target.id, nextStatus, profile);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('vistasat:toast', {
+            detail: {
+              message: res.offlineQueued
+                ? `${target.code}: estado en cola offline`
+                : `${target.code}: estado actualizado`,
+            },
+          })
+        );
+      }
+      if (!res.offlineQueued) {
+        await load(true);
+      }
+    } catch (err) {
+      setFeedbackBanner(
+        err instanceof Error ? err.message : 'No se pudo cambiar el estado del parte.'
+      );
+      setTimeout(() => setFeedbackBanner(null), 4000);
+      await load(true);
+    }
+  };
+
   const [tab, setTab] = useState<TaskListTab>('open');
   const [typeFilter, setTypeFilter] = useState<TaskType | 'all'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'in_progress'>('all');
@@ -159,6 +197,7 @@ function TasksContent() {
   const [showFilters, setShowFilters] = useState(false);
   const [mobileFilterSheetOpen, setMobileFilterSheetOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickStatusTask, setQuickStatusTask] = useState<Task | null>(null);
   const [mobileDensity, setMobileDensity] = useState<'compact' | 'detailed'>('compact');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -250,6 +289,8 @@ function TasksContent() {
     },
     [profileId, profileRole, profileDepartment, isCoord]
   );
+
+  const pullRefresh = usePullToRefresh(() => load(true));
 
   useEffect(() => {
     const t = setTimeout(() => void load(), 0);
@@ -762,6 +803,12 @@ function TasksContent() {
 
   return (
     <div className="p-3 sm:p-6 space-y-3 sm:space-y-4">
+      <PullToRefreshIndicator
+        pullDistance={pullRefresh.pullDistance}
+        refreshing={pullRefresh.refreshing}
+        readyToRelease={pullRefresh.readyToRelease}
+      />
+
       {feedbackBanner && (
         <div className="p-3 bg-navy text-white text-xs font-bold border-l-4 border-magenta shadow-card">
           {feedbackBanner}
@@ -975,7 +1022,8 @@ function TasksContent() {
             className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey"
           />
           <input
-            type="text"
+            type="search"
+            enterKeyHint="search"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -1696,6 +1744,7 @@ function TasksContent() {
               selectable={canBulkAct}
               selected={selectedIds.has(t.id)}
               onToggleSelect={() => toggleSelect(t.id)}
+              onQuickStatus={tab === 'open' ? (item) => setQuickStatusTask(item) : undefined}
             />
           ))}
         </div>
@@ -2037,6 +2086,13 @@ function TasksContent() {
             </div>
           </div>
         </div>
+      )}
+      {quickStatusTask && (
+        <TaskStatusSheet
+          currentStatus={normalizeTaskStatus(quickStatusTask.status)}
+          onClose={() => setQuickStatusTask(null)}
+          onSelectStatus={(nextStatus) => void handleQuickStatusChange(nextStatus)}
+        />
       )}
     </div>
   );
