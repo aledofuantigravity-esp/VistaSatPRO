@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   canEditTaskOperationalSections,
@@ -392,5 +394,17 @@ describe('task-notes helpers', () => {
 
     const audit = getLastResolutionAudit(task, history);
     expect(audit?.authorName).toBe('Carlos Mendoza (Admin)');
+  });
+
+  it('evita consultas PostgREST ambiguas actor:profiles(...) sin FK explícita en task_history', () => {
+    const tasksServicePath = path.resolve(
+      process.cwd(),
+      'src/lib/services/tasks.ts'
+    );
+    const src = fs.readFileSync(tasksServicePath, 'utf8');
+    // Tras la migración 0039, task_history tiene FK actor_id y deleted_by hacia profiles,
+    // por lo que actor:profiles( sin !task_history_actor_id_fkey falla con PGRST201.
+    expect(src).not.toMatch(/actor:profiles\(/);
+    expect(src).toContain('actor:profiles!task_history_actor_id_fkey(');
   });
 });

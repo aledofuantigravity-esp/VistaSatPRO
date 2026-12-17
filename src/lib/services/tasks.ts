@@ -366,7 +366,7 @@ export async function getTaskDetail(
         .single(),
       supabase
         .from('task_history')
-        .select('*, actor:profiles(id, full_name, role, avatar_url)')
+        .select('*, actor:profiles!task_history_actor_id_fkey(id, full_name, role, avatar_url)')
         .eq('task_id', taskId)
         .is('deleted_at', null)
         .order('created_at', { ascending: false }),
@@ -387,7 +387,19 @@ export async function getTaskDetail(
 
     const taskData = taskRes.data as Task;
     taskData.status = normalizeTaskStatus(taskData.status);
-    const historyData = (histRes.data || []) as TaskHistoryItem[];
+    let historyData = (histRes.data || []) as TaskHistoryItem[];
+    if (histRes.error) {
+      captureMonitoringError(histRes.error, { scope: 'getTaskDetail.history', taskId });
+      const fallbackHist = await supabase
+        .from('task_history')
+        .select('*')
+        .eq('task_id', taskId)
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false });
+      if (!fallbackHist.error && fallbackHist.data) {
+        historyData = fallbackHist.data as TaskHistoryItem[];
+      }
+    }
     const rawAttachments = (attRes.data || []) as Attachment[];
     const commentsData = commentsRes.error
       ? []
@@ -875,7 +887,7 @@ export async function updateTaskNote(
     .eq('id', noteId)
     .eq('task_id', taskId)
     .eq('event_type', 'note_added')
-    .select('*, actor:profiles(id, full_name, role)')
+    .select('*, actor:profiles!task_history_actor_id_fkey(id, full_name, role)')
     .maybeSingle();
 
   if (error) {
@@ -1864,7 +1876,7 @@ export async function globalSearch(
           supabase
             .from('task_history')
             .select(
-              'id, task_id, note, created_at, actor:profiles(full_name, role), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
+              'id, task_id, note, created_at, actor:profiles!task_history_actor_id_fkey(full_name, role), task:tasks!inner(id, code, deleted_at, department, assigned_to, created_by, customer:customers(name))'
             )
             .eq('event_type', 'note_added')
             .is('deleted_at', null)

@@ -219,6 +219,45 @@ export async function POST(
     );
   }
 
+  try {
+    const auditEntry =
+      action === 'disable'
+        ? {
+            old_value: 'enabled',
+            new_value: 'disabled',
+            note: 'Enlace público de seguimiento desactivado',
+          }
+        : action === 'regenerate'
+        ? {
+            old_value: 'previous_token',
+            new_value: 'regenerated',
+            note: 'Enlace público de seguimiento regenerado (el enlace anterior quedó invalidado)',
+          }
+        : taskRow.tracking_token
+        ? {
+            old_value: 'disabled',
+            new_value: 'enabled',
+            note: 'Enlace público de seguimiento reactivado para el cliente',
+          }
+        : {
+            old_value: null,
+            new_value: 'enabled',
+            note: 'Enlace público de seguimiento generado para el cliente',
+          };
+
+    await supabaseAdmin.from('task_history').insert({
+      task_id: id,
+      actor_id: user.id,
+      event_type: 'field_updated',
+      field_name: 'client_tracking',
+      old_value: auditEntry.old_value,
+      new_value: auditEntry.new_value,
+      note: auditEntry.note,
+    });
+  } catch (auditErr) {
+    captureMonitoringError(auditErr, { scope: 'taskTrackingAudit', taskId: id, action });
+  }
+
   return NextResponse.json(
     {
       tracking_token: updated.tracking_token ?? null,

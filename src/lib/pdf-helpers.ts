@@ -1,11 +1,9 @@
 import { calculateBusinessDurationMs } from '@/lib/task-dates';
+import { formatTaskAuditEvent } from '@/lib/task-audit';
 import {
-  getTaskStatusLabel,
   resolveTaskType,
-  TASK_PRIORITY_META,
   type Task,
   type TaskHistoryItem,
-  type TaskPriority,
 } from '@/types/database';
 
 export type PdfVariant = 'client' | 'internal';
@@ -63,82 +61,21 @@ export function formatDurationLabel(startIso: string, endIso?: string | null): s
 /**
  * Traduce un evento del historial de actuaciones a español legible y seguro para jsPDF.
  */
-export function formatHistoryEventForPdf(item: TaskHistoryItem): {
+export function formatHistoryEventForPdf(
+  item: TaskHistoryItem,
+  profileLookup?: Map<string, string>
+): {
   text: string;
   tone: 'navy' | 'success' | 'warning' | 'danger';
 } {
-  const tone: 'navy' | 'success' | 'warning' | 'danger' =
-    item.event_type === 'deleted'
-      ? 'danger'
-      : item.event_type === 'restored'
-      ? 'success'
-      : item.event_type === 'field_updated'
-      ? 'warning'
-      : 'navy';
+  const formatted = formatTaskAuditEvent(item, profileLookup);
+  const pdfTone: 'navy' | 'success' | 'warning' | 'danger' =
+    formatted.tone === 'magenta' ? 'navy' : formatted.tone;
 
-  if (item.note?.trim()) {
-    return { text: sanitizePdfText(item.note), tone };
-  }
-
-  if (item.event_type === 'status_changed') {
-    const fromLabel = item.old_value ? getTaskStatusLabel(item.old_value) : '—';
-    const toLabel = item.new_value ? getTaskStatusLabel(item.new_value) : '—';
-    return {
-      text: sanitizePdfText(`Estado: ${fromLabel} -> ${toLabel}`),
-      tone,
-    };
-  }
-
-  if (item.event_type === 'priority_changed') {
-    const fromLabel = item.old_value
-      ? TASK_PRIORITY_META[item.old_value as TaskPriority]?.label || item.old_value
-      : '—';
-    const toLabel = item.new_value
-      ? TASK_PRIORITY_META[item.new_value as TaskPriority]?.label || item.new_value
-      : '—';
-    return {
-      text: sanitizePdfText(`Prioridad: ${fromLabel} -> ${toLabel}`),
-      tone,
-    };
-  }
-
-  if (item.event_type === 'assigned' || item.event_type === 'reassigned') {
-    return {
-      text: sanitizePdfText(
-        item.new_value
-          ? `Asignación actualizada -> ${item.new_value}`
-          : 'Asignación actualizada'
-      ),
-      tone,
-    };
-  }
-
-  if (item.event_type === 'signature_captured') {
-    return {
-      text: sanitizePdfText(`Firma digital recogida (${item.new_value || 'Cliente'})`),
-      tone: 'success',
-    };
-  }
-
-  if (item.event_type === 'attachment_added') {
-    return {
-      text: sanitizePdfText(`Adjunto añadido (${item.new_value || 'archivo'})`),
-      tone,
-    };
-  }
-
-  if (item.event_type === 'pdf_generated') {
-    return { text: 'Documento PDF generado', tone };
-  }
-
-  if (item.event_type === 'created') {
-    return { text: 'Parte de trabajo abierto', tone };
-  }
-
-  const fallback = item.old_value || item.new_value
-    ? `${item.event_type}: ${item.old_value ?? '—'} -> ${item.new_value ?? '—'}`
-    : item.event_type;
-  return { text: sanitizePdfText(fallback), tone };
+  return {
+    text: sanitizePdfText(formatted.summary),
+    tone: pdfTone,
+  };
 }
 
 /**

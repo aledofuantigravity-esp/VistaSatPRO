@@ -803,13 +803,27 @@ export async function restoreUnifiedTrashItem(
       .update({ deleted_at: null, deleted_by: null, deletion_reason: null })
       .eq('id', id);
     if (updErr) throw new TrashServiceError(updErr.message, 500);
+
+    try {
+      await supabaseAdmin.from('task_history').insert({
+        task_id: row.task_id,
+        actor_id: viewer.id,
+        event_type: 'restored',
+        field_name: 'attachments',
+        new_value: row.file_name,
+        note: `Adjunto restaurado desde la papelera: ${row.file_name}`,
+      });
+    } catch {
+      // No bloquear restauración si fallase el apunte secundario
+    }
+
     return { label: `Adjunto ${row.file_name}` };
   }
 
   if (entityType === 'note') {
     const { data: row, error } = await supabaseAdmin
       .from('task_history')
-      .select('id, task_id, event_type, deleted_at, deleted_by')
+      .select('id, task_id, event_type, note, deleted_at, deleted_by')
       .eq('id', id)
       .eq('event_type', 'note_added')
       .single();
@@ -838,6 +852,22 @@ export async function restoreUnifiedTrashItem(
       .update({ deleted_at: null, deleted_by: null, deletion_reason: null })
       .eq('id', id);
     if (updErr) throw new TrashServiceError(updErr.message, 500);
+
+    try {
+      const noteSnippet = row.note?.trim()
+        ? row.note.trim().slice(0, 120)
+        : 'Nota técnica';
+      await supabaseAdmin.from('task_history').insert({
+        task_id: row.task_id,
+        actor_id: viewer.id,
+        event_type: 'restored',
+        field_name: 'technical_notes',
+        note: `Nota técnica restaurada desde la papelera: "${noteSnippet}"`,
+      });
+    } catch {
+      // No bloquear restauración si fallase el apunte secundario
+    }
+
     return { label: `Nota del parte ${parentTask.code}` };
   }
 

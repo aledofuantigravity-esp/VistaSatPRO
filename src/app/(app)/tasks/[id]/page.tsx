@@ -1304,7 +1304,13 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                 />
               );
             case 'history':
-              return <TaskHistorySection history={history} />;
+              return (
+                <TaskHistorySection
+                  history={history}
+                  task={task}
+                  profiles={cachedProfiles}
+                />
+              );
           }
         };
 

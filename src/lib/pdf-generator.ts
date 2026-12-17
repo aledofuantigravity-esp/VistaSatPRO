@@ -8,6 +8,7 @@ import {
   type PdfVariant,
 } from '@/lib/pdf-helpers';
 import { formatActorDisplayName } from '@/lib/task-notification-summary';
+import { buildProfileNameLookup } from '@/lib/task-audit';
 import {
   PDF_COLORS,
   PDF_FONT,
@@ -1565,10 +1566,11 @@ export function generateTaskPDF(
       .sort((a, b) => a.created_at.localeCompare(b.created_at));
 
     if (timelineEvents.length > 0) {
+      const pdfProfileLookup = buildProfileNameLookup([], task, history);
       addSectionTitle('Historial Cronológico de Actuaciones (Audit Trail)');
 
       timelineEvents.forEach((item, idx) => {
-        const formatted = formatHistoryEventForPdf(item);
+        const formatted = formatHistoryEventForPdf(item, pdfProfileLookup);
         doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(8.2);
         const detailLines = doc.splitTextToSize(formatted.text, CW - 12) as string[];
