@@ -716,9 +716,9 @@ function EquipmentContent() {
 
   const handleDeleteShipment = async (shipmentId: string) => {
     try {
-      await deleteEquipmentConsumableShipment(shipmentId);
+      await deleteEquipmentConsumableShipment(shipmentId, profile);
       setAllShipments((prev) => prev.filter((s) => s.id !== shipmentId));
-      showTempMsg('Envío de consumibles eliminado.');
+      showTempMsg('Envío de consumibles enviado a la Papelera General (recuperable durante 30 días).');
       await load(true);
     } catch (err) {
       showTempMsg(

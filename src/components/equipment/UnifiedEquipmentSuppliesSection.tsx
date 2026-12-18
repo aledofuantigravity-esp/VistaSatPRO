@@ -307,7 +307,7 @@ export function UnifiedEquipmentSuppliesSection({
                           className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-danger text-white rounded-xs disabled:opacity-60"
                         >
                           <Trash2 size={11} />{' '}
-                          {deletingId === sh.id ? 'Borrando...' : 'Confirmar'}
+                          {deletingId === sh.id ? 'Enviando...' : 'Enviar a Papelera'}
                         </button>
                       ) : (
                         <button

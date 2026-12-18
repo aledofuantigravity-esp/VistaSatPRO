@@ -1,5 +1,11 @@
 import { resolveDepartment } from '@/lib/departments';
-import type { AdminDepartmentScope, Department, UserRole } from '@/types/database';
+import {
+  TASK_TYPE_META,
+  type AdminDepartmentScope,
+  type Department,
+  type TaskType,
+  type UserRole,
+} from '@/types/database';
 
 export const TRASH_RETENTION_DAYS = 30;
 export const TRASH_URGENT_WARNING_DAYS = 7;
@@ -10,6 +16,7 @@ export type TrashEntityType =
   | 'task'
   | 'customer'
   | 'equipment'
+  | 'shipment'
   | 'part'
   | 'user'
   | 'attachment'
@@ -33,6 +40,11 @@ export const TRASH_ENTITY_META: Record<
     label: 'Equipo',
     pluralLabel: 'Parque',
     badgeClass: 'bg-magenta/10 text-magenta border-magenta/25',
+  },
+  shipment: {
+    label: 'Envío consumible',
+    pluralLabel: 'Envíos consumibles',
+    badgeClass: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   },
   part: {
     label: 'Producto / Servicio',
@@ -69,6 +81,8 @@ export interface UnifiedTrashItem {
   deletionReason: string | null;
   parentTaskId?: string | null;
   parentTaskCode?: string | null;
+  parentEquipmentId?: string | null;
+  taskType?: TaskType | null;
   fileSize?: number | null;
   hasHistoricalTasks?: boolean;
 }
@@ -245,6 +259,13 @@ export function filterAndSortUnifiedTrash(
       return false;
     }
     if (tokens.length === 0) return true;
+    const taskTypeHints = item.taskType
+      ? [
+          TASK_TYPE_META[item.taskType]?.label ?? '',
+          TASK_TYPE_META[item.taskType]?.shortLabel ?? '',
+          item.taskType === 'installation' && item.department === 'project' ? 'montaje' : '',
+        ]
+      : [];
     const haystack = normalizeSearchToken(
       [
         item.title,
@@ -254,6 +275,7 @@ export function filterAndSortUnifiedTrash(
         item.deletionReason ?? '',
         item.parentTaskCode ?? '',
         TRASH_ENTITY_META[item.entityType].label,
+        ...taskTypeHints,
       ].join(' ')
     );
     return tokens.every((tok) => haystack.includes(tok));

@@ -9,7 +9,7 @@ import { restoreUnifiedTrashItem, TrashServiceError } from '@/lib/trash-purge-se
 export const dynamic = 'force-dynamic';
 
 const restoreSchema = z.object({
-  entityType: z.enum(['task', 'customer', 'equipment', 'part', 'user', 'attachment', 'note']),
+  entityType: z.enum(['task', 'customer', 'equipment', 'shipment', 'part', 'user', 'attachment', 'note']),
   id: z.string().uuid('Identificador de elemento inválido'),
 });
 

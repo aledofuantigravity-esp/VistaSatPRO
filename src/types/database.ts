@@ -217,6 +217,9 @@ export interface EquipmentConsumableShipment {
   created_by: string | null;
   created_by_name: string | null;
   created_at: string;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
+  deletion_reason?: string | null;
 }
 
 export interface EquipmentTransfer {

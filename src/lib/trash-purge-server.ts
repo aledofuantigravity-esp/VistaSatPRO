@@ -13,7 +13,13 @@ import {
   type TrashEntityType,
   type UnifiedTrashItem,
 } from '@/lib/trash-purge';
-import type { AdminDepartmentScope, Department, UserRole } from '@/types/database';
+import {
+  resolveTaskType,
+  type AdminDepartmentScope,
+  type Department,
+  type TaskType,
+  type UserRole,
+} from '@/types/database';
 
 const STORAGE_REMOVE_CHUNK_SIZE = 100;
 
@@ -256,6 +262,7 @@ export async function listUnifiedTrashForViewer(
     tasksRes,
     customersRes,
     equipmentsRes,
+    shipmentsRes,
     partsRes,
     deletedProfilesRes,
     attachmentsRes,
@@ -265,7 +272,7 @@ export async function listUnifiedTrashForViewer(
     supabaseAdmin
       .from('tasks')
       .select(
-        'id, code, department, equipment_ref, problem_desc, deleted_at, deleted_by, deletion_reason, customer:customers(name)'
+        'id, code, task_type, department, equipment_ref, problem_desc, deleted_at, deleted_by, deletion_reason, customer:customers(name)'
       )
       .not('deleted_at', 'is', null)
       .order('deleted_at', { ascending: false })
@@ -282,6 +289,14 @@ export async function listUnifiedTrashForViewer(
       .from('equipments')
       .select(
         'id, serial_number, model, department, deleted_at, deleted_by, deletion_reason, customer:customers(name)'
+      )
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: false })
+      .limit(300),
+    supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .select(
+        'id, equipment_id, customer_name, items, delivery_note, meter_bw, meter_color, shipped_at, deleted_at, deleted_by, deletion_reason, equipment:equipments(id, model, serial_number, department, deleted_at)'
       )
       .not('deleted_at', 'is', null)
       .order('deleted_at', { ascending: false })
@@ -320,7 +335,15 @@ export async function listUnifiedTrashForViewer(
     profileNameMap.set(p.id, p.full_name);
   }
 
-  for (const res of [customersRes, equipmentsRes, partsRes, deletedProfilesRes, attachmentsRes, notesRes]) {
+  for (const res of [
+    customersRes,
+    equipmentsRes,
+    shipmentsRes,
+    partsRes,
+    deletedProfilesRes,
+    attachmentsRes,
+    notesRes,
+  ]) {
     if (isMissingColumnError(res.error)) {
       migrationPending = true;
     }
@@ -409,6 +432,7 @@ export async function listUnifiedTrashForViewer(
   for (const t of (tasksRes.data || []) as Array<{
     id: string;
     code: string;
+    task_type?: TaskType | null;
     department?: string | null;
     equipment_ref: string | null;
     problem_desc: string;
@@ -425,6 +449,7 @@ export async function listUnifiedTrashForViewer(
       subtitle: custObj?.name || null,
       meta: t.equipment_ref || t.problem_desc?.slice(0, 80) || null,
       department: resolveDepartment(t.department),
+      taskType: resolveTaskType({ task_type: t.task_type ?? undefined }),
       deletedAt: t.deleted_at,
       deletedBy: t.deleted_by,
       deletedByName: getDeleterName(t.deleted_by),
@@ -471,6 +496,73 @@ export async function listUnifiedTrashForViewer(
         deletedBy: eq.deleted_by,
         deletedByName: getDeleterName(eq.deleted_by),
         deletionReason: eq.deletion_reason,
+      });
+    }
+  }
+
+  if (!isMissingColumnError(shipmentsRes.error)) {
+    for (const sh of (shipmentsRes.data || []) as Array<{
+      id: string;
+      equipment_id: string;
+      customer_name: string | null;
+      items: Array<{ name?: string; qty?: number }> | null;
+      delivery_note: string | null;
+      meter_bw: number | null;
+      meter_color: number | null;
+      shipped_at: string;
+      deleted_at: string;
+      deleted_by: string | null;
+      deletion_reason: string | null;
+      equipment?:
+        | {
+            id?: string;
+            model?: string | null;
+            serial_number?: string | null;
+            department?: string | null;
+            deleted_at?: string | null;
+          }
+        | Array<{
+            id?: string;
+            model?: string | null;
+            serial_number?: string | null;
+            department?: string | null;
+            deleted_at?: string | null;
+          }>
+        | null;
+    }>) {
+      const eqObj = Array.isArray(sh.equipment) ? sh.equipment[0] : sh.equipment;
+      const itemsList = Array.isArray(sh.items) ? sh.items : [];
+      const firstItem = itemsList[0];
+      const extraCount = Math.max(0, itemsList.length - 1);
+      const title = firstItem?.name?.trim()
+        ? `${firstItem.name.trim()} ×${Math.max(1, Number(firstItem.qty) || 1)}${
+            extraCount > 0 ? ` (+${extraCount} más)` : ''
+          }`
+        : 'Envío de consumibles';
+      const eqLabel = eqObj
+        ? `${eqObj.model || 'Equipo'}${eqObj.serial_number ? ` (S/N ${eqObj.serial_number})` : ''}`
+        : null;
+      const subtitle = [eqLabel, sh.customer_name].filter(Boolean).join(' · ') || null;
+      const metaParts = [
+        sh.delivery_note?.trim() ? `Alb. ${sh.delivery_note.trim()}` : null,
+        typeof sh.meter_bw === 'number' ? `B/N ${sh.meter_bw.toLocaleString('es-ES')}` : null,
+        typeof sh.meter_color === 'number'
+          ? `Col ${sh.meter_color.toLocaleString('es-ES')}`
+          : null,
+      ].filter(Boolean);
+
+      allItems.push({
+        id: sh.id,
+        entityType: 'shipment',
+        title,
+        subtitle,
+        meta: metaParts.length > 0 ? metaParts.join(' · ') : null,
+        department: resolveDepartment(eqObj?.department || 'tech'),
+        deletedAt: sh.deleted_at,
+        deletedBy: sh.deleted_by,
+        deletedByName: getDeleterName(sh.deleted_by),
+        deletionReason: sh.deletion_reason,
+        parentEquipmentId: sh.equipment_id,
       });
     }
   }
@@ -579,6 +671,7 @@ export async function listUnifiedTrashForViewer(
     task: 0,
     customer: 0,
     equipment: 0,
+    shipment: 0,
     part: 0,
     user: 0,
     attachment: 0,
@@ -707,6 +800,48 @@ export async function restoreUnifiedTrashItem(
       .eq('id', id);
     if (updErr) throw new TrashServiceError(updErr.message, 500);
     return { label: `Equipo ${row.model} (S/N ${row.serial_number})` };
+  }
+
+  if (entityType === 'shipment') {
+    const { data: row, error } = await supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .select('id, equipment_id, delivery_note, deleted_at, deleted_by')
+      .eq('id', id)
+      .single();
+    if (error || !row || !row.deleted_at) {
+      throw new TrashServiceError('El envío de consumibles no se encuentra en la papelera.', 404);
+    }
+
+    const { data: parentEq } = await supabaseAdmin
+      .from('equipments')
+      .select('id, model, serial_number, department, deleted_at')
+      .eq('id', row.equipment_id)
+      .maybeSingle();
+
+    if (!parentEq) {
+      throw new TrashServiceError('El equipo asociado ya no existe en la base de datos.', 409);
+    }
+    if (parentEq.deleted_at) {
+      throw new TrashServiceError(
+        `El equipo ${parentEq.model} (S/N ${parentEq.serial_number}) también está en la papelera. Restaura primero el equipo.`,
+        409
+      );
+    }
+
+    denyIfUnauthorized(resolveDepartment(parentEq.department || 'tech'), row.deleted_by);
+
+    const { error: updErr } = await supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .update({
+        deleted_at: null,
+        deleted_by: null,
+        deletion_reason: null,
+      })
+      .eq('id', id);
+    if (updErr) throw new TrashServiceError(updErr.message, 500);
+    return {
+      label: `Envío de consumibles (${parentEq.model} · S/N ${parentEq.serial_number})`,
+    };
   }
 
   if (entityType === 'part') {
@@ -986,6 +1121,31 @@ export async function purgeSingleTrashedEntity(
     };
   }
 
+  if (entityType === 'shipment') {
+    const { data: sh, error: fetchErr } = await supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .select('id, delivery_note, deleted_at')
+      .eq('id', id)
+      .single();
+    if (fetchErr || !sh || !sh.deleted_at) {
+      throw new TrashServiceError('El envío de consumibles no se encuentra en la papelera.', 404);
+    }
+    const { error: delErr } = await supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .delete()
+      .eq('id', id)
+      .not('deleted_at', 'is', null);
+    if (delErr) throw new TrashServiceError(delErr.message, 500);
+    return {
+      purgedCount: 1,
+      archivedInstead: false,
+      freedBytes: 0,
+      message: sh.delivery_note?.trim()
+        ? `Envío de consumibles (Alb. ${sh.delivery_note.trim()}) eliminado definitivamente.`
+        : 'Envío de consumibles eliminado definitivamente.',
+    };
+  }
+
   if (entityType === 'part') {
     const { data: part, error: fetchErr } = await supabaseAdmin
       .from('parts_catalog')
@@ -1106,6 +1266,7 @@ export async function purgeAllExpiredTrash(
     task: 0,
     customer: 0,
     equipment: 0,
+    shipment: 0,
     part: 0,
     user: 0,
     attachment: 0,
@@ -1206,6 +1367,31 @@ export async function purgeAllExpiredTrash(
       if (!rpcErr) {
         byType.note = typeof purgedNotes === 'number' ? purgedNotes : noteIds.length;
       }
+    }
+  }
+
+  // 3b. Envíos directos de consumibles vencidos (siempre departamento tech)
+  if (dept === 'all' || dept === 'tech') {
+    const { data: expiredShipments, error: shErr } = await supabaseAdmin
+      .from('equipment_consumable_shipments')
+      .select('id')
+      .not('deleted_at', 'is', null)
+      .lte('deleted_at', cutoffIso)
+      .limit(500);
+
+    if (
+      !isMissingColumnError(shErr) &&
+      !shErr &&
+      expiredShipments &&
+      expiredShipments.length > 0
+    ) {
+      const shIds = (expiredShipments as Array<{ id: string }>).map((s) => s.id);
+      const { error: delShErr } = await supabaseAdmin
+        .from('equipment_consumable_shipments')
+        .delete()
+        .in('id', shIds);
+      if (delShErr) throw new TrashServiceError(delShErr.message, 500);
+      byType.shipment = shIds.length;
     }
   }
 

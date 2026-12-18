@@ -12,6 +12,7 @@ import {
   ExternalLink,
   FileText,
   Package,
+  PackagePlus,
   Paperclip,
   Printer,
   RotateCcw,
@@ -20,6 +21,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
 import { DEPARTMENT_META } from '@/lib/departments';
@@ -38,6 +40,7 @@ const ALL_ENTITY_TYPES: TrashEntityType[] = [
   'task',
   'customer',
   'equipment',
+  'shipment',
   'part',
   'user',
   'attachment',
@@ -52,6 +55,8 @@ function EntityIcon({ type, size = 14 }: { type: TrashEntityType; size?: number 
       return <Building2 size={size} />;
     case 'equipment':
       return <Printer size={size} />;
+    case 'shipment':
+      return <PackagePlus size={size} />;
     case 'part':
       return <Package size={size} />;
     case 'user':
@@ -95,6 +100,7 @@ function UnifiedTrashContent() {
     task: 0,
     customer: 0,
     equipment: 0,
+    shipment: 0,
     part: 0,
     user: 0,
     attachment: 0,
@@ -124,7 +130,7 @@ function UnifiedTrashContent() {
     return ALL_ENTITY_TYPES.filter((type) => {
       if (type === 'user' && !isAdmin) return false;
       if (
-        type === 'equipment' &&
+        (type === 'equipment' || type === 'shipment') &&
         profile?.role !== 'admin' &&
         profile?.department === 'project'
       ) {
@@ -188,6 +194,7 @@ function UnifiedTrashContent() {
         cache.invalidateTasks();
         break;
       case 'equipment':
+      case 'shipment':
         cache.invalidateEquipments();
         break;
       case 'part':
@@ -324,7 +331,7 @@ function UnifiedTrashContent() {
 
   const scopeDescription =
     profile.role === 'admin'
-      ? 'Como Administrador ves todos los elementos borrados de la aplicación (partes, clientes, parque, productos, usuarios, adjuntos y notas).'
+      ? 'Como Administrador ves todos los elementos borrados de la aplicación (partes, clientes, parque, envíos de consumibles, productos, usuarios, adjuntos y notas).'
       : profile.role === 'coordinator'
       ? `Como Coordinador de ${DEPARTMENT_META[profile.department === 'project' ? 'project' : 'tech'].shortLabel} ves únicamente los elementos eliminados de tu departamento.`
       : 'Ves únicamente los elementos que has eliminado tú mismo y puedes recuperarlos durante 30 días.';
@@ -533,6 +540,12 @@ function UnifiedTrashContent() {
                         <EntityIcon type={item.entityType} size={11} />
                         {meta.label}
                       </span>
+                      {item.entityType === 'task' && item.taskType && (
+                        <TaskTypeBadge
+                          taskType={item.taskType}
+                          department={item.department ?? undefined}
+                        />
+                      )}
                       {isCoord && deptMeta && (
                         <span
                           className={`px-1.5 py-0.5 rounded-xs text-[10px] font-bold uppercase ${deptMeta.badgeClass}`}

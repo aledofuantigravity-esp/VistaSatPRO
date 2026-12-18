@@ -197,4 +197,65 @@ describe('Papelera General Unificada (visibilidad por rol y filtrado)', () => {
     });
     expect(onlyAttachments.map((i) => i.id)).toEqual(['3']);
   });
+
+  it('controla permisos por rol para envíos de consumibles y busca por tipo de parte Project', () => {
+    const shipmentByTech1 = {
+      entityType: 'shipment' as const,
+      department: 'tech' as const,
+      deletedBy: 'u-tech1',
+    };
+
+    expect(canViewerSeeTrashItem(admin, shipmentByTech1, 'all')).toBe(true);
+    expect(canViewerSeeTrashItem(admin, shipmentByTech1, 'tech')).toBe(true);
+    expect(canViewerSeeTrashItem(admin, shipmentByTech1, 'project')).toBe(false);
+    expect(canViewerSeeTrashItem(coordTech, shipmentByTech1)).toBe(true);
+    expect(canViewerSeeTrashItem(coordProj, shipmentByTech1)).toBe(false);
+    expect(canViewerSeeTrashItem(tech1, shipmentByTech1)).toBe(true);
+    expect(canViewerSeeTrashItem(tech2, shipmentByTech1)).toBe(false);
+
+    const mixedItems: UnifiedTrashItem[] = [
+      {
+        id: 'sh-1',
+        entityType: 'shipment',
+        title: 'Tóner Negro MX-60GTBA ×2',
+        subtitle: 'Sharp MX-3050N (S/N 6506769900) · Colegio Inmaculada',
+        meta: 'Alb. ALB-2026-099 · B/N 221.410',
+        department: 'tech',
+        deletedAt: '2026-04-12T10:00:00.000Z',
+        deletedBy: 'u-tech1',
+        deletedByName: 'Felipe',
+        deletionReason: null,
+        parentEquipmentId: 'eq-1',
+      },
+      {
+        id: 'proj-inc-1',
+        entityType: 'task',
+        taskType: 'project_incident',
+        title: 'VS-2026-0140',
+        subtitle: 'Aula 4 - Colegio Sur',
+        meta: 'Silla giratoria con pistón roto',
+        department: 'project',
+        deletedAt: '2026-04-13T10:00:00.000Z',
+        deletedBy: 'u-cproj',
+        deletedByName: 'Coordinador Project',
+        deletionReason: null,
+      },
+    ];
+
+    expect(
+      filterAndSortUnifiedTrash(mixedItems, {
+        typeFilter: 'shipment',
+        search: '',
+        sort: 'newest_deleted',
+      }).map((i) => i.id)
+    ).toEqual(['sh-1']);
+
+    expect(
+      filterAndSortUnifiedTrash(mixedItems, {
+        typeFilter: 'all',
+        search: 'incidencia',
+        sort: 'newest_deleted',
+      }).map((i) => i.id)
+    ).toEqual(['proj-inc-1']);
+  });
 });

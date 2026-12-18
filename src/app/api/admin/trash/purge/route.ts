@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 
 const singlePurgeSchema = z.object({
   mode: z.literal('single'),
-  entityType: z.enum(['task', 'customer', 'equipment', 'part', 'user', 'attachment', 'note']),
+  entityType: z.enum(['task', 'customer', 'equipment', 'shipment', 'part', 'user', 'attachment', 'note']),
   id: z.string().uuid('Identificador inválido'),
 });
 

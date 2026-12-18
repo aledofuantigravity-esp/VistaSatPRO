@@ -709,6 +709,14 @@ function isMissingConsumableShipmentsTableError(error: {
   );
 }
 
+function isMissingConsumableDeletedAtColumnError(
+  error: { code?: string; message?: string } | null
+): boolean {
+  if (!error) return false;
+  if (error.code === '42703') return true;
+  return Boolean(error.message?.toLowerCase().includes('deleted_at'));
+}
+
 function normalizeShipmentItems(items: readonly MaterialItem[]): MaterialItem[] {
   return items
     .map((item, idx) => {
@@ -741,13 +749,32 @@ export async function listAllEquipmentConsumableShipments(): Promise<{
   const PAGE_SIZE = 1000;
   const all: EquipmentConsumableShipment[] = [];
 
+  let supportSoftDeleteFilter = true;
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
+    let query = supabase
       .from('equipment_consumable_shipments')
       .select('*')
       .order('shipped_at', { ascending: false })
       .order('created_at', { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
+
+    if (supportSoftDeleteFilter) {
+      query = query.is('deleted_at', null);
+    }
+
+    let { data, error } = await query;
+
+    if (error && supportSoftDeleteFilter && isMissingConsumableDeletedAtColumnError(error)) {
+      supportSoftDeleteFilter = false;
+      const retry = await supabase
+        .from('equipment_consumable_shipments')
+        .select('*')
+        .order('shipped_at', { ascending: false })
+        .order('created_at', { ascending: false })
+        .range(from, from + PAGE_SIZE - 1);
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       if (isMissingConsumableShipmentsTableError(error)) {
@@ -771,12 +798,24 @@ export async function listEquipmentConsumableShipments(equipmentId: string): Pro
   const supabase = getSupabaseBrowserClient();
   if (!supabase) return { shipments: [] };
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('equipment_consumable_shipments')
     .select('*')
     .eq('equipment_id', equipmentId)
+    .is('deleted_at', null)
     .order('shipped_at', { ascending: false })
     .order('created_at', { ascending: false });
+
+  if (error && isMissingConsumableDeletedAtColumnError(error)) {
+    const retry = await supabase
+      .from('equipment_consumable_shipments')
+      .select('*')
+      .eq('equipment_id', equipmentId)
+      .order('shipped_at', { ascending: false })
+      .order('created_at', { ascending: false });
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     if (isMissingConsumableShipmentsTableError(error)) {
@@ -936,7 +975,11 @@ export async function updateEquipmentConsumableShipment(
   };
 }
 
-export async function deleteEquipmentConsumableShipment(shipmentId: string): Promise<void> {
+export async function deleteEquipmentConsumableShipment(
+  shipmentId: string,
+  actor?: Pick<Profile, 'id'> | null,
+  reason?: string
+): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   if (!supabase) {
     throw new Error('Servicio de base de datos no disponible.');
@@ -947,10 +990,20 @@ export async function deleteEquipmentConsumableShipment(shipmentId: string): Pro
 
   const { error } = await supabase
     .from('equipment_consumable_shipments')
-    .delete()
-    .eq('id', shipmentId);
+    .update({
+      deleted_at: new Date().toISOString(),
+      deleted_by: actor?.id ?? null,
+      deletion_reason: reason?.trim() || null,
+    })
+    .eq('id', shipmentId)
+    .is('deleted_at', null);
 
   if (error) {
+    if (isMissingConsumableDeletedAtColumnError(error)) {
+      throw new Error(
+        'Ejecuta primero la migración SQL 0046_consumable_shipments_trash.sql en Supabase para enviar envíos de consumibles a la Papelera General.'
+      );
+    }
     throw new Error(error.message);
   }
 }
