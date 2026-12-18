@@ -15,12 +15,15 @@ import {
 } from '@/lib/pdf-theme';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
 import { getTaskTypeShortLabel } from '@/lib/task-type-labels';
+import { resolveEquipmentType } from '@/lib/equipment-history';
 import {
   EQUIPMENT_STATUS_META,
+  EQUIPMENT_TYPE_META,
   normalizeTaskStatus,
   resolveTaskType,
   TASK_STATUS_META,
   type Equipment,
+  type EquipmentConsumableShipment,
   type EquipmentTransfer,
   type Profile,
 } from '@/types/database';
@@ -30,6 +33,7 @@ export interface EquipmentHistoryPdfInput {
   history: EquipmentHistorySummary;
   viewer: Pick<Profile, 'full_name' | 'role' | 'department'>;
   transfers?: EquipmentTransfer[];
+  shipments?: EquipmentConsumableShipment[];
   now?: Date;
 }
 
@@ -198,8 +202,12 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
   doc.setFont(PDF_FONT, 'normal');
   doc.setFontSize(8);
   setText(COLOR.DARK_GREY);
+  const equipmentTypeLabel =
+    EQUIPMENT_TYPE_META[resolveEquipmentType(equipment)].label;
   doc.text(
-    sanitizePdfText(`Nº de Serie: ${equipment.serial_number} · Estado: ${statusLabel}`),
+    sanitizePdfText(
+      `Nº de Serie: ${equipment.serial_number} · Tipo: ${equipmentTypeLabel} · Estado: ${statusLabel}`
+    ),
     M + 5,
     y + 12.8
   );
@@ -287,8 +295,8 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       doc.setFontSize(7.1);
       setText(COLOR.WHITE);
       doc.text('FECHA', M + 3, y + 4.4);
-      doc.text('PARTE', M + 25, y + 4.4);
-      doc.text('B/N', M + 72, y + 4.4, { align: 'right' });
+      doc.text('ORIGEN / PARTE', M + 25, y + 4.4);
+      doc.text('B/N', M + 74, y + 4.4, { align: 'right' });
       doc.text('COLOR', M + 98, y + 4.4, { align: 'right' });
       doc.text('TOTAL', M + 125, y + 4.4, { align: 'right' });
       doc.text('VARIACIÓN', M + 153, y + 4.4, { align: 'right' });
@@ -393,7 +401,89 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
     y += 5;
   }
 
-  // ── 5b. Historial de traslados entre clientes ──────────────────────────────
+  // ── 5b. Envíos directos de consumibles y piezas ────────────────────────────
+  const shipments = input.shipments ?? [];
+  if (shipments.length > 0) {
+    drawSectionHeading(`ENVÍOS DIRECTOS DE CONSUMIBLES Y PIEZAS (${shipments.length})`);
+
+    shipments.forEach((sh, idx) => {
+      const itemsText = sh.items
+        .map((it) => `${it.name}${it.ref ? ` (Ref. ${it.ref})` : ''} x${it.qty}`)
+        .join(', ');
+      const itemsLines = doc.splitTextToSize(sanitizePdfText(itemsText), CW - 10).slice(0, 3);
+      const hasMeters = sh.meter_bw !== null || sh.meter_color !== null;
+      const hasSubline = hasMeters || Boolean(sh.notes?.trim());
+      const rowH = 6.2 + itemsLines.length * 3.8 + (hasSubline ? 4 : 0);
+
+      ensureSpace(rowH + 2);
+      setFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
+      doc.rect(M, y, CW, rowH, 'F');
+      setDraw(COLOR.BORDER);
+      doc.setLineWidth(0.18);
+      doc.line(M, y + rowH, pageWidth - M, y + rowH);
+
+      doc.setFont(PDF_FONT, 'bold');
+      doc.setFontSize(7.4);
+      setText(COLOR.NAVY);
+      doc.text(
+        sanitizePdfText(
+          `${formatDateShort(sh.shipped_at)}${
+            sh.delivery_note?.trim() ? ` · Alb. ${sh.delivery_note.trim()}` : ''
+          }`
+        ),
+        M + 3,
+        y + 4.2
+      );
+
+      if (sh.created_by_name?.trim()) {
+        doc.setFont(PDF_FONT, 'normal');
+        doc.setFontSize(7);
+        setText(COLOR.MID_GREY);
+        doc.text(sanitizePdfText(sh.created_by_name.trim()), pageWidth - M - 3, y + 4.2, {
+          align: 'right',
+        });
+      }
+
+      doc.setFont(PDF_FONT, 'normal');
+      doc.setFontSize(7.3);
+      setText(COLOR.CHARCOAL);
+      doc.text(itemsLines, M + 3, y + 8.0);
+
+      if (hasSubline) {
+        const total =
+          sh.meter_bw !== null || sh.meter_color !== null
+            ? (sh.meter_bw ?? 0) + (sh.meter_color ?? 0)
+            : null;
+        const subBits: string[] = [];
+        if (total !== null) {
+          const parts: string[] = [];
+          if (sh.meter_bw !== null && sh.meter_bw !== undefined) {
+            parts.push(`B/N ${formatNumber(sh.meter_bw)}`);
+          }
+          if (sh.meter_color !== null && sh.meter_color !== undefined) {
+            parts.push(`Color ${formatNumber(sh.meter_color)}`);
+          }
+          parts.push(`Total ${formatNumber(total)}`);
+          subBits.push(`Copias: ${parts.join(' · ')}`);
+        }
+        if (sh.notes?.trim()) subBits.push(sh.notes.trim());
+
+        doc.setFontSize(6.9);
+        setText(COLOR.DARK_GREY);
+        doc.text(
+          sanitizePdfText(subBits.join(' | ')).slice(0, 108),
+          M + 3,
+          y + 8.0 + itemsLines.length * 3.8
+        );
+      }
+
+      y += rowH;
+    });
+
+    y += 5;
+  }
+
+  // ── 5c. Historial de traslados entre clientes ──────────────────────────────
   const transfers = input.transfers ?? [];
   if (transfers.length > 0) {
     drawSectionHeading(`HISTORIAL DE TRASLADOS ENTRE CLIENTES (${transfers.length})`);

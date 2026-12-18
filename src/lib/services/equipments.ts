@@ -3,11 +3,15 @@ import { normalizeSerialNumber } from '@/lib/equipment-history';
 import { useAppCache } from '@/store/app-cache';
 import type {
   Equipment,
+  EquipmentConsumableShipment,
   EquipmentStatus,
   EquipmentTransfer,
+  EquipmentType,
+  MaterialItem,
   Profile,
   TaskType,
 } from '@/types/database';
+import { ensurePartsCatalogItems } from './parts';
 import { isOnline } from './shared';
 
 const EQUIPMENTS_CACHE_TTL_MS = 45_000;
@@ -75,9 +79,18 @@ export async function listEquipments(options?: {
   return run;
 }
 
+function isMissingEquipmentTypeColumnError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === '42703' ||
+    error.code === 'PGRST204' ||
+    Boolean(error.message?.includes('equipment_type'))
+  );
+}
+
 export async function createEquipment(input: {
   serial_number: string;
   model: string;
+  equipment_type?: EquipmentType;
   customer_id?: string | null;
   location?: string | null;
   notes?: string | null;
@@ -99,12 +112,15 @@ export async function createEquipment(input: {
     throw new Error('El modelo del equipo es obligatorio.');
   }
 
+  const desiredType: EquipmentType = input.equipment_type === 'repair' ? 'repair' : 'cxc';
+
   const { data, error } = await supabase
     .from('equipments')
     .insert({
       serial_number: cleanSn,
       normalized_serial: normSn,
       model: cleanModel,
+      equipment_type: desiredType,
       customer_id: input.customer_id || null,
       department: 'tech',
       location: input.location?.trim() || null,
@@ -114,6 +130,12 @@ export async function createEquipment(input: {
     })
     .select(EQUIPMENT_SELECT)
     .single();
+
+  if (error && isMissingEquipmentTypeColumnError(error)) {
+    throw new Error(
+      'Falta ejecutar la migración SQL 0044 en Supabase para guardar el tipo de equipo (CXC / Reparación).'
+    );
+  }
 
   if (error) {
     if (error.code === '42P01' || error.code === 'PGRST205') {
@@ -142,7 +164,7 @@ export async function updateEquipment(
   patch: Partial<
     Pick<
       Equipment,
-      'serial_number' | 'model' | 'customer_id' | 'location' | 'notes' | 'status'
+      'serial_number' | 'model' | 'equipment_type' | 'customer_id' | 'location' | 'notes' | 'status'
     >
   >
 ): Promise<Equipment> {
@@ -181,6 +203,9 @@ export async function updateEquipment(
   if (patch.status !== undefined) {
     payload.status = patch.status;
   }
+  if (patch.equipment_type !== undefined) {
+    payload.equipment_type = patch.equipment_type === 'repair' ? 'repair' : 'cxc';
+  }
 
   const { data, error } = await supabase
     .from('equipments')
@@ -190,6 +215,11 @@ export async function updateEquipment(
     .single();
 
   if (error) {
+    if (isMissingEquipmentTypeColumnError(error)) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0044 en Supabase para actualizar el tipo de equipo (CXC / Reparación).'
+      );
+    }
     if (error.code === '23505') {
       throw new Error('Ya existe otro equipo con ese mismo Nº de Serie.');
     }
@@ -272,12 +302,14 @@ export async function ensureEquipmentFromTask(input: {
     if (selErr) return null;
 
     if (!existing) {
-      const { data: inserted, error: insErr } = await supabase
+      const autoType: EquipmentType = input.taskType === 'rma_incident' ? 'repair' : 'cxc';
+      let { data: inserted, error: insErr } = await supabase
         .from('equipments')
         .insert({
           serial_number: cleanSn,
           normalized_serial: normSn,
           model: cleanModel || 'Equipo sin modelo',
+          equipment_type: autoType,
           customer_id: input.customerId || null,
           department: 'tech',
           status: 'active',
@@ -285,6 +317,25 @@ export async function ensureEquipmentFromTask(input: {
         })
         .select(EQUIPMENT_SELECT)
         .single();
+
+      // Retrocompatibilidad si 0044 aún no se ha aplicado en Supabase
+      if (insErr && isMissingEquipmentTypeColumnError(insErr)) {
+        const retry = await supabase
+          .from('equipments')
+          .insert({
+            serial_number: cleanSn,
+            normalized_serial: normSn,
+            model: cleanModel || 'Equipo sin modelo',
+            customer_id: input.customerId || null,
+            department: 'tech',
+            status: 'active',
+            created_by: input.createdBy || null,
+          })
+          .select(EQUIPMENT_SELECT)
+          .single();
+        inserted = retry.data;
+        insErr = retry.error;
+      }
 
       if (insErr || !inserted) return null;
       const created = inserted as Equipment;
@@ -308,6 +359,9 @@ export async function ensureEquipmentFromTask(input: {
     }
     if (input.customerId && !row.customer_id) {
       patch.customer_id = input.customerId;
+    }
+    if (input.taskType === 'cxc_incident' && row.equipment_type === 'repair') {
+      patch.equipment_type = 'cxc';
     }
 
     if (Object.keys(patch).length > 0) {
@@ -458,6 +512,12 @@ export async function mergeEquipments(
   if (mergedNotes !== (primaryEquipment.notes?.trim() || null)) {
     primaryPatch.notes = mergedNotes;
   }
+  if (
+    primaryEquipment.equipment_type === 'repair' &&
+    validDuplicates.some((d) => d.equipment_type !== 'repair')
+  ) {
+    primaryPatch.equipment_type = 'cxc';
+  }
 
   if (Object.keys(primaryPatch).length > 0) {
     primaryPatch.updated_at = new Date().toISOString();
@@ -472,6 +532,23 @@ export async function mergeEquipments(
     if (updatedPrimary) {
       latestPrimary = updatedPrimary as Equipment;
     }
+  }
+
+  // Reasignar traslados y envíos de consumibles hacia la ficha principal antes de borrar duplicados
+  const { error: trReassignErr } = await supabase
+    .from('equipment_transfers')
+    .update({ equipment_id: primaryEquipment.id })
+    .in('equipment_id', dupIds);
+  if (trReassignErr && !isMissingTransferTableError(trReassignErr)) {
+    throw new Error(trReassignErr.message);
+  }
+
+  const { error: shReassignErr } = await supabase
+    .from('equipment_consumable_shipments')
+    .update({ equipment_id: primaryEquipment.id })
+    .in('equipment_id', dupIds);
+  if (shReassignErr && !isMissingConsumableShipmentsTableError(shReassignErr)) {
+    throw new Error(shReassignErr.message);
   }
 
   const { error: delErr } = await supabase
@@ -617,4 +694,249 @@ export async function transferEquipmentToCustomer(
     equipment: nextEquipment,
     transfer: transferData as EquipmentTransfer,
   };
+}
+
+// ─── ENVÍOS DIRECTOS DE CONSUMIBLES Y PIEZAS (SOLO MÁQUINAS CXC) ─────────────
+
+function isMissingConsumableShipmentsTableError(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    Boolean(error.message?.includes('equipment_consumable_shipments'))
+  );
+}
+
+function normalizeShipmentItems(items: readonly MaterialItem[]): MaterialItem[] {
+  return items
+    .map((item, idx) => {
+      const name = (item?.name || '').trim();
+      const ref = (item?.ref || '').trim();
+      return {
+        id: (item?.id || '').trim() || `cons-${Date.now()}-${idx}`,
+        name,
+        ...(ref ? { ref } : {}),
+        qty: Math.max(1, Math.floor(Number(item?.qty) || 1)),
+      };
+    })
+    .filter((item) => item.name.length > 0);
+}
+
+function normalizeShipmentRow(raw: EquipmentConsumableShipment): EquipmentConsumableShipment {
+  return {
+    ...raw,
+    items: Array.isArray(raw.items) ? normalizeShipmentItems(raw.items) : [],
+  };
+}
+
+export async function listAllEquipmentConsumableShipments(): Promise<{
+  shipments: EquipmentConsumableShipment[];
+  migrationPending?: boolean;
+}> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return { shipments: [] };
+
+  const PAGE_SIZE = 1000;
+  const all: EquipmentConsumableShipment[] = [];
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('equipment_consumable_shipments')
+      .select('*')
+      .order('shipped_at', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+
+    if (error) {
+      if (isMissingConsumableShipmentsTableError(error)) {
+        return { shipments: [], migrationPending: true };
+      }
+      throw new Error(error.message);
+    }
+
+    const batch = ((data || []) as EquipmentConsumableShipment[]).map(normalizeShipmentRow);
+    all.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+
+  return { shipments: all };
+}
+
+export async function listEquipmentConsumableShipments(equipmentId: string): Promise<{
+  shipments: EquipmentConsumableShipment[];
+  migrationPending?: boolean;
+}> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) return { shipments: [] };
+
+  const { data, error } = await supabase
+    .from('equipment_consumable_shipments')
+    .select('*')
+    .eq('equipment_id', equipmentId)
+    .order('shipped_at', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    if (isMissingConsumableShipmentsTableError(error)) {
+      return { shipments: [], migrationPending: true };
+    }
+    throw new Error(error.message);
+  }
+
+  return {
+    shipments: ((data || []) as EquipmentConsumableShipment[]).map(normalizeShipmentRow),
+  };
+}
+
+export interface CreateConsumableShipmentInput {
+  equipmentId: string;
+  customerId?: string | null;
+  customerName?: string | null;
+  items: readonly MaterialItem[];
+  deliveryNote?: string | null;
+  meterBw?: number | null;
+  meterColor?: number | null;
+  notes?: string | null;
+  shippedAt?: string;
+  createdBy: string;
+  createdByName: string;
+}
+
+export async function createEquipmentConsumableShipment(
+  input: CreateConsumableShipmentInput
+): Promise<{
+  shipment: EquipmentConsumableShipment;
+  createdCatalogCount: number;
+}> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión a internet para registrar envíos de consumibles.');
+  }
+
+  const cleanItems = normalizeShipmentItems(input.items);
+  if (cleanItems.length === 0) {
+    throw new Error('Añade al menos un consumible o pieza al envío.');
+  }
+
+  const { data, error } = await supabase
+    .from('equipment_consumable_shipments')
+    .insert({
+      equipment_id: input.equipmentId,
+      customer_id: input.customerId || null,
+      customer_name: input.customerName?.trim() || null,
+      items: cleanItems,
+      delivery_note: input.deliveryNote?.trim() || null,
+      meter_bw: input.meterBw ?? null,
+      meter_color: input.meterColor ?? null,
+      notes: input.notes?.trim() || null,
+      shipped_at: input.shippedAt || new Date().toISOString(),
+      created_by: input.createdBy,
+      created_by_name: input.createdByName.trim() || 'Usuario Tech',
+    })
+    .select('*')
+    .single();
+
+  if (error) {
+    if (isMissingConsumableShipmentsTableError(error)) {
+      throw new Error(
+        'Falta ejecutar la migración SQL 0044 en Supabase para registrar envíos de consumibles.'
+      );
+    }
+    throw new Error(error.message);
+  }
+
+  const createdCatalog = await ensurePartsCatalogItems(
+    cleanItems.map((i) => ({ name: i.name, ref: i.ref })),
+    { department: 'tech', createdBy: input.createdBy }
+  );
+
+  return {
+    shipment: normalizeShipmentRow(data as EquipmentConsumableShipment),
+    createdCatalogCount: createdCatalog.length,
+  };
+}
+
+export async function updateEquipmentConsumableShipment(
+  shipmentId: string,
+  input: {
+    items: readonly MaterialItem[];
+    deliveryNote?: string | null;
+    meterBw?: number | null;
+    meterColor?: number | null;
+    notes?: string | null;
+    shippedAt?: string;
+    actorId?: string | null;
+  }
+): Promise<{
+  shipment: EquipmentConsumableShipment;
+  createdCatalogCount: number;
+}> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión a internet para actualizar el envío.');
+  }
+
+  const cleanItems = normalizeShipmentItems(input.items);
+  if (cleanItems.length === 0) {
+    throw new Error('Añade al menos un consumible o pieza al envío.');
+  }
+
+  const patch: Record<string, unknown> = {
+    items: cleanItems,
+    delivery_note: input.deliveryNote?.trim() || null,
+    meter_bw: input.meterBw ?? null,
+    meter_color: input.meterColor ?? null,
+    notes: input.notes?.trim() || null,
+  };
+  if (input.shippedAt) {
+    patch.shipped_at = input.shippedAt;
+  }
+
+  const { data, error } = await supabase
+    .from('equipment_consumable_shipments')
+    .update(patch)
+    .eq('id', shipmentId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const createdCatalog = await ensurePartsCatalogItems(
+    cleanItems.map((i) => ({ name: i.name, ref: i.ref })),
+    { department: 'tech', createdBy: input.actorId || null }
+  );
+
+  return {
+    shipment: normalizeShipmentRow(data as EquipmentConsumableShipment),
+    createdCatalogCount: createdCatalog.length,
+  };
+}
+
+export async function deleteEquipmentConsumableShipment(shipmentId: string): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) {
+    throw new Error('Servicio de base de datos no disponible.');
+  }
+  if (!isOnline()) {
+    throw new Error('Se requiere conexión a internet para eliminar el envío.');
+  }
+
+  const { error } = await supabase
+    .from('equipment_consumable_shipments')
+    .delete()
+    .eq('id', shipmentId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
 }

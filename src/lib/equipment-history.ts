@@ -1,9 +1,12 @@
 import { normalizeSearchText } from '@/lib/search-helpers';
 import {
   EQUIPMENT_STATUS_META,
+  EQUIPMENT_TYPE_META,
   normalizeTaskStatus,
   resolveTaskType,
   type Equipment,
+  type EquipmentConsumableShipment,
+  type EquipmentType,
   type Task,
 } from '@/types/database';
 
@@ -18,6 +21,9 @@ export interface EquipmentMeterPoint {
   intervalDays: number | null;
   monthlyRateTotal: number | null;
   status: string;
+  source?: 'task' | 'shipment';
+  shipmentId?: string;
+  deliveryNote?: string | null;
 }
 
 export type CxcMeterValidationKind =
@@ -87,6 +93,8 @@ export type EquipmentSortOption =
 
 export interface EquipmentDirectoryRow {
   equipment: Equipment;
+  equipmentType: EquipmentType;
+  shipmentsCount: number;
   history: EquipmentHistorySummary;
   cxcCount: number;
   rmaCount: number;
@@ -426,6 +434,29 @@ export function findPotentialDuplicateEquipments(
 }
 
 /**
+ * Determina el tipo operativo efectivo de un equipo ('cxc' vs 'repair').
+ * Cualquier equipo con incidencias CXC registradas se considera automáticamente 'cxc'.
+ */
+export function resolveEquipmentType(
+  equipment: Pick<Equipment, 'equipment_type'>,
+  cxcCount = 0
+): EquipmentType {
+  if (cxcCount > 0) return 'cxc';
+  return equipment.equipment_type === 'repair' ? 'repair' : 'cxc';
+}
+
+/**
+ * Indica si una máquina permite registrar envíos directos de consumibles y piezas
+ * (solo máquinas de tipo CXC).
+ */
+export function canEquipmentSendConsumables(
+  equipment: Pick<Equipment, 'equipment_type'>,
+  cxcCount = 0
+): boolean {
+  return resolveEquipmentType(equipment, cxcCount) === 'cxc';
+}
+
+/**
  * Regla estricta del Parque de Equipos: solo cuentan partes activos (no eliminados)
  * de tipo CXC o RMA con Nº de Serie válido, excluyendo Tareas, Instalaciones/Montajes
  * y partes CXC marcados como Máquina externa.
@@ -482,7 +513,8 @@ function estimateChannelMonthlyRate(
 export function buildEquipmentHistory(
   serial: string,
   tasks: readonly Task[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  shipments: readonly EquipmentConsumableShipment[] = []
 ): EquipmentHistorySummary {
   const targetKey = normalizeSerialNumber(serial);
   if (targetKey.length < 3) {
@@ -530,22 +562,62 @@ export function buildEquipmentHistory(
     }
   }
 
-  const chronologicalAsc = [...matchingTasks].sort((a, b) =>
-    (a.completed_at || a.created_at || '').localeCompare(b.completed_at || b.created_at || '')
-  );
+  const rawMeterPoints: Array<{
+    taskId: string;
+    code: string;
+    dateIso: string;
+    bw: number | null;
+    color: number | null;
+    status: string;
+    source: 'task' | 'shipment';
+    shipmentId?: string;
+    deliveryNote?: string | null;
+  }> = [];
+
+  for (const t of matchingTasks) {
+    const bw = typeof t.meter_bw === 'number' && Number.isFinite(t.meter_bw) ? t.meter_bw : null;
+    const color =
+      typeof t.meter_color === 'number' && Number.isFinite(t.meter_color) ? t.meter_color : null;
+    if (bw === null && color === null) continue;
+    rawMeterPoints.push({
+      taskId: t.id,
+      code: t.code,
+      dateIso: t.completed_at || t.created_at,
+      bw,
+      color,
+      status: normalizeTaskStatus(t.status),
+      source: 'task',
+    });
+  }
+
+  for (const s of shipments) {
+    const bw = typeof s.meter_bw === 'number' && Number.isFinite(s.meter_bw) ? s.meter_bw : null;
+    const color =
+      typeof s.meter_color === 'number' && Number.isFinite(s.meter_color) ? s.meter_color : null;
+    if (bw === null && color === null) continue;
+    const alb = s.delivery_note?.trim() || null;
+    rawMeterPoints.push({
+      taskId: `shipment:${s.id}`,
+      shipmentId: s.id,
+      deliveryNote: alb,
+      code: alb ? `Envío · Alb. ${alb}` : 'Envío consumible',
+      dateIso: s.shipped_at || s.created_at,
+      bw,
+      color,
+      status: 'completed',
+      source: 'shipment',
+    });
+  }
+
+  rawMeterPoints.sort((a, b) => (a.dateIso || '').localeCompare(b.dateIso || ''));
 
   const meterHistoryAsc: EquipmentMeterPoint[] = [];
   let prevTotal: number | null = null;
   let prevMs: number | null = null;
   let hasNegativeMeterDelta = false;
-  for (const t of chronologicalAsc) {
-    const bw = typeof t.meter_bw === 'number' && Number.isFinite(t.meter_bw) ? t.meter_bw : null;
-    const color =
-      typeof t.meter_color === 'number' && Number.isFinite(t.meter_color) ? t.meter_color : null;
-    if (bw === null && color === null) continue;
-    const total = (bw ?? 0) + (color ?? 0);
-    const dateIso = t.completed_at || t.created_at;
-    const curMs = Date.parse(dateIso);
+  for (const pt of rawMeterPoints) {
+    const total = (pt.bw ?? 0) + (pt.color ?? 0);
+    const curMs = Date.parse(pt.dateIso);
     const intervalDays =
       prevMs !== null && !Number.isNaN(curMs)
         ? Math.max(0, Math.round((curMs - prevMs) / 86_400_000))
@@ -564,16 +636,19 @@ export function buildEquipmentHistory(
     prevTotal = total;
     if (!Number.isNaN(curMs)) prevMs = curMs;
     meterHistoryAsc.push({
-      taskId: t.id,
-      code: t.code,
-      dateIso,
-      meterBw: bw,
-      meterColor: color,
+      taskId: pt.taskId,
+      code: pt.code,
+      dateIso: pt.dateIso,
+      meterBw: pt.bw,
+      meterColor: pt.color,
       total,
       deltaTotal,
       intervalDays,
       monthlyRateTotal,
-      status: normalizeTaskStatus(t.status),
+      status: pt.status,
+      source: pt.source,
+      ...(pt.shipmentId ? { shipmentId: pt.shipmentId } : {}),
+      ...(pt.deliveryNote !== undefined ? { deliveryNote: pt.deliveryNote } : {}),
     });
   }
 
@@ -770,13 +845,31 @@ export function validateCxcMeterReadings(
 }
 
 /**
+ * Valida las lecturas de copias introducidas al registrar o editar un envío directo
+ * frente al historial previo de la máquina (partes CXC y envíos anteriores).
+ */
+export function validateShipmentMetersAgainstHistory(input: {
+  bwInput: string;
+  colorInput: string;
+  meterHistoryDesc: readonly EquipmentMeterPoint[];
+  excludeShipmentId?: string;
+}): CxcMeterValidationResult {
+  return validateCxcMeterReadings(input.meterHistoryDesc, {
+    bwInput: input.bwInput,
+    colorInput: input.colorInput,
+    excludeTaskId: input.excludeShipmentId ? `shipment:${input.excludeShipmentId}` : undefined,
+  });
+}
+
+/**
  * Combina el registro oficial de `equipments` con sus partes CXC/RMA válidos
- * para construir las filas enriquecidas de `/equipment`.
+ * y envíos de consumibles para construir las filas enriquecidas de `/equipment`.
  */
 export function buildEquipmentDirectoryRows(
   equipments: readonly Equipment[],
   tasks: readonly Task[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  shipmentsByEquipmentId?: ReadonlyMap<string, readonly EquipmentConsumableShipment[]>
 ): EquipmentDirectoryRow[] {
   const tasksBySerial = new Map<string, Task[]>();
   for (const t of tasks) {
@@ -790,7 +883,8 @@ export function buildEquipmentDirectoryRows(
   return equipments.map((equipment) => {
     const key = equipment.normalized_serial || normalizeSerialNumber(equipment.serial_number);
     const matching = tasksBySerial.get(key) || [];
-    const history = buildEquipmentHistory(equipment.serial_number, matching, now);
+    const eqShipments = shipmentsByEquipmentId?.get(equipment.id) || [];
+    const history = buildEquipmentHistory(equipment.serial_number, matching, now, eqShipments);
 
     let cxcCount = 0;
     let rmaCount = 0;
@@ -803,16 +897,27 @@ export function buildEquipmentDirectoryRows(
       if (ts > lastTaskActivity) lastTaskActivity = ts;
     }
 
+    let lastShipmentActivity = '';
+    for (const s of eqShipments) {
+      const ts = s.shipped_at || s.created_at || '';
+      if (ts > lastShipmentActivity) lastShipmentActivity = ts;
+    }
+
+    const equipmentType = resolveEquipmentType(equipment, cxcCount);
     const latestMeterTotal = history.meterHistory[0]?.total ?? null;
-    const lastActivityAt =
-      lastTaskActivity && lastTaskActivity > (equipment.updated_at || equipment.created_at || '')
-        ? lastTaskActivity
-        : equipment.updated_at || equipment.created_at;
+    const candidates = [
+      equipment.updated_at || equipment.created_at || '',
+      lastTaskActivity,
+      lastShipmentActivity,
+    ].filter(Boolean);
+    const lastActivityAt = candidates.sort((a, b) => b.localeCompare(a))[0] || equipment.created_at;
     const customerName =
       equipment.customer?.name?.trim() || history.latestCustomerName || 'Sin cliente asignado';
 
     return {
       equipment,
+      equipmentType,
+      shipmentsCount: eqShipments.length,
       history,
       cxcCount,
       rmaCount,
@@ -922,6 +1027,7 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
   const headers = [
     'Modelo',
     'Nº de Serie',
+    'Tipo',
     'Cliente',
     'Ubicación',
     'Estado',
@@ -929,6 +1035,7 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
     'Abiertas',
     'CXC',
     'RMA',
+    'Envíos Consumibles',
     'Último Contador Total',
     'Media Mensual Est.',
     'Notas Técnicas',
@@ -938,6 +1045,7 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
     [
       escapeCsvCell(row.equipment.model),
       escapeCsvCell(row.equipment.serial_number),
+      escapeCsvCell(EQUIPMENT_TYPE_META[row.equipmentType].shortLabel),
       escapeCsvCell(row.customerName),
       escapeCsvCell(row.equipment.location),
       escapeCsvCell(EQUIPMENT_STATUS_META[row.equipment.status].label),
@@ -945,6 +1053,7 @@ export function buildEquipmentsCsv(rows: readonly EquipmentDirectoryRow[]): stri
       escapeCsvCell(row.history.openTasks),
       escapeCsvCell(row.cxcCount),
       escapeCsvCell(row.rmaCount),
+      escapeCsvCell(row.shipmentsCount),
       escapeCsvCell(row.latestMeterTotal != null ? row.latestMeterTotal : ''),
       escapeCsvCell(
         row.history.estimatedMonthlyCopies != null

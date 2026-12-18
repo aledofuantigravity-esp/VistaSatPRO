@@ -155,6 +155,23 @@ export interface Profile {
 }
 
 export type EquipmentStatus = 'active' | 'workshop' | 'retired';
+export type EquipmentType = 'cxc' | 'repair';
+
+export const EQUIPMENT_TYPE_META: Record<
+  EquipmentType,
+  { label: string; shortLabel: string; badgeClass: string }
+> = {
+  cxc: {
+    label: 'Máquina CXC',
+    shortLabel: 'CXC',
+    badgeClass: 'bg-magenta/10 text-magenta border-magenta/30',
+  },
+  repair: {
+    label: 'Reparación (RMA)',
+    shortLabel: 'Reparación',
+    badgeClass: 'bg-navy/10 text-navy border-navy/25',
+  },
+};
 
 export const EQUIPMENT_STATUS_META: Record<
   EquipmentStatus,
@@ -172,6 +189,7 @@ export interface Equipment {
   model: string;
   customer_id: string | null;
   department: Department;
+  equipment_type?: EquipmentType;
   location: string | null;
   notes: string | null;
   status: EquipmentStatus;
@@ -182,6 +200,22 @@ export interface Equipment {
   deleted_by?: string | null;
   deletion_reason?: string | null;
   customer?: Customer | null;
+}
+
+export interface EquipmentConsumableShipment {
+  id: string;
+  equipment_id: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  items: MaterialItem[];
+  delivery_note: string | null;
+  meter_bw: number | null;
+  meter_color: number | null;
+  notes: string | null;
+  shipped_at: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  created_at: string;
 }
 
 export interface EquipmentTransfer {

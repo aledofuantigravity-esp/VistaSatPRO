@@ -4,20 +4,28 @@ import {
   buildEquipmentDirectoryRows,
   buildEquipmentHistory,
   buildEquipmentsCsv,
+  canEquipmentSendConsumables,
   findPotentialDuplicateEquipments,
   findProblematicEquipments,
   findSerialZeroVariationMatches,
   getSerialCanonicalRoot,
   isEquipmentTrackedTask,
   normalizeSerialNumber,
+  resolveEquipmentType,
   searchEquipmentRows,
   sortEquipmentRows,
   suggestEquipmentsBySerial,
   validateCxcMeterReadings,
+  validateShipmentMetersAgainstHistory,
 } from '@/lib/equipment-history';
 import { generateEquipmentHistoryPdfDoc } from '@/lib/equipment-pdf';
 import { extractPdfText } from './helpers/pdf-text';
-import type { Equipment, Profile, Task } from '@/types/database';
+import type {
+  Equipment,
+  EquipmentConsumableShipment,
+  Profile,
+  Task,
+} from '@/types/database';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {
@@ -655,5 +663,135 @@ describe('equipment-history', () => {
       openTasks: 2,
       totalPartsReplaced60d: 3,
     });
+  });
+
+  it('clasifica máquinas CXC vs Reparación y habilita envío de consumibles solo en CXC', () => {
+    expect(resolveEquipmentType({ equipment_type: undefined }, 0)).toBe('cxc');
+    expect(resolveEquipmentType({ equipment_type: 'cxc' }, 0)).toBe('cxc');
+    expect(resolveEquipmentType({ equipment_type: 'repair' }, 0)).toBe('repair');
+    // Promoción automática si ya existen partes CXC aunque el registro antiguo fuera 'repair'
+    expect(resolveEquipmentType({ equipment_type: 'repair' }, 1)).toBe('cxc');
+
+    expect(canEquipmentSendConsumables({ equipment_type: 'cxc' }, 0)).toBe(true);
+    expect(canEquipmentSendConsumables({ equipment_type: 'repair' }, 0)).toBe(false);
+    expect(canEquipmentSendConsumables({ equipment_type: 'repair' }, 2)).toBe(true);
+  });
+
+  it('integra envíos directos de consumibles en historial de copias, directorio, CSV y PDF', async () => {
+    const equipment: Equipment = {
+      id: 'eq-cxc-1',
+      serial_number: 'SN-CXC-8800',
+      normalized_serial: 'SNCXC8800',
+      model: 'Sharp MX-4051',
+      customer_id: 'c-1',
+      department: 'tech',
+      equipment_type: 'cxc',
+      location: 'Secretaría',
+      notes: null,
+      status: 'active',
+      created_by: 'u-1',
+      created_at: '2026-10-01T08:00:00.000Z',
+      updated_at: '2026-10-01T08:00:00.000Z',
+      customer: {
+        id: 'c-1',
+        name: 'Colegio Vista Alegre',
+        city: 'Córdoba',
+        contact_name: 'María',
+        contact_phone: '600000000',
+      } as Equipment['customer'],
+    };
+
+    const cxcTask = makeTask({
+      id: 'task-cxc-1',
+      code: 'VS-2026-0701',
+      task_type: 'cxc_incident',
+      equipment_sn: 'SN-CXC-8800',
+      equipment_ref: 'Sharp MX-4051',
+      meter_bw: 100000,
+      meter_color: 20000,
+      created_at: '2026-11-01T10:00:00.000Z',
+      completed_at: '2026-11-01T12:00:00.000Z',
+    });
+
+    const shipment: EquipmentConsumableShipment = {
+      id: 'ship-1',
+      equipment_id: 'eq-cxc-1',
+      customer_id: 'c-1',
+      customer_name: 'Colegio Vista Alegre',
+      items: [
+        { id: 'i1', name: 'Tóner Negro MX-60GTBA', ref: 'MX-60GTBA', qty: 2 },
+        { id: 'i2', name: 'Botella Residual', qty: 1 },
+      ],
+      delivery_note: 'ALB-2026-550',
+      meter_bw: 112000,
+      meter_color: 23000,
+      notes: 'Entregado por mensajería',
+      shipped_at: '2026-12-01T12:00:00.000Z',
+      created_by: 'u-1',
+      created_by_name: 'Felipe Técnico',
+      created_at: '2026-12-01T12:00:00.000Z',
+    };
+
+    const map = new Map<string, EquipmentConsumableShipment[]>([
+      ['eq-cxc-1', [shipment]],
+    ]);
+
+    const rows = buildEquipmentDirectoryRows(
+      [equipment],
+      [cxcTask],
+      new Date('2026-12-15T10:00:00.000Z'),
+      map
+    );
+
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row.equipmentType).toBe('cxc');
+    expect(row.shipmentsCount).toBe(1);
+    expect(row.latestMeterTotal).toBe(135000);
+    expect(row.history.meterHistory).toHaveLength(2);
+    expect(row.history.meterHistory[0]).toMatchObject({
+      source: 'shipment',
+      shipmentId: 'ship-1',
+      deliveryNote: 'ALB-2026-550',
+      total: 135000,
+      deltaTotal: 15000,
+    });
+    expect(row.history.estimatedMonthlyCopies).toBeGreaterThan(14000);
+
+    // Validación frente al último registro al crear otro envío
+    const validation = validateShipmentMetersAgainstHistory({
+      bwInput: '11000',
+      colorInput: '23500',
+      meterHistoryDesc: row.history.meterHistory,
+    });
+    expect(validation.latestReference.bw).toMatchObject({
+      value: 112000,
+      code: 'Envío · Alb. ALB-2026-550',
+    });
+    expect(validation.warnings).toHaveLength(1);
+    expect(validation.warnings[0].field).toBe('bw');
+
+    // CSV incluye Tipo y Envíos Consumibles
+    const csv = buildEquipmentsCsv(rows);
+    expect(csv).toContain('Envíos Consumibles');
+    expect(csv).toContain('CXC');
+
+    // PDF del historial incluye el bloque de envíos directos
+    const viewer = {
+      full_name: 'Admin',
+      role: 'admin',
+      department: null,
+    } as Pick<Profile, 'full_name' | 'role' | 'department'>;
+    const doc = generateEquipmentHistoryPdfDoc({
+      equipment,
+      history: row.history,
+      viewer,
+      shipments: [shipment],
+      now: new Date('2026-12-15T10:00:00.000Z'),
+    });
+    const pdfText = await extractPdfText(doc.output('blob'));
+    expect(pdfText).toContain('ENVÍOS DIRECTOS DE CONSUMIBLES Y PIEZAS');
+    expect(pdfText).toContain('ALB-2026-550');
+    expect(pdfText).toContain('MX-60GTBA');
   });
 });
