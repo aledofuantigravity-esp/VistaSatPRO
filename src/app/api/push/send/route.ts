@@ -4,14 +4,30 @@ import { requireAuthenticatedApiProfile } from '@/lib/api-auth';
 import { checkRateLimit, rateLimitExceededResponse } from '@/lib/rate-limit';
 import { captureMonitoringError } from '@/lib/monitoring';
 import { DEPARTMENT_META, resolveDepartment } from '@/lib/departments';
-import { evaluateUserNotificationDelivery } from '@/lib/notification-preferences';
+import {
+  evaluateConsumableShipmentNotificationDelivery,
+  evaluateUserNotificationDelivery,
+} from '@/lib/notification-preferences';
 import { formatActorDisplayName, truncateNotificationText } from '@/lib/task-notification-summary';
 import { sendWebPushBatch } from '@/lib/web-push-sender';
-import type { Department, Profile, TaskPriority, TaskType, UserRole } from '@/types/database';
+import type {
+  Department,
+  MaterialItem,
+  Profile,
+  TaskPriority,
+  TaskType,
+  UserRole,
+} from '@/types/database';
 
 const pushPayloadSchema = z.union([
   z.object({
     testSelf: z.literal(true),
+  }),
+  z.object({
+    testSelf: z.literal(false).optional(),
+    type: z.literal('consumable_shipped'),
+    equipmentId: z.string().uuid(),
+    shipmentId: z.string().uuid(),
   }),
   z.object({
     testSelf: z.literal(false).optional(),
@@ -73,6 +89,167 @@ export async function POST(request: Request) {
         route: '/api/push/send',
       });
       return NextResponse.json({ ok: true, pushCount });
+    }
+
+    // 2b. Notificación de envío directo de consumibles / piezas (todos los de Tech excepto actor)
+    if ('type' in parsed.data && parsed.data.type === 'consumable_shipped') {
+      const isCallerAdmin = callerProfile.role === 'admin';
+      const isCallerTech =
+        resolveDepartment((callerProfile as { department?: string | null }).department) === 'tech';
+      if (!isCallerAdmin && !isCallerTech) {
+        return NextResponse.json(
+          { error: 'Sin permisos para notificar envíos de consumibles Tech' },
+          { status: 403 }
+        );
+      }
+
+      const { equipmentId, shipmentId } = parsed.data;
+      const [{ data: eqRow }, { data: shRow }] = await Promise.all([
+        supabaseAdmin
+          .from('equipments')
+          .select('id, serial_number, model, customer:customers(name)')
+          .eq('id', equipmentId)
+          .single(),
+        supabaseAdmin
+          .from('equipment_consumable_shipments')
+          .select(
+            'id, equipment_id, customer_name, items, delivery_note, meter_bw, meter_color, created_by_name'
+          )
+          .eq('id', shipmentId)
+          .single(),
+      ]);
+
+      if (!eqRow || !shRow || shRow.equipment_id !== eqRow.id) {
+        return NextResponse.json(
+          { error: 'Equipo o envío de consumibles no encontrado' },
+          { status: 404 }
+        );
+      }
+
+      const rawCust = (eqRow as { customer?: { name?: string | null } | Array<{ name?: string | null }> | null }).customer;
+      const eqCustomerName = Array.isArray(rawCust) ? rawCust[0]?.name : rawCust?.name;
+      const customerLabel = (shRow.customer_name || eqCustomerName || 'Cliente').trim();
+
+      const items = (Array.isArray(shRow.items) ? shRow.items : []) as MaterialItem[];
+      const firstItem = items[0];
+      const itemsSummary = firstItem
+        ? items.length > 1
+          ? `${firstItem.name} ×${Math.max(1, firstItem.qty || 1)} (+${items.length - 1} más)`
+          : `${firstItem.name} ×${Math.max(1, firstItem.qty || 1)}`
+        : 'Consumibles';
+
+      const actorDisplay =
+        formatActorDisplayName({
+          full_name:
+            (callerProfile as { full_name?: string | null }).full_name ||
+            shRow.created_by_name ||
+            'Usuario Tech',
+          role: callerProfile.role as UserRole,
+        }) || 'Usuario Tech';
+
+      const alb = shRow.delivery_note?.trim() ? ` · Alb. ${shRow.delivery_note.trim()}` : '';
+      const totalCopies =
+        shRow.meter_bw !== null || shRow.meter_color !== null
+          ? (shRow.meter_bw ?? 0) + (shRow.meter_color ?? 0)
+          : null;
+      const copiesTxt =
+        totalCopies !== null ? ` · Copias: ${totalCopies.toLocaleString('es-ES')}` : '';
+
+      const shipTitle = truncateNotificationText(
+        `Envío de consumible · ${eqRow.model} (S/N ${eqRow.serial_number})`,
+        120
+      );
+      const shipBody = truncateNotificationText(
+        `${actorDisplay} registró envío para ${customerLabel}: ${itemsSummary}${alb}${copiesTxt}`,
+        300
+      );
+
+      const { data: candidateProfiles } = await supabaseAdmin
+        .from('profiles')
+        .select('id, role, department, is_active, notification_level, notification_preferences')
+        .eq('is_active', true);
+
+      const now = new Date();
+      const actorId = authUser.id;
+      const typedCandidates = (candidateProfiles || []) as Array<
+        Pick<
+          Profile,
+          'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
+        >
+      >;
+
+      const pushTargetIds: string[] = [];
+      const inAppTargetIds: string[] = [];
+
+      for (const candidate of typedCandidates) {
+        const decision = evaluateConsumableShipmentNotificationDelivery({
+          recipient: candidate,
+          actorId,
+          now,
+        });
+        if (decision.push) pushTargetIds.push(candidate.id);
+        if (decision.inApp) inAppTargetIds.push(candidate.id);
+      }
+
+      const targetUrl = `/equipment?selected=${eqRow.id}`;
+      const { pushCount, pushedUserIds } = await sendWebPushBatch({
+        supabaseAdmin,
+        userIds: pushTargetIds,
+        payload: {
+          title: shipTitle,
+          body: shipBody,
+          taskId: null,
+          equipmentId: eqRow.id,
+          url: targetUrl,
+          type: 'consumable_shipped',
+          priority: 'medium',
+        },
+        scope: 'consumable_shipped',
+        route: '/api/push/send',
+      });
+
+      let inAppCount = 0;
+      let migrationPending = false;
+      if (inAppTargetIds.length > 0) {
+        const rows = inAppTargetIds.map((recipientId) => ({
+          recipient_id: recipientId,
+          actor_id: actorId,
+          task_id: null,
+          equipment_id: eqRow.id,
+          type: 'consumable_shipped' as const,
+          title: shipTitle,
+          body: shipBody,
+          push_sent: pushedUserIds.has(recipientId),
+        }));
+
+        const { error: insertErr } = await supabaseAdmin
+          .from('notifications')
+          .insert(rows);
+
+        if (!insertErr) {
+          inAppCount = rows.length;
+        } else {
+          if (
+            insertErr.code === '42703' ||
+            insertErr.code === '23514' ||
+            insertErr.message?.includes('equipment_id') ||
+            insertErr.message?.includes('consumable_shipped')
+          ) {
+            migrationPending = true;
+          }
+          captureMonitoringError(insertErr, {
+            route: '/api/push/send',
+            scope: 'consumable_shipped_insert',
+          });
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        recipients: inAppCount,
+        pushCount,
+        ...(migrationPending ? { migrationPending: true } : {}),
+      });
     }
 
     const { taskId, type, title, body, isNewTask, previousDepartment } = parsed.data as {

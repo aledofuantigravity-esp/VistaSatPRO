@@ -76,9 +76,15 @@ export function NotificationsPopover({
   if (!open || !profile) return null;
 
   const effectiveScope = getEffectiveDepartmentScope(profile, adminDepartmentScope);
-  const scoped = notifications.filter((n) =>
-    n.task?.department ? matchesDepartmentScope(n.task.department, effectiveScope) : true
-  );
+  const scoped = notifications.filter((n) => {
+    if (n.task?.department) {
+      return matchesDepartmentScope(n.task.department, effectiveScope);
+    }
+    if (n.type === 'consumable_shipped') {
+      return matchesDepartmentScope('tech', effectiveScope);
+    }
+    return true;
+  });
   const unreadItems = scoped.filter((n) => !n.is_read);
   const previewItems: AppNotification[] =
     unreadItems.length > 0 ? unreadItems.slice(0, 6) : scoped.slice(0, 5);
@@ -90,6 +96,10 @@ export function NotificationsPopover({
     onClose();
     if (item.task_id) {
       router.push(`/tasks/${item.task_id}`);
+    } else if (item.equipment_id || item.type === 'consumable_shipped') {
+      router.push(
+        item.equipment_id ? `/equipment?selected=${item.equipment_id}` : '/equipment'
+      );
     } else if (item.type === 'daily_digest') {
       router.push('/calendar');
     } else {
@@ -202,6 +212,11 @@ export function NotificationsPopover({
                           {n.task.code}
                         </span>
                       )}
+                      {n.equipment?.serial_number && (
+                        <span className="text-[10px] font-bold text-navy bg-navy/5 px-1.5 py-0.5 rounded-xs border border-navy/15">
+                          S/N {n.equipment.serial_number}
+                        </span>
+                      )}
                       {relative && (
                         <span className="text-[10px] text-mid-grey ml-auto">
                           {relative}
@@ -214,9 +229,9 @@ export function NotificationsPopover({
                     <p className="text-[11px] text-dark-grey mt-0.5 line-clamp-2">
                       {n.body}
                     </p>
-                    {n.task?.customer?.name && (
+                    {(n.task?.customer?.name || n.equipment?.customer?.name) && (
                       <p className="text-[10px] font-semibold text-mid-grey mt-1 truncate">
-                        {n.task.customer.name}
+                        {n.task?.customer?.name || n.equipment?.customer?.name}
                       </p>
                     )}
                   </button>

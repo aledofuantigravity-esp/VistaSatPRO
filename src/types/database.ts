@@ -88,7 +88,8 @@ export type NotificationType =
   | 'comment_added'
   | 'reassigned'
   | 'sla_alert'
-  | 'daily_digest';
+  | 'daily_digest'
+  | 'consumable_shipped';
 
 export interface MaterialItem {
   id: string;
@@ -388,6 +389,7 @@ export interface AppNotification {
   recipient_id: string;
   actor_id: string | null;
   task_id: string | null;
+  equipment_id?: string | null;
   type: NotificationType;
   title: string;
   body: string;
@@ -403,6 +405,12 @@ export interface AppNotification {
     priority?: TaskPriority | null;
     task_type?: TaskType | null;
     status?: TaskStatus | null;
+    customer?: { name?: string | null } | null;
+  } | null;
+  equipment?: {
+    id?: string;
+    serial_number?: string | null;
+    model?: string | null;
     customer?: { name?: string | null } | null;
   } | null;
 }

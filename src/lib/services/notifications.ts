@@ -24,7 +24,7 @@ export async function listNotifications(
   const { data, error } = await supabase
     .from('notifications')
     .select(
-      '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(id, code, department, priority, task_type, status, customer:customers(name))'
+      '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(id, code, department, priority, task_type, status, customer:customers(name)), equipment:equipments(id, serial_number, model, customer:customers(name))'
     )
     .eq('recipient_id', userId)
     .order('created_at', { ascending: false })
@@ -33,12 +33,23 @@ export async function listNotifications(
   if (error) {
     const fallback = await supabase
       .from('notifications')
+      .select(
+        '*, actor:profiles!notifications_actor_id_fkey(*), task:tasks!notifications_task_id_fkey(id, code, department, priority, task_type, status, customer:customers(name))'
+      )
+      .eq('recipient_id', userId)
+      .order('created_at', { ascending: false })
+      .range(offset, offset + limit - 1);
+    if (!fallback.error) {
+      return (fallback.data || []) as AppNotification[];
+    }
+    const bareFallback = await supabase
+      .from('notifications')
       .select('*, actor:profiles!notifications_actor_id_fkey(*)')
       .eq('recipient_id', userId)
       .order('created_at', { ascending: false })
       .range(offset, offset + limit - 1);
-    if (fallback.error) throw new Error(fallback.error.message);
-    return (fallback.data || []) as AppNotification[];
+    if (bareFallback.error) throw new Error(bareFallback.error.message);
+    return (bareFallback.data || []) as AppNotification[];
   }
   return (data || []) as AppNotification[];
 }

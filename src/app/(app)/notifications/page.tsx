@@ -15,6 +15,7 @@ import {
   ChevronUp,
   Layers,
   MessageSquare,
+  PackagePlus,
   PlusCircle,
   RefreshCw,
   Repeat,
@@ -90,6 +91,8 @@ function renderTypeIcon(type: NotificationType, isMention = false) {
       return <ShieldAlert size={17} />;
     case 'daily_digest':
       return <Sunrise size={17} />;
+    case 'consumable_shipped':
+      return <PackagePlus size={17} />;
     case 'task_updated':
     default:
       return <Bell size={17} />;
@@ -190,9 +193,15 @@ function NotificationsContent() {
 
   const scopedNotifications = useMemo(
     () =>
-      notifications.filter((n) =>
-        n.task?.department ? matchesDepartmentScope(n.task.department, effectiveScope) : true
-      ),
+      notifications.filter((n) => {
+        if (n.task?.department) {
+          return matchesDepartmentScope(n.task.department, effectiveScope);
+        }
+        if (n.type === 'consumable_shipped') {
+          return matchesDepartmentScope('tech', effectiveScope);
+        }
+        return true;
+      }),
     [notifications, effectiveScope]
   );
 
@@ -308,12 +317,15 @@ function NotificationsContent() {
   const handleOpenNotification = async (
     id: string,
     taskId: string | null,
-    type?: NotificationType
+    type?: NotificationType,
+    equipmentId?: string | null
   ) => {
     setActionError(null);
     await markRead(id);
     if (taskId) {
       router.push(`/tasks/${taskId}`);
+    } else if (equipmentId || type === 'consumable_shipped') {
+      router.push(equipmentId ? `/equipment?selected=${equipmentId}` : '/equipment');
     } else if (type === 'daily_digest') {
       router.push('/calendar');
     }
@@ -467,7 +479,7 @@ function NotificationsContent() {
       >
         <button
           type="button"
-          onClick={() => void handleOpenNotification(n.id, n.task_id, n.type)}
+          onClick={() => void handleOpenNotification(n.id, n.task_id, n.type, n.equipment_id)}
           className="min-w-0 flex-1 flex items-start gap-3 text-left cursor-pointer group"
         >
           <div
@@ -500,6 +512,12 @@ function NotificationsContent() {
                 </span>
               )}
 
+              {n.equipment?.serial_number && (
+                <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-xs bg-navy/10 text-navy border border-navy/20">
+                  S/N {n.equipment.serial_number}
+                </span>
+              )}
+
               {taskTypeMeta && (
                 <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-xs bg-off-white text-dark-grey border border-border">
                   {taskTypeMeta.shortLabel}
@@ -514,13 +532,19 @@ function NotificationsContent() {
                 </span>
               )}
 
-              {showDepartmentBadge && n.task?.department && (
+              {showDepartmentBadge && (n.task?.department || n.type === 'consumable_shipped') && (
                 <span
                   className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 border rounded-xs ${
-                    DEPARTMENT_META[resolveDepartment(n.task.department)].badgeClass
+                    DEPARTMENT_META[
+                      n.task?.department ? resolveDepartment(n.task.department) : 'tech'
+                    ].badgeClass
                   }`}
                 >
-                  {DEPARTMENT_META[resolveDepartment(n.task.department)].label}
+                  {
+                    DEPARTMENT_META[
+                      n.task?.department ? resolveDepartment(n.task.department) : 'tech'
+                    ].label
+                  }
                 </span>
               )}
 
@@ -542,9 +566,9 @@ function NotificationsContent() {
             </h3>
             <p className="text-xs text-dark-grey mt-1 leading-relaxed">{n.body}</p>
             <p className="text-[11px] text-mid-grey mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              {n.task?.customer?.name && (
+              {(n.task?.customer?.name || n.equipment?.customer?.name) && (
                 <span className="font-semibold text-charcoal">
-                  {n.task.customer.name} ·
+                  {n.task?.customer?.name || n.equipment?.customer?.name} ·
                 </span>
               )}
               <span>{new Date(n.created_at).toLocaleString('es-ES')}</span>
@@ -552,7 +576,7 @@ function NotificationsContent() {
             </p>
           </div>
 
-          {n.task_id && (
+          {(n.task_id || n.equipment_id) && (
             <ChevronRight
               size={18}
               className="text-navy flex-shrink-0 self-center hidden sm:block"

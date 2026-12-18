@@ -14,6 +14,7 @@ import {
   groupNotificationsByDate,
   groupNotificationsByTask,
   isMentionNotification,
+  NOTIFICATION_TYPE_META,
 } from '@/lib/notification-ui';
 import {
   runProactiveOperationalAlerts,
@@ -211,6 +212,43 @@ describe('notification-ui helpers (filtros, menciones, agrupación y snooze)', (
       hour12: false,
     }).format(new Date(tomorrow8am));
     expect(madridFormatted).toBe('17/12/2026, 08:00');
+  });
+
+  it('soporta notificaciones consumable_shipped en metadata, categoría Actualizaciones y búsqueda por S/N o modelo', () => {
+    expect(NOTIFICATION_TYPE_META.consumable_shipped.label).toBe('Consumible');
+
+    const shipmentNotif = makeNotification({
+      id: 'n-ship',
+      task_id: null,
+      equipment_id: 'eq-99',
+      type: 'consumable_shipped',
+      title: 'Envío de consumible · Sharp MX-4051 (S/N 08000404100)',
+      body: 'Felipe registró envío para Colegio Inmaculada: Tóner Negro ×2 · Alb. ALB-2026-550',
+      equipment: {
+        id: 'eq-99',
+        serial_number: '08000404100',
+        model: 'Sharp MX-4051',
+        customer: { name: 'Colegio Inmaculada' },
+      },
+    });
+
+    const inUpdates = filterNotificationsByCategoryAndSearch([shipmentNotif], {
+      category: 'updates',
+      search: '',
+    });
+    expect(inUpdates.map((n) => n.id)).toEqual(['n-ship']);
+
+    const bySerial = filterNotificationsByCategoryAndSearch([shipmentNotif], {
+      category: 'all',
+      search: '08000404100',
+    });
+    expect(bySerial.map((n) => n.id)).toEqual(['n-ship']);
+
+    const byAlbaran = filterNotificationsByCategoryAndSearch([shipmentNotif], {
+      category: 'all',
+      search: 'ALB-2026-550',
+    });
+    expect(byAlbaran.map((n) => n.id)).toEqual(['n-ship']);
   });
 });
 

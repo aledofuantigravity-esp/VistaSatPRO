@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDefaultNotificationPreferencesForRole,
+  evaluateConsumableShipmentNotificationDelivery,
   evaluateUserNotificationDelivery,
   getDefaultNotificationPreferences,
 } from '@/lib/notification-preferences';
@@ -320,6 +321,110 @@ describe('notification-preferences', () => {
         actorId: 'admin-1',
         task: adminUploadOnProjectMontaje,
         eventType: 'task_updated',
+      })
+    ).toEqual({ inApp: false, push: false });
+  });
+
+  it('notifica envíos de consumibles a todos los usuarios activos de Tech + Admin excepto al actor', () => {
+    const admin = {
+      id: 'admin-1',
+      role: 'admin' as const,
+      department: null,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: getDefaultNotificationPreferences('admin', 'all'),
+    };
+    const coordTech = {
+      id: 'coord-tech',
+      role: 'coordinator' as const,
+      department: 'tech' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole('coordinator', 'tech'),
+    };
+    const techTech = {
+      id: 'tech-tech',
+      role: 'technician' as const,
+      department: 'tech' as const,
+      is_active: true,
+      notification_level: 'assigned_or_created' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole('technician', 'tech'),
+    };
+    const coordProj = {
+      id: 'coord-proj',
+      role: 'coordinator' as const,
+      department: 'project' as const,
+      is_active: true,
+      notification_level: 'all' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole('coordinator', 'project'),
+    };
+    const techProj = {
+      id: 'tech-proj',
+      role: 'technician' as const,
+      department: 'project' as const,
+      is_active: true,
+      notification_level: 'assigned_or_created' as const,
+      notification_preferences: buildDefaultNotificationPreferencesForRole('technician', 'project'),
+    };
+
+    // Cuando un técnico Tech registra un envío, lo reciben Admin, Coord Tech y demás Técnicos Tech (nunca él mismo ni Project)
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: admin,
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: true, push: true });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: coordTech,
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: true, push: true });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: { ...techTech, id: 'tech-tech-2' },
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: true, push: true });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: techTech,
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: false, push: false });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: coordProj,
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: false, push: false });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: techProj,
+        actorId: techTech.id,
+      })
+    ).toEqual({ inApp: false, push: false });
+
+    // Respeta pausa Push (No molestar) e inactivos
+    const snoozedTech = {
+      ...techTech,
+      id: 'tech-snoozed',
+      notification_preferences: {
+        ...techTech.notification_preferences,
+        push_snoozed_until: '2099-01-01T12:00:00.000Z',
+      },
+    };
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: snoozedTech,
+        actorId: techTech.id,
+        now: new Date('2026-12-18T12:00:00.000Z'),
+      })
+    ).toEqual({ inApp: true, push: false });
+    expect(
+      evaluateConsumableShipmentNotificationDelivery({
+        recipient: { ...coordTech, is_active: false },
+        actorId: techTech.id,
       })
     ).toEqual({ inApp: false, push: false });
   });

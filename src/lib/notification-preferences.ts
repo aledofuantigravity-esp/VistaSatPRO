@@ -396,6 +396,7 @@ export function mapNotificationTypeToEventKey(
 ): NotificationEventKey {
   if (type === 'reassigned') return 'task_assigned';
   if (type === 'daily_digest') return 'sla_alert';
+  if (type === 'consumable_shipped') return 'task_updated';
   return type;
 }
 
@@ -441,6 +442,60 @@ export function evaluateMorningDigestDelivery(params: {
   const digestToggle = prefs.morning_digest ?? { in_app: false, push: false };
   const inApp = Boolean(prefs.in_app_enabled && digestToggle.in_app);
   let push = Boolean(prefs.push_enabled && digestToggle.push);
+
+  if (
+    push &&
+    (isWithinQuietHours(prefs.quiet_hours, now) ||
+      isPushSnoozed(prefs.push_snoozed_until, now))
+  ) {
+    push = false;
+  }
+
+  return { inApp, push };
+}
+
+/**
+ * Evalúa si un perfil activo debe recibir notificación de envío de consumible / pieza:
+ * - Todos los usuarios activos de Tech + Administradores (excluyendo al actor y nunca a Project).
+ * - Respeta preferencias de canal, filtro de partes CXC, pausa Push y horario silencioso.
+ */
+export function evaluateConsumableShipmentNotificationDelivery(params: {
+  recipient: Pick<
+    Profile,
+    'id' | 'role' | 'department' | 'is_active' | 'notification_level' | 'notification_preferences'
+  >;
+  actorId?: string | null;
+  now?: Date;
+}): NotificationDeliveryDecision {
+  const { recipient, actorId, now } = params;
+  if (!recipient.is_active) {
+    return { inApp: false, push: false };
+  }
+  if (actorId && recipient.id === actorId) {
+    return { inApp: false, push: false };
+  }
+  if (
+    recipient.role !== 'admin' &&
+    resolveDepartment(recipient.department) !== 'tech'
+  ) {
+    return { inApp: false, push: false };
+  }
+
+  const prefs = normalizeNotificationPreferences(
+    recipient.notification_preferences,
+    recipient.role,
+    recipient.notification_level
+  );
+
+  if (prefs.scope === 'none' || (!prefs.in_app_enabled && !prefs.push_enabled)) {
+    return { inApp: false, push: false };
+  }
+  if (prefs.task_types.cxc_incident === false) {
+    return { inApp: false, push: false };
+  }
+
+  const inApp = Boolean(prefs.in_app_enabled);
+  let push = Boolean(prefs.push_enabled);
 
   if (
     push &&

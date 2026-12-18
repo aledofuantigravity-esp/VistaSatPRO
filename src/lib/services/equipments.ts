@@ -855,8 +855,22 @@ export async function createEquipmentConsumableShipment(
     { department: 'tech', createdBy: input.createdBy }
   );
 
+  const createdShipment = normalizeShipmentRow(data as EquipmentConsumableShipment);
+
+  if (typeof window !== 'undefined') {
+    void fetch('/api/push/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        type: 'consumable_shipped',
+        equipmentId: input.equipmentId,
+        shipmentId: createdShipment.id,
+      }),
+    }).catch(() => undefined);
+  }
+
   return {
-    shipment: normalizeShipmentRow(data as EquipmentConsumableShipment),
+    shipment: createdShipment,
     createdCatalogCount: createdCatalog.length,
   };
 }

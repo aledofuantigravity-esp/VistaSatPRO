@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { AtSign, Bell, Check, X } from 'lucide-react';
+import { AtSign, Bell, Check, PackagePlus, X } from 'lucide-react';
 import { isMentionNotification } from '@/lib/notification-ui';
 import type { AppNotification } from '@/types/database';
 
@@ -48,6 +48,8 @@ function SingleNotificationToastCard({
         >
           {isMention ? (
             <AtSign size={17} />
+          ) : notification.type === 'consumable_shipped' ? (
+            <PackagePlus size={18} className="notif-bell-ring" />
           ) : (
             <Bell size={18} className="notif-bell-ring" />
           )}
@@ -60,6 +62,11 @@ function SingleNotificationToastCard({
             {notification.task?.code && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-xs bg-white/10 text-white/90">
                 {notification.task.code}
+              </span>
+            )}
+            {notification.equipment?.serial_number && (
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-xs bg-white/10 text-white/90">
+                S/N {notification.equipment.serial_number}
               </span>
             )}
           </div>
@@ -76,6 +83,18 @@ function SingleNotificationToastCard({
                 className="inline-block text-xs font-bold text-magenta uppercase tracking-wider hover:underline py-0.5"
               >
                 Ver parte →
+              </Link>
+            ) : notification.equipment_id || notification.type === 'consumable_shipped' ? (
+              <Link
+                href={
+                  notification.equipment_id
+                    ? `/equipment?selected=${notification.equipment_id}`
+                    : '/equipment'
+                }
+                onClick={handleOpenTarget}
+                className="inline-block text-xs font-bold text-magenta uppercase tracking-wider hover:underline py-0.5"
+              >
+                Ver equipo →
               </Link>
             ) : notification.type === 'daily_digest' ? (
               <Link

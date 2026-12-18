@@ -153,6 +153,8 @@ self.addEventListener('push', (event) => {
     notificationTag = taskId ? `sla-${taskId}` : `sla-summary-${Date.now()}`;
   } else if (type === 'daily_digest') {
     notificationTag = 'daily-digest';
+  } else if (type === 'consumable_shipped') {
+    notificationTag = `consumable-${data.equipmentId || Date.now()}`;
   } else if (taskId && type === 'comment_added') {
     notificationTag = `task-chat-${taskId}`;
   } else if (
@@ -166,6 +168,8 @@ self.addEventListener('push', (event) => {
 
   const primaryAction = taskId
     ? [{ action: 'open', title: 'Ver parte' }]
+    : type === 'consumable_shipped'
+    ? [{ action: 'open', title: 'Ver equipo' }]
     : type === 'daily_digest'
     ? [{ action: 'open', title: 'Ver agenda' }]
     : [];

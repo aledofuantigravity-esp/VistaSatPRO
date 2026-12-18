@@ -12,6 +12,7 @@ import {
   ChevronRight,
   ChevronUp,
   MessageSquare,
+  PackagePlus,
   PlusCircle,
   RefreshCw,
   Repeat,
@@ -45,6 +46,8 @@ function renderNotificationTypeIcon(type: NotificationType) {
       return <ShieldAlert size={15} />;
     case 'daily_digest':
       return <Sunrise size={15} />;
+    case 'consumable_shipped':
+      return <PackagePlus size={15} />;
     case 'task_updated':
     default:
       return <Bell size={15} />;
@@ -78,11 +81,14 @@ export function DashboardNotificationsWidget({ isCoord }: { isCoord: boolean }) 
   const handleOpenItem = async (
     id: string,
     taskId: string | null,
-    type: NotificationType
+    type: NotificationType,
+    equipmentId?: string | null
   ) => {
     await markRead(id);
     if (taskId) {
       router.push(`/tasks/${taskId}`);
+    } else if (equipmentId || type === 'consumable_shipped') {
+      router.push(equipmentId ? `/equipment?selected=${equipmentId}` : '/equipment');
     } else if (type === 'daily_digest') {
       router.push('/calendar');
     }
@@ -191,7 +197,7 @@ export function DashboardNotificationsWidget({ isCoord }: { isCoord: boolean }) 
             <button
               key={n.id}
               type="button"
-              onClick={() => void handleOpenItem(n.id, n.task_id, n.type)}
+              onClick={() => void handleOpenItem(n.id, n.task_id, n.type, n.equipment_id)}
               className="text-left rounded-sm border p-3 transition-all flex items-start gap-2.5 min-w-0 cursor-pointer bg-magenta/[0.03] border-magenta/35 hover:border-magenta shadow-xs"
             >
               <div
@@ -229,7 +235,7 @@ export function DashboardNotificationsWidget({ isCoord }: { isCoord: boolean }) 
                 )}
               </div>
 
-              {n.task_id && (
+              {(n.task_id || n.equipment_id) && (
                 <ChevronRight
                   size={16}
                   className="text-navy flex-shrink-0 self-center"

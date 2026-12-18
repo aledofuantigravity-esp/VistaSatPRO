@@ -63,6 +63,12 @@ export const NOTIFICATION_TYPE_META: Record<NotificationType, NotificationTypeVi
     iconBgClass: 'bg-navy/10',
     iconTextClass: 'text-navy',
   },
+  consumable_shipped: {
+    label: 'Consumible',
+    badgeClass: 'bg-petrol/10 text-petrol border border-petrol/25',
+    iconBgClass: 'bg-petrol/10',
+    iconTextClass: 'text-petrol',
+  },
 };
 
 export type NotificationCategoryFilter =
@@ -174,7 +180,8 @@ export function filterNotificationsByCategoryAndSearch(
           n.type !== 'task_created' &&
           n.type !== 'status_changed' &&
           n.type !== 'priority_changed' &&
-          n.type !== 'task_updated'
+          n.type !== 'task_updated' &&
+          n.type !== 'consumable_shipped'
         ) {
           return false;
         }
@@ -192,6 +199,9 @@ export function filterNotificationsByCategoryAndSearch(
         n.body,
         n.task?.code ?? '',
         n.task?.customer?.name ?? '',
+        n.equipment?.serial_number ?? '',
+        n.equipment?.model ?? '',
+        n.equipment?.customer?.name ?? '',
         n.actor?.full_name ?? '',
       ].join(' ')
     );
