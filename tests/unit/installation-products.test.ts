@@ -51,6 +51,23 @@ describe('installation-products helpers', () => {
     ]);
   });
 
+  it('recupera mobiliario afectado sin Nº de Serie en partes project_incident', () => {
+    const projectIncidentTask = {
+      task_type: 'project_incident',
+      installation_products: [
+        { id: 'm1', name: 'Mesa reuniones 240x120', qty: 1, serial_number: 'SHOULD-STRIP' },
+        { id: 'm2', name: 'Silla ergonómica', qty: 4 },
+      ],
+      equipment_ref: null,
+      equipment_sn: null,
+    } as Pick<Task, 'task_type' | 'installation_products' | 'equipment_ref' | 'equipment_sn'>;
+
+    expect(getEffectiveInstallationProducts(projectIncidentTask)).toEqual([
+      { id: 'm1', name: 'Mesa reuniones 240x120', qty: 1 },
+      { id: 'm2', name: 'Silla ergonómica', qty: 4 },
+    ]);
+  });
+
   it('formatea resúmenes claros para listados con y sin S/N', () => {
     expect(
       formatInstallationProductsSummary([

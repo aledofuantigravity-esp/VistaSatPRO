@@ -54,6 +54,7 @@ const TYPE_COLORS: Record<TaskType, RgbTuple> = {
   cxc_incident: COLOR.MAGENTA,
   rma_incident: COLOR.NAVY,
   installation: COLOR.PETROL,
+  project_incident: COLOR.WARNING,
   task: COLOR.PLUM,
 };
 
@@ -362,6 +363,18 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
               value: kpis.instScheduledCount + kpis.instUnscheduledCount,
               color: COLOR.PETROL,
             },
+            { label: 'Incid.:', value: kpis.projectIncidentsCount, color: COLOR.WARNING },
+            { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
+          ]
+        : effectiveDeptScope === 'tech'
+        ? [
+            { label: 'CXC:', value: kpis.cxcCount, color: COLOR.MAGENTA },
+            { label: 'RMA:', value: kpis.rmaCount, color: COLOR.NAVY },
+            {
+              label: `${deptVocab.short}:`,
+              value: kpis.instScheduledCount + kpis.instUnscheduledCount,
+              color: COLOR.PETROL,
+            },
             { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
           ]
         : [
@@ -372,6 +385,7 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
               value: kpis.instScheduledCount + kpis.instUnscheduledCount,
               color: COLOR.PETROL,
             },
+            { label: 'Incid.:', value: kpis.projectIncidentsCount, color: COLOR.WARNING },
             { label: 'Tarea:', value: kpis.tasksCount, color: COLOR.PLUM },
           ],
     },
@@ -394,25 +408,28 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
     doc.text(sanitizePdfText(card.label), cx + 2.5, y + 5.5);
 
     if (card.segmented) {
+      const hasMoreThanFour = card.segmented.length > 4;
       const colOffsets = [cx + 2.5, cx + kpiW / 2 + 0.5];
-      const rowOffsets = [y + 11.4, y + 17.4];
+      const rowOffsets = hasMoreThanFour
+        ? [y + 10.0, y + 14.3, y + 18.6]
+        : [y + 11.4, y + 17.4];
       card.segmented.forEach((seg, sIdx) => {
         const sCol = sIdx % 2;
         const sRow = Math.floor(sIdx / 2);
         const sx = colOffsets[sCol];
-        const sy = rowOffsets[sRow];
+        const sy = rowOffsets[sRow] ?? rowOffsets[rowOffsets.length - 1];
 
         setColorFill(seg.color);
-        doc.circle(sx + 0.9, sy - 0.9, 0.85, 'F');
+        doc.circle(sx + 0.9, sy - 0.9, 0.8, 'F');
 
         doc.setFont(PDF_FONT, 'bold');
-        doc.setFontSize(6.8);
+        doc.setFontSize(hasMoreThanFour ? 6.1 : 6.8);
         setColorText(COLOR.MID_GREY);
         const lbl = sanitizePdfText(seg.label);
-        doc.text(lbl, sx + 2.6, sy);
+        doc.text(lbl, sx + 2.4, sy);
         const lw = doc.getTextWidth(lbl);
         setColorText(COLOR.CHARCOAL);
-        doc.text(String(seg.value), sx + 3.1 + lw, sy);
+        doc.text(String(seg.value), sx + 2.9 + lw, sy);
       });
       return;
     }
@@ -481,16 +498,18 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       setColorText(COLOR.WHITE);
       doc.text('TECNICO', M + 3, y + 4.6);
       if (isProjectScope) {
-        doc.text('TOTAL', M + 100, y + 4.6, { align: 'right' });
-        doc.text('MONTAJES', M + 128, y + 4.6, { align: 'right' });
-        doc.text('TAREAS', M + 154, y + 4.6, { align: 'right' });
+        doc.text('TOTAL', M + 92, y + 4.6, { align: 'right' });
+        doc.text('MONTAJES', M + 116, y + 4.6, { align: 'right' });
+        doc.text('INCID.', M + 136, y + 4.6, { align: 'right' });
+        doc.text('TAREAS', M + 156, y + 4.6, { align: 'right' });
         doc.text('URG./ALTA', M + CW - 3, y + 4.6, { align: 'right' });
       } else {
-        doc.text('TOTAL', M + 82, y + 4.6, { align: 'right' });
-        doc.text('CXC', M + 102, y + 4.6, { align: 'right' });
-        doc.text('RMA', M + 122, y + 4.6, { align: 'right' });
-        doc.text(deptVocab.short.toUpperCase(), M + 142, y + 4.6, { align: 'right' });
-        doc.text('TAREAS', M + 162, y + 4.6, { align: 'right' });
+        doc.text('TOTAL', M + 74, y + 4.6, { align: 'right' });
+        doc.text('CXC', M + 92, y + 4.6, { align: 'right' });
+        doc.text('RMA', M + 109, y + 4.6, { align: 'right' });
+        doc.text(deptVocab.short.toUpperCase(), M + 129, y + 4.6, { align: 'right' });
+        doc.text('INCID.', M + 146, y + 4.6, { align: 'right' });
+        doc.text('TAREAS', M + 163, y + 4.6, { align: 'right' });
         doc.text('URG./ALTA', M + CW - 3, y + 4.6, { align: 'right' });
       }
       y += 6.8;
@@ -518,23 +537,25 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       if (isProjectScope) {
         doc.setFont(PDF_FONT, 'bold');
         setColorText(COLOR.NAVY);
-        doc.text(String(row.total), M + 100, y + 4.2, { align: 'right' });
+        doc.text(String(row.total), M + 92, y + 4.2, { align: 'right' });
 
         doc.setFont(PDF_FONT, 'normal');
         setColorText(COLOR.DARK_GREY);
-        doc.text(String(row.installations), M + 128, y + 4.2, { align: 'right' });
-        doc.text(String(row.tasks), M + 154, y + 4.2, { align: 'right' });
+        doc.text(String(row.installations), M + 116, y + 4.2, { align: 'right' });
+        doc.text(String(row.projectIncidents), M + 136, y + 4.2, { align: 'right' });
+        doc.text(String(row.tasks), M + 156, y + 4.2, { align: 'right' });
       } else {
         doc.setFont(PDF_FONT, 'bold');
         setColorText(COLOR.NAVY);
-        doc.text(String(row.total), M + 82, y + 4.2, { align: 'right' });
+        doc.text(String(row.total), M + 74, y + 4.2, { align: 'right' });
 
         doc.setFont(PDF_FONT, 'normal');
         setColorText(COLOR.DARK_GREY);
-        doc.text(String(row.cxc), M + 102, y + 4.2, { align: 'right' });
-        doc.text(String(row.rma), M + 122, y + 4.2, { align: 'right' });
-        doc.text(String(row.installations), M + 142, y + 4.2, { align: 'right' });
-        doc.text(String(row.tasks), M + 162, y + 4.2, { align: 'right' });
+        doc.text(String(row.cxc), M + 92, y + 4.2, { align: 'right' });
+        doc.text(String(row.rma), M + 109, y + 4.2, { align: 'right' });
+        doc.text(String(row.installations), M + 129, y + 4.2, { align: 'right' });
+        doc.text(String(row.projectIncidents), M + 146, y + 4.2, { align: 'right' });
+        doc.text(String(row.tasks), M + 163, y + 4.2, { align: 'right' });
       }
 
       doc.setFont(PDF_FONT, 'bold');
@@ -599,6 +620,15 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
       const bits = [
         task.equipment_ref ? `Equipo: ${task.equipment_ref}` : null,
         task.equipment_sn ? `S/N: ${task.equipment_sn}` : null,
+      ].filter(Boolean);
+      detailHeader = bits.join(' · ');
+    } else if (tt === 'project_incident') {
+      const prodsCount = Array.isArray(task.installation_products)
+        ? task.installation_products.length
+        : 0;
+      const bits = [
+        task.crm_delivery_note ? `Ped./Alb.: ${task.crm_delivery_note}` : null,
+        prodsCount > 0 ? `Mobiliario afectado: ${prodsCount} art.` : null,
       ].filter(Boolean);
       detailHeader = bits.join(' · ');
     } else if (tt === 'installation') {
@@ -823,6 +853,13 @@ export function generateTasksPDF(input: TasksPdfInput): Blob {
   if (!isProjectScope) {
     renderSectionList('Incidencias CXC Abiertas', data.sections.cxc, COLOR.MAGENTA);
     renderSectionList('Incidencias RMA Abiertas', data.sections.rma, COLOR.NAVY);
+  }
+  if (effectiveDeptScope !== 'tech') {
+    renderSectionList(
+      'Incidencias de Mobiliario Abiertas',
+      data.sections.projectIncidents,
+      COLOR.WARNING
+    );
   }
 
   // Bloque Instalaciones / Montajes con sus 2 sub-apartados separados (con fecha vs sin fecha)

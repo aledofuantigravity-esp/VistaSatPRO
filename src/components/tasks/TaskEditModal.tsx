@@ -87,6 +87,9 @@ export function TaskEditModal({
   const [editExternalMachine, setEditExternalMachine] = useState(
     Boolean(task.is_external_machine)
   );
+  const [editCrmDeliveryNote, setEditCrmDeliveryNote] = useState(
+    task.crm_delivery_note || ''
+  );
   const [editProblemDesc, setEditProblemDesc] = useState(task.problem_desc);
   const [editSiteContactName, setEditSiteContactName] = useState(
     task.site_contact_name || ''
@@ -152,6 +155,12 @@ export function TaskEditModal({
     if (
       taskType === 'cxc_incident' &&
       editExternalMachine !== Boolean(task.is_external_machine)
+    ) {
+      return true;
+    }
+    if (
+      taskType === 'project_incident' &&
+      editCrmDeliveryNote.trim() !== (task.crm_delivery_note || '')
     ) {
       return true;
     }
@@ -233,11 +242,19 @@ export function TaskEditModal({
     }
     if (editCustomerId !== task.customer_id) patch.customer_id = editCustomerId;
     if (editPriority !== task.priority) patch.priority = editPriority;
-    if (editEquipmentRef.trim() !== (task.equipment_ref || '')) {
-      patch.equipment_ref = editEquipmentRef.trim() || null;
+    if (taskType === 'rma_incident' || taskType === 'cxc_incident') {
+      if (editEquipmentRef.trim() !== (task.equipment_ref || '')) {
+        patch.equipment_ref = editEquipmentRef.trim() || null;
+      }
+      if (editEquipmentSn.trim() !== (task.equipment_sn || '')) {
+        patch.equipment_sn = editEquipmentSn.trim() || null;
+      }
     }
-    if (editEquipmentSn.trim() !== (task.equipment_sn || '')) {
-      patch.equipment_sn = editEquipmentSn.trim() || null;
+    if (
+      taskType === 'project_incident' &&
+      editCrmDeliveryNote.trim() !== (task.crm_delivery_note || '')
+    ) {
+      patch.crm_delivery_note = editCrmDeliveryNote.trim() || null;
     }
     if (
       taskType === 'cxc_incident' &&
@@ -449,7 +466,7 @@ export function TaskEditModal({
             </div>
           </div>
 
-          {taskType !== 'installation' && taskType !== 'task' && (
+          {(taskType === 'rma_incident' || taskType === 'cxc_incident') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -552,10 +569,27 @@ export function TaskEditModal({
             </label>
           )}
 
+          {taskType === 'project_incident' && (
+            <div>
+              <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                Pedido / Albarán de origen (opcional)
+              </label>
+              <input
+                type="text"
+                value={editCrmDeliveryNote}
+                onChange={(e) => setEditCrmDeliveryNote(e.target.value)}
+                placeholder="Ej. PED-2026-0142 o Nº Albarán"
+                className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
+              />
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
               {taskType === 'installation'
                 ? 'Solicitud de instalación / Alcance (opcional)'
+                : taskType === 'project_incident'
+                ? 'Descripción de la incidencia *'
                 : 'Descripción de la Avería / Trabajo *'}
             </label>
             <textarea

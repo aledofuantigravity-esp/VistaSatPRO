@@ -467,10 +467,16 @@ describe('tasks-pdf-data y tasks-pdf-generator', () => {
     });
 
     expect(projectData.resolutionByType.orderedByType.map((s) => s.taskType)).toEqual([
+      'project_incident',
       'installation',
       'task',
     ]);
-    expect(projectData.resolutionByType.orderedByType[0].label).toBe('Montaje');
+    expect(
+      projectData.resolutionByType.orderedByType.find((s) => s.taskType === 'installation')?.label
+    ).toBe('Montaje');
+    expect(
+      projectData.resolutionByType.orderedByType.find((s) => s.taskType === 'project_incident')?.label
+    ).toBe('Incidencia');
 
     const blob = generateTasksPDF({
       tasks: [projectInst, projectTask],

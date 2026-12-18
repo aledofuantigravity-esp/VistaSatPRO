@@ -364,6 +364,11 @@ function UsersContent() {
                           rma_incident: false,
                           cxc_incident: false,
                         }
+                      : nextRole !== 'admin' && resolvedDepartment === 'tech'
+                      ? {
+                          ...notifDraft.task_types,
+                          project_incident: false,
+                        }
                       : notifDraft.task_types,
                   allow_user_override:
                     nextRole === 'admin' || nextRole === 'coordinator',

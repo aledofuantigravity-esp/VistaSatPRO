@@ -34,12 +34,19 @@ export function getEffectiveInstallationProducts(
     'task_type' | 'installation_products' | 'equipment_ref' | 'equipment_sn'
   >
 ): InstallationProductItem[] {
+  const taskType = resolveTaskType(task);
   const normalized = normalizeInstallationProductsList(task.installation_products);
-  if (normalized.length > 0) return normalized;
+  if (normalized.length > 0) {
+    if (taskType === 'project_incident') {
+      return normalized.map(({ id, name, qty }) => ({ id, name, qty }));
+    }
+    return normalized;
+  }
 
-  if (resolveTaskType(task) === 'installation') {
+  if (taskType === 'installation' || taskType === 'project_incident') {
     const legacyRef = task.equipment_ref?.trim() || '';
-    const legacySn = task.equipment_sn?.trim() || '';
+    const legacySn =
+      taskType === 'installation' ? task.equipment_sn?.trim() || '' : '';
     if (legacyRef) {
       return [
         {

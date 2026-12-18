@@ -13,7 +13,6 @@ import {
   FileUp,
   History,
   Layers,
-  Lock,
   Package,
   PackagePlus,
   Plus,
@@ -65,12 +64,14 @@ import {
   resolveDepartment,
 } from '@/lib/departments';
 import {
+  getAllowedTaskTypesForDepartment,
   getInstallationVocabulary,
   getTaskTypeDescription,
   getTaskTypeLabel,
   isTaskTypeAllowedForDepartment,
 } from '@/lib/task-type-labels';
 import { formatInstallationDatesSummary } from '@/lib/installation-dates';
+import { formatInstallationProductsSummary } from '@/lib/installation-products';
 import {
   buildUnifiedTaskDatePatch,
   dateInputToIso,
@@ -101,13 +102,6 @@ interface DraftInstallationProductRow {
 export default function NewTaskPage() {
   return <NewTaskContent />;
 }
-
-const TASK_TYPE_ORDER: TaskType[] = [
-  'installation',
-  'rma_incident',
-  'cxc_incident',
-  'task',
-];
 
 function NewTaskContent() {
   const { profile } = useAuth();
@@ -149,6 +143,7 @@ function NewTaskContent() {
   // Paso 2: Campos comunes y específicos según tipo
   const [equipmentRef, setEquipmentRef] = useState('');
   const [equipmentSn, setEquipmentSn] = useState('');
+  const [crmDeliveryNote, setCrmDeliveryNote] = useState('');
   const [problemDesc, setProblemDesc] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
 
@@ -186,6 +181,7 @@ function NewTaskContent() {
       problemDesc.trim() ||
         equipmentRef.trim() ||
         equipmentSn.trim() ||
+        crmDeliveryNote.trim() ||
         manualCustomerName.trim() ||
         manualTaxId.trim() ||
         meterBw.trim() ||
@@ -239,7 +235,7 @@ function NewTaskContent() {
   const handleSelectDepartment = (nextDept: Department) => {
     setDepartment(nextDept);
     if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) {
-      setTaskType('installation');
+      setTaskType(nextDept === 'project' ? 'installation' : 'rma_incident');
       setIsExternalMachine(false);
     }
     const deptTechs = allActiveTechs.filter(
@@ -287,6 +283,7 @@ function NewTaskContent() {
         (preselectedType === 'installation' ||
           preselectedType === 'rma_incident' ||
           preselectedType === 'cxc_incident' ||
+          preselectedType === 'project_incident' ||
           preselectedType === 'task') &&
         isTaskTypeAllowedForDepartment(preselectedType, initialDept)
       ) {
@@ -572,6 +569,13 @@ function NewTaskContent() {
           ? normalizeOptionalTime(suggestedInstallationTime)
           : null;
 
+      const normalizedProjectProducts: InstallationProductItem[] =
+        normalizedInstallationProducts.map((p) => ({
+          id: p.id,
+          name: p.name,
+          qty: p.qty,
+        }));
+
       const created = await createTask(
         {
           task_type: taskType,
@@ -584,11 +588,21 @@ function NewTaskContent() {
           equipment_ref:
             taskType === 'task' || taskType === 'installation'
               ? undefined
+              : taskType === 'project_incident'
+              ? normalizedProjectProducts.length > 0
+                ? formatInstallationProductsSummary(normalizedProjectProducts)
+                : undefined
               : equipmentRef || undefined,
           equipment_sn:
-            taskType === 'task' || taskType === 'installation'
+            taskType === 'task' ||
+            taskType === 'installation' ||
+            taskType === 'project_incident'
               ? undefined
               : equipmentSn.trim() || undefined,
+          crm_delivery_note:
+            taskType === 'project_incident'
+              ? crmDeliveryNote.trim() || undefined
+              : undefined,
           problem_desc: problemDesc.trim(),
           priority,
           assigned_to: resolvedAssignee,
@@ -605,7 +619,11 @@ function NewTaskContent() {
           is_external_machine:
             taskType === 'cxc_incident' ? isExternalMachine : undefined,
           installation_products:
-            taskType === 'installation' ? normalizedInstallationProducts : undefined,
+            taskType === 'installation'
+              ? normalizedInstallationProducts
+              : taskType === 'project_incident'
+              ? normalizedProjectProducts
+              : undefined,
         },
         profile
       );
@@ -628,10 +646,16 @@ function NewTaskContent() {
         }
       }
 
-      // Registrar automáticamente en Catálogo de Productos / Servicios los productos añadidos manualmente en Instalación/Montaje
-      if (taskType === 'installation' && normalizedInstallationProducts.length > 0) {
+      // Registrar automáticamente en Catálogo de Productos / Servicios los productos añadidos manualmente
+      const catalogProductsToEnsure =
+        taskType === 'installation'
+          ? normalizedInstallationProducts
+          : taskType === 'project_incident'
+          ? normalizedProjectProducts
+          : [];
+      if (catalogProductsToEnsure.length > 0) {
         await ensurePartsCatalogItems(
-          normalizedInstallationProducts.map((p) => ({ name: p.name })),
+          catalogProductsToEnsure.map((p) => ({ name: p.name })),
           { department: effectiveDepartment, createdBy: profile.id }
         );
       }
@@ -754,12 +778,153 @@ function NewTaskContent() {
         return <PackagePlus size={18} />;
       case 'cxc_incident':
         return <Layers size={18} />;
+      case 'project_incident':
+        return <AlertTriangle size={18} />;
       case 'task':
         return <ClipboardCheck size={18} />;
       default:
         return <Wrench size={18} />;
     }
   };
+
+  const renderProductRowsEditor = (withSerial: boolean) => (
+    <div className="space-y-2">
+      <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold uppercase text-mid-grey">
+        <span className={withSerial ? 'col-span-6' : 'col-span-9'}>
+          {withSerial ? 'Producto / Equipo' : 'Artículo / Mobiliario'}
+        </span>
+        {withSerial && <span className="col-span-3">Nº de Serie (opc.)</span>}
+        <span className="col-span-1 text-center">Cant.</span>
+        <span className="col-span-2 text-right">Acciones</span>
+      </div>
+      {installationProducts.map((row, idx) => {
+        const rowKey = `inst-${row.id}`;
+        const rowSuggestions = getCatalogSuggestions(row.name);
+        const showDropdown =
+          activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
+        return (
+          <div
+            key={row.id}
+            className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 bg-off-white/60 sm:bg-transparent border border-border/70 sm:border-0 rounded-xs"
+          >
+            <div
+              className={`col-span-12 ${
+                withSerial ? 'sm:col-span-6' : 'sm:col-span-9'
+              } relative`}
+            >
+              <input
+                type="text"
+                value={row.name}
+                onFocus={() => setActiveCatalogRowKey(rowKey)}
+                onBlur={() =>
+                  setTimeout(
+                    () =>
+                      setActiveCatalogRowKey((curr) =>
+                        curr === rowKey ? null : curr
+                      ),
+                    150
+                  )
+                }
+                onChange={(e) => {
+                  updateInstallationProductRow(row.id, 'name', e.target.value);
+                  setActiveCatalogRowKey(rowKey);
+                }}
+                placeholder={
+                  withSerial
+                    ? `Producto / equipo ${idx + 1} (escribe o elige del catálogo)`
+                    : `Artículo de mobiliario ${idx + 1} (escribe o elige del catálogo)`
+                }
+                aria-label={`Nombre del producto ${idx + 1}`}
+                className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
+              />
+              {showDropdown && (
+                <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-44 overflow-y-auto divide-y divide-border/50">
+                  {rowSuggestions.map((part) => (
+                    <button
+                      key={part.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        updateInstallationProductRow(row.id, 'name', part.name);
+                        setActiveCatalogRowKey(null);
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-bold text-charcoal truncate">
+                        {part.name}
+                      </span>
+                      <span className="text-[11px] text-mid-grey flex-shrink-0">
+                        {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {withSerial && (
+              <input
+                type="text"
+                value={row.serial_number}
+                onChange={(e) =>
+                  updateInstallationProductRow(
+                    row.id,
+                    'serial_number',
+                    e.target.value
+                  )
+                }
+                placeholder="Nº de Serie (opc.)"
+                aria-label={`Nº de Serie del producto ${idx + 1}`}
+                className="col-span-6 sm:col-span-3 px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
+              />
+            )}
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              value={row.qty}
+              onChange={(e) =>
+                updateInstallationProductRow(row.id, 'qty', e.target.value)
+              }
+              aria-label={`Cantidad del producto ${idx + 1}`}
+              className={`${
+                withSerial ? 'col-span-3 sm:col-span-1' : 'col-span-6 sm:col-span-1'
+              } px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal`}
+            />
+            <div
+              className={`${
+                withSerial ? 'col-span-3 sm:col-span-2' : 'col-span-6 sm:col-span-2'
+              } flex items-center gap-1`}
+            >
+              {idx === installationProducts.length - 1 && (
+                <button
+                  type="button"
+                  onClick={addInstallationProductRow}
+                  className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
+                  aria-label="Añadir producto"
+                  title="Añadir otra línea de producto"
+                >
+                  <Plus size={15} />
+                </button>
+              )}
+              {(installationProducts.length > 1 ||
+                row.name.trim().length > 0 ||
+                (withSerial && row.serial_number.trim().length > 0)) && (
+                <button
+                  type="button"
+                  onClick={() => removeInstallationProductRow(row.id)}
+                  className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
+                  aria-label={`Quitar producto ${idx + 1}`}
+                  title="Quitar línea"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="p-4 pb-24 sm:p-6 sm:pb-6 max-w-2xl mx-auto space-y-4 sm:space-y-5">
@@ -796,6 +961,8 @@ function NewTaskContent() {
                   ? instVocab.singular
                   : taskType === 'cxc_incident'
                   ? 'Datos CXC'
+                  : taskType === 'project_incident'
+                  ? 'Incidencia'
                   : taskType === 'task'
                   ? 'Tarea'
                   : 'Avería RMA',
@@ -890,65 +1057,39 @@ function NewTaskContent() {
                 Tipo de tarea *
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {TASK_TYPE_ORDER.map((tType) => {
-                  const allowed = isTaskTypeAllowedForDepartment(
-                    tType,
-                    effectiveDepartment
-                  );
-                  const active = taskType === tType && allowed;
+                {getAllowedTaskTypesForDepartment(effectiveDepartment).map((tType) => {
+                  const active = taskType === tType;
                   const typeLabel = getTaskTypeLabel(tType, effectiveDepartment);
                   const typeDesc = getTaskTypeDescription(tType, effectiveDepartment);
                   return (
                     <button
                       key={tType}
                       type="button"
-                      disabled={!allowed}
                       onClick={() => {
-                        if (allowed) {
-                          setTaskType(tType);
-                          if (tType !== 'cxc_incident') {
-                            setIsExternalMachine(false);
-                          }
+                        setTaskType(tType);
+                        if (tType !== 'cxc_incident') {
+                          setIsExternalMachine(false);
                         }
                       }}
                       className={`p-3 border-2 text-left transition-all rounded-sm flex items-start gap-2.5 ${
-                        !allowed
-                          ? 'opacity-45 bg-off-white/40 border-border/60 cursor-not-allowed'
-                          : active
+                        active
                           ? 'border-magenta bg-navy/5'
                           : 'border-border bg-off-white/60 hover:border-navy/40'
                       }`}
                     >
                       <span
                         className={`p-2 rounded-sm flex-shrink-0 ${
-                          !allowed
-                            ? 'bg-off-white text-mid-grey border border-border/60'
-                            : active
+                          active
                             ? 'bg-navy text-white'
                             : 'bg-white text-navy border border-border'
                         }`}
                       >
-                        {!allowed ? <Lock size={16} /> : getTypeIcon(tType)}
+                        {getTypeIcon(tType)}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <p
-                            className={`text-sm font-bold ${
-                              !allowed ? 'text-mid-grey' : 'text-charcoal'
-                            }`}
-                          >
-                            {typeLabel}
-                          </p>
-                          {!allowed && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase bg-border/60 text-dark-grey rounded-xs flex-shrink-0">
-                              Solo Tech
-                            </span>
-                          )}
-                        </div>
+                        <p className="text-sm font-bold text-charcoal">{typeLabel}</p>
                         <p className="text-[11px] text-mid-grey leading-snug mt-0.5">
-                          {!allowed
-                            ? 'No disponible en Project (solo Montajes y Tareas).'
-                            : typeDesc}
+                          {typeDesc}
                         </p>
                       </div>
                     </button>
@@ -1153,124 +1294,7 @@ function NewTaskContent() {
                     </button>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold uppercase text-mid-grey">
-                      <span className="col-span-6">Producto / Equipo</span>
-                      <span className="col-span-3">Nº de Serie (opc.)</span>
-                      <span className="col-span-1 text-center">Cant.</span>
-                      <span className="col-span-2 text-right">Acciones</span>
-                    </div>
-                    {installationProducts.map((row, idx) => {
-                      const rowKey = `inst-${row.id}`;
-                      const rowSuggestions = getCatalogSuggestions(row.name);
-                      const showDropdown =
-                        activeCatalogRowKey === rowKey && rowSuggestions.length > 0;
-                      return (
-                        <div
-                          key={row.id}
-                          className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 bg-off-white/60 sm:bg-transparent border border-border/70 sm:border-0 rounded-xs"
-                        >
-                          <div className="col-span-12 sm:col-span-6 relative">
-                            <input
-                              type="text"
-                              value={row.name}
-                              onFocus={() => setActiveCatalogRowKey(rowKey)}
-                              onBlur={() =>
-                                setTimeout(
-                                  () =>
-                                    setActiveCatalogRowKey((curr) =>
-                                      curr === rowKey ? null : curr
-                                    ),
-                                  150
-                                )
-                              }
-                              onChange={(e) => {
-                                updateInstallationProductRow(row.id, 'name', e.target.value);
-                                setActiveCatalogRowKey(rowKey);
-                              }}
-                              placeholder={`Producto / equipo ${idx + 1} (escribe o elige del catálogo)`}
-                              aria-label={`Nombre del producto ${idx + 1}`}
-                              className="w-full px-2.5 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                            />
-                            {showDropdown && (
-                              <div className="absolute left-0 right-0 top-full z-20 bg-white border border-navy/40 shadow-elevated max-h-44 overflow-y-auto divide-y divide-border/50">
-                                {rowSuggestions.map((part) => (
-                                  <button
-                                    key={part.id}
-                                    type="button"
-                                    onMouseDown={(e) => {
-                                      e.preventDefault();
-                                      updateInstallationProductRow(row.id, 'name', part.name);
-                                      setActiveCatalogRowKey(null);
-                                    }}
-                                    className="w-full text-left px-3 py-2 hover:bg-navy/5 flex items-center justify-between gap-2 text-xs"
-                                  >
-                                    <span className="font-bold text-charcoal truncate">
-                                      {part.name}
-                                    </span>
-                                    <span className="text-[11px] text-mid-grey flex-shrink-0">
-                                      {part.ref ? `Ref. ${part.ref}` : part.category || 'Catálogo'}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                          <input
-                            type="text"
-                            value={row.serial_number}
-                            onChange={(e) =>
-                              updateInstallationProductRow(
-                                row.id,
-                                'serial_number',
-                                e.target.value
-                              )
-                            }
-                            placeholder="Nº de Serie (opc.)"
-                            aria-label={`Nº de Serie del producto ${idx + 1}`}
-                            className="col-span-6 sm:col-span-3 px-2 py-2 bg-bg-input border border-border text-xs text-charcoal"
-                          />
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={1}
-                            value={row.qty}
-                            onChange={(e) =>
-                              updateInstallationProductRow(row.id, 'qty', e.target.value)
-                            }
-                            aria-label={`Cantidad del producto ${idx + 1}`}
-                            className="col-span-3 sm:col-span-1 px-2 py-2 bg-bg-input border border-border text-xs text-center text-charcoal"
-                          />
-                          <div className="col-span-3 sm:col-span-2 flex items-center gap-1">
-                            {idx === installationProducts.length - 1 && (
-                              <button
-                                type="button"
-                                onClick={addInstallationProductRow}
-                                className="flex-1 h-9 bg-navy text-white hover:bg-navy-dark flex items-center justify-center"
-                                aria-label="Añadir producto"
-                                title="Añadir otra línea de producto"
-                              >
-                                <Plus size={15} />
-                              </button>
-                            )}
-                            {(installationProducts.length > 1 ||
-                              row.name.trim().length > 0 ||
-                              row.serial_number.trim().length > 0) && (
-                              <button
-                                type="button"
-                                onClick={() => removeInstallationProductRow(row.id)}
-                                className="flex-1 h-9 border border-border text-mid-grey hover:text-danger flex items-center justify-center"
-                                aria-label={`Quitar producto ${idx + 1}`}
-                                title="Quitar línea"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {renderProductRowsEditor(true)}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1569,6 +1593,62 @@ function NewTaskContent() {
                     value={problemDesc}
                     onChange={(e) => setProblemDesc(e.target.value)}
                     placeholder="Describe la incidencia CXC detectada..."
+                    className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                  />
+                </div>
+              </>
+            )}
+
+            {/* ── BLOQUE ESPECÍFICO: INCIDENCIA MOBILIARIO (PROJECT) ───────── */}
+            {taskType === 'project_incident' && (
+              <>
+                <div className="p-3 bg-amber-500/10 border-l-4 border-amber-600 text-xs text-charcoal">
+                  <strong>Incidencia de mobiliario (Project):</strong> detalla los artículos
+                  afectados y explica qué ha ocurrido (golpes, herrajes, piezas dañadas o
+                  reposición). Podrás adjuntar fotos y piezas en la ficha del parte.
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold uppercase text-navy flex items-center gap-1.5">
+                      <Package size={14} className="text-magenta" /> Mobiliario / Productos
+                      afectados (opcional)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={addInstallationProductRow}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy text-white text-xs font-bold hover:bg-navy-dark"
+                      aria-label="Añadir artículo de mobiliario"
+                    >
+                      <Plus size={14} /> Añadir artículo
+                    </button>
+                  </div>
+                  {renderProductRowsEditor(false)}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Pedido / Albarán de origen (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={crmDeliveryNote}
+                    onChange={(e) => setCrmDeliveryNote(e.target.value)}
+                    placeholder="Ej. PED-2026-0142 o Nº de Albarán"
+                    className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
+                    Descripción de la incidencia *
+                  </label>
+                  <textarea
+                    rows={4}
+                    required
+                    value={problemDesc}
+                    onChange={(e) => setProblemDesc(e.target.value)}
+                    placeholder="Describe los desperfectos, piezas faltantes, medidas o actuaciones necesarias..."
                     className="w-full px-3 py-2.5 bg-bg-input border border-border text-charcoal"
                   />
                 </div>

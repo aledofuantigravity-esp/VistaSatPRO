@@ -103,6 +103,7 @@ const WEEKDAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
 function getSuggestedBorderClasses(taskType: TaskType): string {
   if (taskType === 'cxc_incident') return 'border-magenta text-magenta bg-magenta/10';
+  if (taskType === 'project_incident') return 'border-amber-600 text-amber-800 bg-amber-500/15';
   if (taskType === 'task') return 'border-plum text-plum bg-plum/10';
   return 'border-navy text-navy bg-navy/5';
 }

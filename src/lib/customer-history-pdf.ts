@@ -45,6 +45,7 @@ export interface CustomerHistoryPdfInput {
 const TYPE_COLORS: Record<TaskType, RgbTuple> = {
   cxc_incident: COLOR.MAGENTA,
   rma_incident: COLOR.NAVY,
+  project_incident: COLOR.WARNING,
   installation: COLOR.PETROL,
   task: COLOR.PLUM,
 };

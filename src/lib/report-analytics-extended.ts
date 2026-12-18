@@ -871,6 +871,7 @@ export function computeExtendedReportAnalytics(params: {
         installation: 0,
         rma_incident: 0,
         cxc_incident: 0,
+        project_incident: 0,
         task: 0,
       };
 
@@ -947,6 +948,7 @@ export function computeExtendedReportAnalytics(params: {
         installation: 0,
         rma_incident: 0,
         cxc_incident: 0,
+        project_incident: 0,
         task: 0,
       };
       let estCost = 0;

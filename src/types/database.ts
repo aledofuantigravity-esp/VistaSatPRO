@@ -46,7 +46,12 @@ export interface NotificationPreferences {
 
 export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent';
 
-export type TaskType = 'installation' | 'rma_incident' | 'cxc_incident' | 'task';
+export type TaskType =
+  | 'installation'
+  | 'rma_incident'
+  | 'cxc_incident'
+  | 'project_incident'
+  | 'task';
 
 export type AttachmentKind =
   | 'photo'
@@ -493,6 +498,14 @@ export const TASK_TYPE_META: Record<
     bgClass: 'bg-magenta/15',
     textClass: 'text-magenta',
     borderColor: '#CF095E',
+  },
+  project_incident: {
+    label: 'Incidencia',
+    shortLabel: 'Incidencia',
+    description: 'Incidencia de mobiliario Project: artículos afectados, fotos, piezas y resolución.',
+    bgClass: 'bg-amber-500/15',
+    textClass: 'text-amber-800',
+    borderColor: '#D97706',
   },
   task: {
     label: 'Tarea',

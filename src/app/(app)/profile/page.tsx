@@ -324,6 +324,8 @@ function ProfileContentInner({
     try {
       const isProjectCoord =
         profile.role !== 'admin' && resolveDepartment(profile.department) === 'project';
+      const isTechCoord =
+        profile.role !== 'admin' && resolveDepartment(profile.department) === 'tech';
       const sanitizedPrefs: NotificationPreferences = {
         ...notifPrefs,
         task_types: isProjectCoord
@@ -331,6 +333,11 @@ function ProfileContentInner({
               ...notifPrefs.task_types,
               rma_incident: false,
               cxc_incident: false,
+            }
+          : isTechCoord
+          ? {
+              ...notifPrefs.task_types,
+              project_incident: false,
             }
           : notifPrefs.task_types,
         allow_user_override: true,

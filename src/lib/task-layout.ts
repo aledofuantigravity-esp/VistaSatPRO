@@ -73,6 +73,17 @@ const SECTION_ORDER_BY_TYPE: Record<TaskType, TaskDetailSectionKey[]> = {
     'closure',
     'history',
   ],
+  project_incident: [
+    'description',
+    'installation_products',
+    'comments',
+    'gallery',
+    'technical_notes',
+    'materials',
+    'resolution',
+    'closure',
+    'history',
+  ],
   installation: [
     'description',
     'installation_products',
@@ -120,6 +131,10 @@ export function getTaskQuickNavItems(
       label:
         key === 'installation_workflow'
           ? instVocab.singular
+          : key === 'installation_products' && taskType === 'project_incident'
+          ? 'Mobiliario'
+          : key === 'materials' && taskType === 'project_incident'
+          ? 'Piezas / Rep.'
           : QUICK_NAV_LABELS[key] || key,
     }));
 }
@@ -145,6 +160,11 @@ export function getTaskGalleryMeta(
       return {
         title: 'Fotografías',
         subtitle: 'Contadores, calidad de impresión y estado del equipo',
+      };
+    case 'project_incident':
+      return {
+        title: 'Fotos de la Incidencia',
+        subtitle: 'Desperfectos de mobiliario, piezas afectadas y estado tras la solución',
       };
     case 'task':
       return {

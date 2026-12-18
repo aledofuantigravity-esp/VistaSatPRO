@@ -86,7 +86,9 @@ export function DashboardOperationalLists({
               ? 'RMA'
               : tt === 'cxc_incident'
                 ? 'CXC'
-                : 'Tarea',
+                : tt === 'project_incident'
+                  ? 'Incidencia'
+                  : 'Tarea',
       })),
     ],
     [departmentScope, instVocab.singular]

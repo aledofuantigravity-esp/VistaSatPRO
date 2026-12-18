@@ -37,6 +37,7 @@ const notificationPreferencesSchema = z.object({
     installation: z.boolean(),
     rma_incident: z.boolean(),
     cxc_incident: z.boolean(),
+    project_incident: z.boolean().optional(),
     task: z.boolean(),
   }),
   min_priority_in_app: z.enum(['low', 'medium', 'high', 'urgent']),
@@ -248,13 +249,23 @@ export async function PATCH(
 
     if (patch.notification_preferences !== undefined) {
       const normalized = normalizeNotificationPreferences(
-        patch.notification_preferences,
+        {
+          ...patch.notification_preferences,
+          task_types: {
+            ...patch.notification_preferences.task_types,
+            project_incident:
+              patch.notification_preferences.task_types.project_incident ??
+              (effectiveRole === 'admin' || effectiveDepartment === 'project'),
+          },
+        },
         effectiveRole,
         effectiveLegacyLevel
       );
       if (effectiveRole !== 'admin' && effectiveDepartment === 'project') {
         normalized.task_types.rma_incident = false;
         normalized.task_types.cxc_incident = false;
+      } else if (effectiveRole !== 'admin' && effectiveDepartment === 'tech') {
+        normalized.task_types.project_incident = false;
       }
       normalized.allow_user_override =
         effectiveRole === 'admin' || effectiveRole === 'coordinator';

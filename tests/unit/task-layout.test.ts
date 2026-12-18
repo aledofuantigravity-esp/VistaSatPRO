@@ -8,8 +8,8 @@ import {
 import type { MaterialItem, TaskType } from '@/types/database';
 
 describe('task-layout helpers', () => {
-  it('coloca Resolución inmediatamente antes de Cierre y PDF en RMA, CXC y Tareas', () => {
-    for (const tType of ['rma_incident', 'cxc_incident', 'task'] as TaskType[]) {
+  it('coloca Resolución inmediatamente antes de Cierre y PDF en RMA, CXC, Incidencias Project y Tareas', () => {
+    for (const tType of ['rma_incident', 'cxc_incident', 'project_incident', 'task'] as TaskType[]) {
       const order = getTaskSectionOrder(tType);
       const resIdx = order.indexOf('resolution');
       const closureIdx = order.indexOf('closure');
@@ -31,6 +31,16 @@ describe('task-layout helpers', () => {
       expect(order[0]).toBe('description');
       expect(order[1]).toBe('comments');
     }
+
+    const projIncOrder = getTaskSectionOrder('project_incident');
+    expect(projIncOrder[0]).toBe('description');
+    expect(projIncOrder[1]).toBe('installation_products');
+    expect(projIncOrder[2]).toBe('comments');
+    expect(projIncOrder.indexOf('resolution')).toBeGreaterThan(-1);
+    expect(getTaskGalleryMeta('project_incident').title).toContain('Incidencia');
+    expect(
+      getTaskQuickNavItems('project_incident').some((n) => n.label === 'Mobiliario')
+    ).toBe(true);
 
     expect(instOrder[0]).toBe('description');
     expect(instOrder[1]).toBe('installation_products');

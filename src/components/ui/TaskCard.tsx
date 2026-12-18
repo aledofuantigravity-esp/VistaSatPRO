@@ -227,7 +227,7 @@ export const TaskCard = memo(function TaskCard({
             })()}
 
           {(() => {
-            if (taskType === 'installation') {
+            if (taskType === 'installation' || taskType === 'project_incident') {
               const instSummary = formatInstallationProductsSummary(
                 getEffectiveInstallationProducts(task)
               );

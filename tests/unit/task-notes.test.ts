@@ -407,4 +407,22 @@ describe('task-notes helpers', () => {
     expect(src).not.toMatch(/actor:profiles\(/);
     expect(src).toContain('actor:profiles!task_history_actor_id_fkey(');
   });
+
+  it('exige resolución obligatoria al cerrar partes project_incident', () => {
+    expect(isResolutionRequiredForClosure('project_incident')).toBe(true);
+    const blocked = validateTaskClosureRequirements(
+      buildTask({ task_type: 'project_incident', department: 'project', resolution: '' }),
+      ''
+    );
+    expect(blocked).toContain('obligatorio');
+
+    const ok = validateTaskClosureRequirements(
+      buildTask({
+        task_type: 'project_incident',
+        department: 'project',
+        resolution: 'Sustituida pata regulable.',
+      })
+    );
+    expect(ok).toBeNull();
+  });
 });

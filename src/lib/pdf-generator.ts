@@ -195,7 +195,9 @@ export function generateTaskPDF(
   const technicianEmail = (task.assignee?.email || '').trim() || null;
   const instVocab = getInstallationVocabulary(taskDept);
   const installationProducts =
-    taskType === 'installation' ? getEffectiveInstallationProducts(task) : [];
+    taskType === 'installation' || taskType === 'project_incident'
+      ? getEffectiveInstallationProducts(task)
+      : [];
   const typeLabel = getTaskTypeLabel(taskType, taskDept);
   const statusLabel = getTaskStatusLabel(task.status);
   const priorityLabel = TASK_PRIORITY_META[task.priority]?.label ?? task.priority;
@@ -206,6 +208,8 @@ export function generateTaskPDF(
       ? `PARTE DE ${instVocab.singular.toUpperCase()} PROFESIONAL`
       : taskType === 'cxc_incident'
       ? 'PARTE DE INCIDENCIA CXC'
+      : taskType === 'project_incident'
+      ? 'PARTE DE INCIDENCIA DE MOBILIARIO'
       : taskType === 'task'
       ? 'PARTE DE SEGUIMIENTO DE TAREA'
       : 'PARTE DE ASISTENCIA TÉCNICA (INCIDENCIA RMA)';
@@ -684,13 +688,15 @@ export function generateTaskPDF(
         : 'Planificación, Solicitud, Productos y Cotejo'
       : taskType === 'cxc_incident'
       ? 'Equipo, Contadores y Resolución CXC'
+      : taskType === 'project_incident'
+      ? 'Mobiliario Afectado, Incidencia y Resolución'
       : taskType === 'task'
       ? 'Detalle y Resolución de la Tarea'
       : 'Equipo, Avería y Resolución'
   );
 
-  // Recuadro Equipo y Nº de Serie (para RMA y CXC; en Instalación va unificado en Productos)
-  if (taskType !== 'task' && taskType !== 'installation') {
+  // Recuadro Equipo y Nº de Serie (solo RMA y CXC; en Instalación y Project va listado de productos)
+  if (taskType === 'rma_incident' || taskType === 'cxc_incident') {
     ensureSpace(16);
     setColorFill(COLOR.OFF_WHITE);
     setColorDraw(COLOR.BORDER);
@@ -1158,6 +1164,25 @@ export function generateTaskPDF(
     }
   }
 
+  // Referencia de Pedido / Albarán de origen en Incidencias Project
+  if (taskType === 'project_incident' && includeCrmDeliveryNote && task.crm_delivery_note?.trim()) {
+    ensureSpace(11);
+    setColorFill(COLOR.OFF_WHITE);
+    setColorDraw(COLOR.BORDER);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(M, y, CW, 8.2, 1.1, 1.1, 'FD');
+    doc.setFont(PDF_FONT, 'bold');
+    doc.setFontSize(7.4);
+    setColorText(COLOR.NAVY);
+    const refLbl = 'PEDIDO / ALBARÁN DE ORIGEN:';
+    doc.text(refLbl, M + 3.5, y + 5.3);
+    const refLblW = doc.getTextWidth(refLbl);
+    doc.setFont(PDF_FONT, 'normal');
+    setColorText(COLOR.CHARCOAL);
+    doc.text(sanitizePdfText(task.crm_delivery_note.trim()).slice(0, 72), M + 5.5 + refLblW, y + 5.3);
+    y += 11;
+  }
+
   // Caja Descripción del Problema / Solicitud / Tarea
   const descTitle =
     taskType === 'installation'
@@ -1198,12 +1223,16 @@ export function generateTaskPDF(
 
   y += descBoxH + 4;
 
-  // ─── 4B. PRODUCTOS Y EQUIPOS A INSTALAR / MONTAR (INMEDIATAMENTE TRAS SOLICITUD) ─
-  if (taskType === 'installation' && installationProducts.length > 0) {
-    addSectionTitle(instVocab.productsTitle);
+  // ─── 4B. PRODUCTOS Y EQUIPOS (INSTALACIÓN / MONTAJE / MOBILIARIO AFECTADO) ─
+  if (
+    (taskType === 'installation' || taskType === 'project_incident') &&
+    installationProducts.length > 0
+  ) {
+    const isMobIncident = taskType === 'project_incident';
+    addSectionTitle(isMobIncident ? 'Mobiliario / Productos Afectados' : instVocab.productsTitle);
 
-    const colProdW = 108;
-    const colSnW = 48;
+    const colProdW = isMobIncident ? 156 : 108;
+    const colSnW = isMobIncident ? 0 : 48;
 
     const drawProductsHeader = () => {
       setColorFill(COLOR.NAVY);
@@ -1212,11 +1241,17 @@ export function generateTaskPDF(
       doc.setFontSize(8);
       setColorText(COLOR.WHITE);
       doc.text(
-        taskDept === 'project' ? 'PRODUCTO / EQUIPO A MONTAR' : 'PRODUCTO / EQUIPO A INSTALAR',
+        isMobIncident
+          ? 'ARTÍCULO / MOBILIARIO AFECTADO'
+          : taskDept === 'project'
+          ? 'PRODUCTO / EQUIPO A MONTAR'
+          : 'PRODUCTO / EQUIPO A INSTALAR',
         M + 3,
         y + 4.8
       );
-      doc.text('Nº DE SERIE', M + colProdW + 2, y + 4.8);
+      if (!isMobIncident) {
+        doc.text('Nº DE SERIE', M + colProdW + 2, y + 4.8);
+      }
       doc.text('CANT.', pageWidth - M - 3, y + 4.8, { align: 'right' });
       y += 7.2;
     };
@@ -1228,10 +1263,12 @@ export function generateTaskPDF(
       doc.setFont(PDF_FONT, 'normal');
       doc.setFontSize(8.4);
       const nameLines = doc.splitTextToSize(sanitizePdfText(prod.name), colProdW - 5) as string[];
-      const snLines = doc.splitTextToSize(
-        sanitizePdfText(prod.serial_number?.trim() || '—'),
-        colSnW - 4
-      ) as string[];
+      const snLines = !isMobIncident
+        ? (doc.splitTextToSize(
+            sanitizePdfText(prod.serial_number?.trim() || '—'),
+            colSnW - 4
+          ) as string[])
+        : [];
       const maxLines = Math.max(nameLines.length, snLines.length, 1);
       const rowH = maxLines * 4.2 + 3.2;
 
@@ -1248,8 +1285,10 @@ export function generateTaskPDF(
       setColorText(COLOR.CHARCOAL);
       doc.text(nameLines, M + 3, y + 4.6);
 
-      setColorText(prod.serial_number?.trim() ? COLOR.NAVY : COLOR.MID_GREY);
-      doc.text(snLines, M + colProdW + 2, y + 4.6);
+      if (!isMobIncident) {
+        setColorText(prod.serial_number?.trim() ? COLOR.NAVY : COLOR.MID_GREY);
+        doc.text(snLines, M + colProdW + 2, y + 4.6);
+      }
 
       doc.setFont(PDF_FONT, 'bold');
       setColorText(COLOR.NAVY);
@@ -1268,7 +1307,7 @@ export function generateTaskPDF(
     doc.setFontSize(8);
     setColorText(COLOR.NAVY);
     doc.text(
-      `Total: ${installationProducts.length} producto(s)`,
+      `Total: ${installationProducts.length} ${isMobIncident ? 'artículo(s)' : 'producto(s)'}`,
       M + 3,
       y + 4.7
     );

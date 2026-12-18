@@ -752,12 +752,21 @@ export function computeReportAnalytics(input: {
         departmentScope === 'project'
           ? [
               typeSeg('installation', instVocab.plural),
+              typeSeg('project_incident', 'Incidencias'),
+              typeSeg('task', 'Tareas'),
+            ]
+          : departmentScope === 'tech'
+          ? [
+              typeSeg('cxc_incident', 'CXC'),
+              typeSeg('rma_incident', 'RMA'),
+              typeSeg('installation', instVocab.plural),
               typeSeg('task', 'Tareas'),
             ]
           : [
               typeSeg('cxc_incident', 'CXC'),
               typeSeg('rma_incident', 'RMA'),
               typeSeg('installation', instVocab.plural),
+              typeSeg('project_incident', 'Incidencias'),
               typeSeg('task', 'Tareas'),
             ];
       insights.push(`Tiempos medios de cierre: ${segments.join(', ')}.`);

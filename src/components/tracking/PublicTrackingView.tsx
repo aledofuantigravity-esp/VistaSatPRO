@@ -220,6 +220,7 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
   const typeLabel = getTaskTypeLabel(tracking.task_type, tracking.department);
   const instVocab = getInstallationVocabulary(tracking.department);
   const isInstallation = tracking.task_type === 'installation';
+  const isProjectIncident = tracking.task_type === 'project_incident';
   const hasScheduled = tracking.scheduled_dates.length > 0;
   const hasSuggested = tracking.suggested_dates.length > 0;
 
@@ -465,11 +466,15 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
             <h2 className="text-sm font-extrabold uppercase tracking-wide text-navy">
               {isInstallation
                 ? `Detalle de la ${instVocab.lowerSingular}`
+                : isProjectIncident
+                ? 'Detalle de la incidencia de mobiliario'
                 : 'Equipo e información del aviso'}
             </h2>
           </div>
 
-          {!isInstallation && (tracking.equipment_ref || tracking.equipment_sn) && (
+          {!isInstallation &&
+            !isProjectIncident &&
+            (tracking.equipment_ref || tracking.equipment_sn) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-lg bg-off-white border border-border/70">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-mid-grey block">
@@ -504,17 +509,21 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
             </div>
           )}
 
-          {isInstallation && tracking.installation_products.length > 0 && (
+          {(isInstallation || isProjectIncident) && tracking.installation_products.length > 0 && (
             <div className="space-y-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-mid-grey block">
-                Productos / Equipos a instalar ({tracking.installation_products.length})
+                {isProjectIncident
+                  ? `Mobiliario / Productos afectados (${tracking.installation_products.length})`
+                  : `Productos / Equipos a instalar (${tracking.installation_products.length})`}
               </span>
               <div className="border border-border rounded-lg overflow-hidden">
                 <table className="w-full text-xs">
                   <thead className="bg-off-white border-b border-border text-navy uppercase text-[10px] font-extrabold">
                     <tr>
-                      <th className="text-left px-3 py-2">Producto / Equipo</th>
-                      <th className="text-left px-3 py-2">Nº de Serie</th>
+                      <th className="text-left px-3 py-2">
+                        {isProjectIncident ? 'Artículo / Mobiliario' : 'Producto / Equipo'}
+                      </th>
+                      {!isProjectIncident && <th className="text-left px-3 py-2">Nº de Serie</th>}
                       <th className="text-right px-3 py-2">Cant.</th>
                     </tr>
                   </thead>
@@ -524,9 +533,11 @@ export function PublicTrackingView({ token }: PublicTrackingViewProps) {
                         <td className="px-3 py-2 font-semibold text-charcoal">
                           {item.name}
                         </td>
-                        <td className="px-3 py-2 font-mono text-dark-grey">
-                          {item.serial_number || '—'}
-                        </td>
+                        {!isProjectIncident && (
+                          <td className="px-3 py-2 font-mono text-dark-grey">
+                            {item.serial_number || '—'}
+                          </td>
+                        )}
                         <td className="px-3 py-2 text-right font-extrabold text-navy">
                           {item.qty} ud.
                         </td>

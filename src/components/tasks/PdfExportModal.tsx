@@ -155,7 +155,7 @@ export function PdfExportModal({
                 </span>
               </label>
 
-              {taskType === 'cxc_incident' && hasCrmDeliveryNote && (
+              {(taskType === 'cxc_incident' || taskType === 'project_incident') && hasCrmDeliveryNote && (
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -164,7 +164,11 @@ export function PdfExportModal({
                     onChange={(e) => setIncludeCrmDeliveryNote(e.target.checked)}
                     className="accent-navy w-4 h-4"
                   />
-                  <span>Mostrar Nº de Albarán CRM también en Copia Cliente</span>
+                  <span>
+                    {taskType === 'project_incident'
+                      ? 'Mostrar Nº de Pedido / Albarán también en Copia Cliente'
+                      : 'Mostrar Nº de Albarán CRM también en Copia Cliente'}
+                  </span>
                 </label>
               )}
 

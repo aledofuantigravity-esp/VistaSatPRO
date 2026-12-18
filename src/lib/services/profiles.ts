@@ -85,6 +85,8 @@ export async function updateProfile(
     const effectiveRole = cachedProfile?.role || 'coordinator';
     const isProjectNonAdmin =
       effectiveRole !== 'admin' && cachedProfile?.department === 'project';
+    const isTechNonAdmin =
+      effectiveRole !== 'admin' && (cachedProfile?.department || 'tech') === 'tech';
     const normalized = normalizeNotificationPreferences(
       patch.notification_preferences,
       effectiveRole,
@@ -93,6 +95,9 @@ export async function updateProfile(
     if (isProjectNonAdmin) {
       normalized.task_types.rma_incident = false;
       normalized.task_types.cxc_incident = false;
+    }
+    if (isTechNonAdmin) {
+      normalized.task_types.project_incident = false;
     }
     normalized.allow_user_override =
       effectiveRole === 'admin' || effectiveRole === 'coordinator';

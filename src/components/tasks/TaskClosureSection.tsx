@@ -68,6 +68,8 @@ export function TaskClosureSection({
           ? `Finalización de ${instVocab.singular} · Parte de ${instVocab.singular} PDF y Firma`
           : taskType === 'cxc_incident'
           ? 'Cierre de Incidencia CXC y Parte PDF'
+          : taskType === 'project_incident'
+          ? 'Cierre de Incidencia de Mobiliario y Parte PDF'
           : taskType === 'task'
           ? 'Finalización de Tarea y Parte PDF'
           : 'Conformidad, Cierre y Parte PDF'}
@@ -140,7 +142,7 @@ export function TaskClosureSection({
             <CheckCircle2 size={16} />{' '}
             {taskType === 'installation'
               ? instVocab.finishTitle
-              : taskType === 'cxc_incident'
+              : taskType === 'cxc_incident' || taskType === 'project_incident'
               ? 'Cerrar Incidencia'
               : taskType === 'task'
               ? 'Finalizar Tarea'

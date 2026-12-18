@@ -180,6 +180,7 @@ const TYPE_COLOR: Record<TaskType, RgbTuple> = {
   installation: COLOR.PETROL,
   rma_incident: COLOR.NAVY,
   cxc_incident: COLOR.MAGENTA,
+  project_incident: COLOR.WARNING,
   task: COLOR.PLUM,
 };
 
@@ -1167,7 +1168,13 @@ export function generateExtendedReportPDF(input: ExtendedReportPdfInput): Blob {
         doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7.1);
         setColorText(COLOR.DARK_GREY);
-        const detail = `Inst: ${tech.byTypeCount.installation} · RMA: ${tech.byTypeCount.rma_incident} · CXC: ${tech.byTypeCount.cxc_incident} · Tareas: ${tech.byTypeCount.task}  |  Clientes atendidos: ${tech.uniqueCustomers}  |  Partes estancados (>7d): ${tech.staleOpenCount}`;
+        const typeDetail =
+          input.departmentScope === 'project'
+            ? `Mont: ${tech.byTypeCount.installation} · Incid.: ${tech.byTypeCount.project_incident} · Tareas: ${tech.byTypeCount.task}`
+            : input.departmentScope === 'tech'
+            ? `Inst: ${tech.byTypeCount.installation} · RMA: ${tech.byTypeCount.rma_incident} · CXC: ${tech.byTypeCount.cxc_incident} · Tareas: ${tech.byTypeCount.task}`
+            : `Inst/Mont: ${tech.byTypeCount.installation} · RMA: ${tech.byTypeCount.rma_incident} · CXC: ${tech.byTypeCount.cxc_incident} · Incid: ${tech.byTypeCount.project_incident} · Tareas: ${tech.byTypeCount.task}`;
+        const detail = `${typeDetail}  |  Clientes atendidos: ${tech.uniqueCustomers}  |  Partes estancados (>7d): ${tech.staleOpenCount}`;
         doc.text(sanitizePdfText(detail), M + 4, y + 9.8);
         y += 14;
       });

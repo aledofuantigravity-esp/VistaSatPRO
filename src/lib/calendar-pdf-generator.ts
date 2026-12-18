@@ -55,6 +55,7 @@ const TYPE_COLOR: Record<TaskType, RgbTuple> = {
   installation: COLOR.PETROL,
   rma_incident: COLOR.NAVY,
   cxc_incident: COLOR.MAGENTA,
+  project_incident: COLOR.WARNING,
   task: COLOR.PLUM,
 };
 

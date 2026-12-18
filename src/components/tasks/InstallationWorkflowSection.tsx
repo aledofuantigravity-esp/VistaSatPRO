@@ -235,6 +235,9 @@ function InstallationProductsCard({
   department,
   initialProducts,
   instVocab,
+  hideSerialNumber = false,
+  customTitle,
+  customEmptyText,
   currentUser,
   isDeleted,
   onChanged,
@@ -244,11 +247,16 @@ function InstallationProductsCard({
   department: Department;
   initialProducts: InstallationProductItem[];
   instVocab: InstallationVocabulary;
+  hideSerialNumber?: boolean;
+  customTitle?: string;
+  customEmptyText?: string;
   currentUser: Profile;
   isDeleted: boolean;
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
 }) {
+  const sectionTitle = customTitle || instVocab.productsTitle;
+  const emptyText = customEmptyText || `No se han añadido ${instVocab.productsLower} todavía.`;
   const cachedParts = useAppCache((s) => s.partsCatalog);
   const partsLoadedAt = useAppCache((s) => s.partsLoadedAt);
   const [rows, setRows] = useState<DraftProductRow[]>(() =>
@@ -283,7 +291,7 @@ function InstallationProductsCard({
   const normalizedDraft: InstallationProductItem[] = rows
     .filter((r) => r.name.trim().length > 0)
     .map((r) => {
-      const cleanSn = r.serial_number.trim();
+      const cleanSn = hideSerialNumber ? '' : r.serial_number.trim();
       return {
         id: r.id,
         name: r.name.trim(),
@@ -295,7 +303,7 @@ function InstallationProductsCard({
   const normalizedInitial = initialProducts
     .filter((p) => p.name.trim().length > 0)
     .map((p) => {
-      const cleanSn = p.serial_number?.trim() || '';
+      const cleanSn = hideSerialNumber ? '' : p.serial_number?.trim() || '';
       return {
         id: p.id,
         name: p.name.trim(),
@@ -368,8 +376,8 @@ function InstallationProductsCard({
         );
         onFeedback(
           createdCatalog.length > 0
-            ? `${instVocab.productsTitle} actualizados (${createdCatalog.length} añadido/s al Catálogo).`
-            : `${instVocab.productsTitle} actualizados.`
+            ? `${sectionTitle} actualizados (${createdCatalog.length} añadido/s al Catálogo).`
+            : `${sectionTitle} actualizados.`
         );
         await onChanged();
       }
@@ -377,7 +385,7 @@ function InstallationProductsCard({
       const msg =
         err instanceof Error
           ? err.message
-          : `No se pudieron guardar los ${instVocab.productsLower}.`;
+          : `No se pudieron guardar los datos de ${sectionTitle.toLowerCase()}.`;
       setErrorMsg(msg);
       onFeedback(msg);
     } finally {
@@ -390,7 +398,7 @@ function InstallationProductsCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
-            <Package size={16} className="text-magenta" /> {instVocab.productsTitle} (
+            <Package size={16} className="text-magenta" /> {sectionTitle} (
             {normalizedInitial.length})
           </h2>
           {normalizedInitial.length > 0 && (
@@ -423,7 +431,7 @@ function InstallationProductsCard({
 
       {isDeleted ? (
         normalizedInitial.length === 0 ? (
-          <p className="text-xs text-mid-grey">No se han añadido {instVocab.productsLower} todavía.</p>
+          <p className="text-xs text-mid-grey">{emptyText}</p>
         ) : (
           <div className="divide-y divide-border border border-border rounded-sm">
             {normalizedInitial.map((prod) => (
@@ -433,7 +441,7 @@ function InstallationProductsCard({
               >
                 <div className="min-w-0">
                   <span className="font-bold text-charcoal block">{prod.name}</span>
-                  {prod.serial_number && (
+                  {!hideSerialNumber && prod.serial_number && (
                     <span className="text-xs font-semibold text-navy">
                       S/N: {prod.serial_number}
                     </span>
@@ -449,14 +457,14 @@ function InstallationProductsCard({
       ) : (
         <form onSubmit={handleSave} className="space-y-3">
           {rows.length === 0 ? (
-            <p className="text-xs text-mid-grey">
-              No se han añadido {instVocab.productsLower} todavía.
-            </p>
+            <p className="text-xs text-mid-grey">{emptyText}</p>
           ) : (
             <div className="space-y-2.5">
               <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-[10px] font-bold uppercase text-mid-grey">
-                <span className="col-span-6">Producto / Equipo *</span>
-                <span className="col-span-3">Nº de Serie (opc.)</span>
+                <span className={hideSerialNumber ? 'col-span-9' : 'col-span-6'}>
+                  {hideSerialNumber ? 'Artículo / Mobiliario *' : 'Producto / Equipo *'}
+                </span>
+                {!hideSerialNumber && <span className="col-span-3">Nº de Serie (opc.)</span>}
                 <span className="col-span-1 text-center">Cant.</span>
                 <span className="col-span-2 text-right">Acciones</span>
               </div>
@@ -469,7 +477,11 @@ function InstallationProductsCard({
                     key={row.id}
                     className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 bg-off-white/60 sm:bg-transparent border border-border/70 sm:border-0 rounded-xs"
                   >
-                    <div className="col-span-12 sm:col-span-6 relative">
+                    <div
+                      className={`col-span-12 ${
+                        hideSerialNumber ? 'sm:col-span-9' : 'sm:col-span-6'
+                      } relative`}
+                    >
                       <input
                         type="text"
                         value={row.name}
@@ -487,8 +499,12 @@ function InstallationProductsCard({
                           handleUpdateRow(row.id, 'name', e.target.value);
                           setActiveSuggestRowId(row.id);
                         }}
-                        placeholder={`Producto / equipo ${idx + 1} (escribe o elige del catálogo)`}
-                        aria-label={`Producto a instalar ${idx + 1}`}
+                        placeholder={
+                          hideSerialNumber
+                            ? `Artículo / mobiliario ${idx + 1} (escribe o elige del catálogo)`
+                            : `Producto / equipo ${idx + 1} (escribe o elige del catálogo)`
+                        }
+                        aria-label={`Producto ${idx + 1}`}
                         className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
                       />
                       {showDropdown && (
@@ -515,25 +531,33 @@ function InstallationProductsCard({
                         </div>
                       )}
                     </div>
-                    <input
-                      type="text"
-                      value={row.serial_number}
-                      onChange={(e) =>
-                        handleUpdateRow(row.id, 'serial_number', e.target.value)
-                      }
-                      placeholder="Nº de Serie (opc.)"
-                      aria-label={`Nº de Serie del producto ${idx + 1}`}
-                      className="col-span-6 sm:col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs sm:text-sm text-charcoal"
-                    />
+                    {!hideSerialNumber && (
+                      <input
+                        type="text"
+                        value={row.serial_number}
+                        onChange={(e) =>
+                          handleUpdateRow(row.id, 'serial_number', e.target.value)
+                        }
+                        placeholder="Nº de Serie (opc.)"
+                        aria-label={`Nº de Serie del producto ${idx + 1}`}
+                        className="col-span-6 sm:col-span-3 px-2.5 py-2 bg-bg-input border border-border text-xs sm:text-sm text-charcoal"
+                      />
+                    )}
                     <input
                       type="number"
                       min={1}
                       value={row.qty}
                       onChange={(e) => handleUpdateRow(row.id, 'qty', e.target.value)}
                       aria-label={`Cantidad producto ${idx + 1}`}
-                      className="col-span-3 sm:col-span-1 px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal"
+                      className={`${
+                        hideSerialNumber ? 'col-span-6 sm:col-span-1' : 'col-span-3 sm:col-span-1'
+                      } px-2 py-2 bg-bg-input border border-border text-sm text-center text-charcoal`}
                     />
-                    <div className="col-span-3 sm:col-span-2 flex items-center gap-1">
+                    <div
+                      className={`${
+                        hideSerialNumber ? 'col-span-6 sm:col-span-2' : 'col-span-3 sm:col-span-2'
+                      } flex items-center gap-1`}
+                    >
                       {idx === rows.length - 1 && (
                         <button
                           type="button"
@@ -1428,12 +1452,18 @@ export function InstallationProductsSection({
   task,
   currentUser,
   isDeleted,
+  hideSerialNumber = false,
+  customTitle,
+  customEmptyText,
   onChanged,
   onFeedback,
 }: {
   task: Task;
   currentUser: Profile;
   isDeleted: boolean;
+  hideSerialNumber?: boolean;
+  customTitle?: string;
+  customEmptyText?: string;
   onChanged: () => Promise<void>;
   onFeedback: (msg: string) => void;
 }) {
@@ -1449,6 +1479,9 @@ export function InstallationProductsSection({
       department={dept}
       initialProducts={effectiveProducts}
       instVocab={instVocab}
+      hideSerialNumber={hideSerialNumber}
+      customTitle={customTitle}
+      customEmptyText={customEmptyText}
       currentUser={currentUser}
       isDeleted={isDeleted}
       onChanged={onChanged}

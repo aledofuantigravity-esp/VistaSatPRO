@@ -11,31 +11,46 @@ import {
   getVisibleTaskTypesForScope,
   isTaskTypeAllowedForDepartment,
   PROJECT_ALLOWED_TASK_TYPES,
+  TECH_ALLOWED_TASK_TYPES,
 } from '@/lib/task-type-labels';
 
 describe('task-type-labels y reglas por departamento', () => {
-  it('permite los 4 tipos en Tech y solo Montaje y Tarea en Project', () => {
-    expect(getAllowedTaskTypesForDepartment('tech')).toEqual(ALL_TASK_TYPES);
+  it('permite los 4 tipos de Tech y Montaje, Incidencia y Tarea en Project', () => {
+    expect(getAllowedTaskTypesForDepartment('tech')).toEqual(
+      TECH_ALLOWED_TASK_TYPES
+    );
+    expect(getAllowedTaskTypesForDepartment('tech')).toEqual([
+      'installation',
+      'rma_incident',
+      'cxc_incident',
+      'task',
+    ]);
     expect(getAllowedTaskTypesForDepartment('project')).toEqual(
       PROJECT_ALLOWED_TASK_TYPES
     );
+    expect(getAllowedTaskTypesForDepartment('project')).toEqual([
+      'installation',
+      'project_incident',
+      'task',
+    ]);
 
     expect(isTaskTypeAllowedForDepartment('installation', 'project')).toBe(true);
+    expect(isTaskTypeAllowedForDepartment('project_incident', 'project')).toBe(true);
     expect(isTaskTypeAllowedForDepartment('task', 'project')).toBe(true);
     expect(isTaskTypeAllowedForDepartment('rma_incident', 'project')).toBe(false);
     expect(isTaskTypeAllowedForDepartment('cxc_incident', 'project')).toBe(false);
 
     expect(isTaskTypeAllowedForDepartment('rma_incident', 'tech')).toBe(true);
     expect(isTaskTypeAllowedForDepartment('cxc_incident', 'tech')).toBe(true);
+    expect(isTaskTypeAllowedForDepartment('project_incident', 'tech')).toBe(false);
   });
 
   it('filtra los tipos visibles según ámbito Admin/usuario', () => {
     expect(getVisibleTaskTypesForScope('all')).toEqual(ALL_TASK_TYPES);
-    expect(getVisibleTaskTypesForScope('tech')).toEqual(ALL_TASK_TYPES);
-    expect(getVisibleTaskTypesForScope('project')).toEqual([
-      'installation',
-      'task',
-    ]);
+    expect(getVisibleTaskTypesForScope('tech')).toEqual(TECH_ALLOWED_TASK_TYPES);
+    expect(getVisibleTaskTypesForScope('project')).toEqual(
+      PROJECT_ALLOWED_TASK_TYPES
+    );
   });
 
   it('adapta el vocabulario de instalación para Tech, Project y Global', () => {
@@ -61,6 +76,11 @@ describe('task-type-labels y reglas por departamento', () => {
     expect(getTaskTypeLabel('installation', 'all')).toBe('Instalación/Montaje');
 
     expect(getTaskTypePluralLabel('installation', 'project')).toBe('Montajes');
+    expect(getTaskTypePluralLabel('project_incident', 'project')).toBe('Incidencias');
+    expect(getTaskTypeLabel('project_incident', 'project')).toBe('Incidencia');
+    expect(getTaskTypeDescription('project_incident', 'project')).toContain(
+      'mobiliario'
+    );
     expect(getTaskTypePluralLabel('installation', 'all')).toBe(
       'Instalaciones/Montajes'
     );

@@ -129,6 +129,7 @@ const TASK_TYPE_STAT_COLORS: Record<TaskType, string> = {
   installation: '#004876',
   rma_incident: '#002169',
   cxc_incident: '#CF095E',
+  project_incident: '#D97706',
   task: '#5E3654',
 };
 
@@ -425,6 +426,7 @@ export function computeResolutionStatsByType(tasks: Task[]): {
     'installation',
     'rma_incident',
     'cxc_incident',
+    'project_incident',
     'task',
   ];
 

@@ -62,10 +62,11 @@ function makeRawTask(
 }
 
 describe('client-tracking', () => {
-  it('permite solo installation, rma_incident y cxc_incident; bloquea task', () => {
+  it('permite installation, rma_incident, cxc_incident y project_incident; bloquea task', () => {
     expect(isTrackableTaskType('installation')).toBe(true);
     expect(isTrackableTaskType('rma_incident')).toBe(true);
     expect(isTrackableTaskType('cxc_incident')).toBe(true);
+    expect(isTrackableTaskType('project_incident')).toBe(true);
     expect(isTrackableTaskType('task')).toBe(false);
     expect(isTrackableTaskType(null)).toBe(false);
     expect(isTrackableTaskType('other')).toBe(false);
@@ -181,5 +182,25 @@ describe('client-tracking', () => {
     expect(pdfTask.assignee?.email).toBe('felipe@vistalegre.com');
     expect(pdfTask.materials_used).toEqual([]);
     expect(pdfTask.client_signature_url).toBeNull();
+
+    const projectIncident = projectTaskToPublicTracking(
+      makeRawTask({
+        department: 'project',
+        task_type: 'project_incident',
+        installation_products: [
+          { id: 'm1', name: 'Mesa dirección roble', qty: 1, serial_number: 'IGNORED-SN' },
+          { id: 'm2', name: 'Cajonera 3 cajones', qty: 2 },
+        ],
+      })
+    );
+    expect(projectIncident).not.toBeNull();
+    expect(projectIncident?.installation_products).toEqual([
+      { id: 'm1', name: 'Mesa dirección roble', qty: 1, serial_number: null },
+      { id: 'm2', name: 'Cajonera 3 cajones', qty: 2, serial_number: null },
+    ]);
+    expect(projectIncident?.equipment_sn).toBeNull();
+    expect(
+      getPublicStatusPresentation('in_progress', 'project_incident', 'project').description
+    ).toContain('tu incidencia de mobiliario');
   });
 });

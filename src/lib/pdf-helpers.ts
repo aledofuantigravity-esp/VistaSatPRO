@@ -31,6 +31,7 @@ export function buildPdfFilename(task: Task, variant: PdfVariant): string {
   const suffix = variant === 'client' ? 'cliente' : 'interno';
   if (taskType === 'installation') return `${task.code}_parte_instalacion_${suffix}.pdf`;
   if (taskType === 'cxc_incident') return `${task.code}_parte_CXC_${suffix}.pdf`;
+  if (taskType === 'project_incident') return `${task.code}_parte_incidencia_${suffix}.pdf`;
   if (taskType === 'task') return `${task.code}_parte_tarea_${suffix}.pdf`;
   return `${task.code}_parte_SAT_${suffix}.pdf`;
 }

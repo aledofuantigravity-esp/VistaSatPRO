@@ -186,6 +186,7 @@ describe('notification-preferences', () => {
       installation: true,
       rma_incident: true,
       cxc_incident: true,
+      project_incident: false,
       task: true,
     });
 
@@ -196,6 +197,7 @@ describe('notification-preferences', () => {
       installation: true,
       rma_incident: false,
       cxc_incident: false,
+      project_incident: true,
       task: true,
     });
 

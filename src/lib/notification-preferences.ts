@@ -102,6 +102,7 @@ export const NOTIFICATION_PRESETS: Array<{
         installation: true,
         rma_incident: true,
         cxc_incident: true,
+        project_incident: true,
         task: true,
       },
       min_priority_in_app: 'high',
@@ -181,6 +182,7 @@ function buildDefaultByRole(
       installation: true,
       rma_incident: true,
       cxc_incident: true,
+      project_incident: true,
       task: true,
     },
     min_priority_in_app: 'low',
@@ -221,6 +223,8 @@ export function buildDefaultNotificationPreferencesForRole(
   );
   const isProjectNonAdmin =
     role !== 'admin' && resolveDepartment(department) === 'project';
+  const isTechNonAdmin =
+    role !== 'admin' && resolveDepartment(department) === 'tech';
 
   return {
     ...prefs,
@@ -229,7 +233,13 @@ export function buildDefaultNotificationPreferencesForRole(
           installation: true,
           rma_incident: false,
           cxc_incident: false,
+          project_incident: true,
           task: true,
+        }
+      : isTechNonAdmin
+      ? {
+          ...prefs.task_types,
+          project_incident: false,
         }
       : prefs.task_types,
     allow_user_override: isCoordOrAdmin,
@@ -304,6 +314,10 @@ export function normalizeNotificationPreferences(
         typeof raw.task_types?.cxc_incident === 'boolean'
           ? raw.task_types.cxc_incident
           : base.task_types.cxc_incident,
+      project_incident:
+        typeof raw.task_types?.project_incident === 'boolean'
+          ? raw.task_types.project_incident
+          : base.task_types.project_incident,
       task:
         typeof raw.task_types?.task === 'boolean'
           ? raw.task_types.task

@@ -43,6 +43,7 @@ export interface TasksPdfTechLoadRow {
   total: number;
   cxc: number;
   rma: number;
+  projectIncidents: number;
   installations: number;
   tasks: number;
   urgentHigh: number;
@@ -61,6 +62,7 @@ export interface TasksPdfData {
     slaDueToday: number;
     cxcCount: number;
     rmaCount: number;
+    projectIncidentsCount: number;
     instScheduledCount: number;
     instUnscheduledCount: number;
     tasksCount: number;
@@ -69,6 +71,7 @@ export interface TasksPdfData {
   sections: {
     cxc: Task[];
     rma: Task[];
+    projectIncidents: Task[];
     installationsScheduled: Task[];
     installationsUnscheduled: Task[];
     tasks: Task[];
@@ -96,6 +99,7 @@ function compareByPriorityAndOldest(a: Task, b: Task): number {
 const CLOSURE_TYPE_ORDER: TaskType[] = [
   'cxc_incident',
   'rma_incident',
+  'project_incident',
   'installation',
   'task',
 ];
@@ -126,6 +130,7 @@ export function buildTasksPdfData(input: {
 
   const cxc: Task[] = [];
   const rma: Task[] = [];
+  const projectIncidents: Task[] = [];
   const installationsScheduled: Task[] = [];
   const installationsUnscheduled: Task[] = [];
   const tasksList: Task[] = [];
@@ -154,6 +159,7 @@ export function buildTasksPdfData(input: {
     const tt = resolveTaskType(t);
     if (tt === 'cxc_incident') cxc.push(t);
     else if (tt === 'rma_incident') rma.push(t);
+    else if (tt === 'project_incident') projectIncidents.push(t);
     else if (tt === 'installation') {
       if (getEffectiveInstallationScheduledDates(t).length > 0) {
         installationsScheduled.push(t);
@@ -200,6 +206,7 @@ export function buildTasksPdfData(input: {
 
   cxc.sort(compareByPriorityAndOldest);
   rma.sort(compareByPriorityAndOldest);
+  projectIncidents.sort(compareByPriorityAndOldest);
   installationsScheduled.sort((a, b) => {
     const keyDiff = getInstallationSortDateKey(a, now).localeCompare(
       getInstallationSortDateKey(b, now)
@@ -224,6 +231,7 @@ export function buildTasksPdfData(input: {
         total: 0,
         cxc: 0,
         rma: 0,
+        projectIncidents: 0,
         installations: 0,
         tasks: 0,
         urgentHigh: 0,
@@ -232,6 +240,7 @@ export function buildTasksPdfData(input: {
       const tt = resolveTaskType(t);
       if (tt === 'cxc_incident') row.cxc += 1;
       else if (tt === 'rma_incident') row.rma += 1;
+      else if (tt === 'project_incident') row.projectIncidents += 1;
       else if (tt === 'installation') row.installations += 1;
       else row.tasks += 1;
       if (t.priority === 'urgent' || t.priority === 'high') {
@@ -271,6 +280,7 @@ export function buildTasksPdfData(input: {
       slaDueToday,
       cxcCount: cxc.length,
       rmaCount: rma.length,
+      projectIncidentsCount: projectIncidents.length,
       instScheduledCount: installationsScheduled.length,
       instUnscheduledCount: installationsUnscheduled.length,
       tasksCount: tasksList.length,
@@ -279,6 +289,7 @@ export function buildTasksPdfData(input: {
     sections: {
       cxc,
       rma,
+      projectIncidents,
       installationsScheduled,
       installationsUnscheduled,
       tasks: tasksList,

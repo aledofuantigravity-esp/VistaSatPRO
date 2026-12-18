@@ -1145,6 +1145,8 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                         ? `Solicitud de ${instVocab.singular}`
                         : taskType === 'cxc_incident'
                         ? 'Equipo e Incidencia CXC'
+                        : taskType === 'project_incident'
+                        ? 'Incidencia de Mobiliario'
                         : taskType === 'task'
                         ? 'Descripción de la Tarea'
                         : 'Equipo y Avería'}
@@ -1159,7 +1161,15 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                       </button>
                     )}
                   </div>
-                  {taskType !== 'task' && taskType !== 'installation' && (
+                  {taskType === 'project_incident' && task.crm_delivery_note?.trim() && (
+                    <div className="text-xs text-dark-grey bg-amber-50/70 border border-amber-200 px-3 py-2 rounded-xs">
+                      <span className="font-bold text-amber-900">Pedido / Albarán de origen: </span>
+                      <span className="font-semibold text-charcoal">
+                        {task.crm_delivery_note}
+                      </span>
+                    </div>
+                  )}
+                  {(taskType === 'rma_incident' || taskType === 'cxc_incident') && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                       <div>
                         <span className="text-xs font-bold text-mid-grey block">
@@ -1224,12 +1234,23 @@ function TaskDetailContent({ taskId }: { taskId: string }) {
                 </div>
               );
             case 'installation_products':
-              if (taskType !== 'installation') return null;
+              if (taskType !== 'installation' && taskType !== 'project_incident') return null;
               return (
                 <InstallationProductsSection
                   task={task}
                   currentUser={profile}
                   isDeleted={isDeleted}
+                  hideSerialNumber={taskType === 'project_incident'}
+                  customTitle={
+                    taskType === 'project_incident'
+                      ? 'Mobiliario / Productos Afectados'
+                      : undefined
+                  }
+                  customEmptyText={
+                    taskType === 'project_incident'
+                      ? 'Sin artículos de mobiliario detallados todavía.'
+                      : undefined
+                  }
                   onChanged={() => load(true)}
                   onFeedback={showTempMessage}
                 />

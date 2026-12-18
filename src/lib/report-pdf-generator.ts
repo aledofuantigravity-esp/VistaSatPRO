@@ -379,7 +379,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
   const kpiH = 22;
   const { kpis } = analytics;
 
-  const avgByType = (typeKey: 'cxc_incident' | 'rma_incident' | 'installation' | 'task') => {
+  const avgByType = (typeKey: TaskType) => {
     const entry = analytics.byType.find((item) => item.taskType === typeKey);
     return entry && entry.avgHours !== null ? entry.avgFormatted : '—';
   };
@@ -436,17 +436,21 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
       segmentedRows: (scope === 'project'
         ? [
             { label: 'Mont.:', value: avgByType('installation'), color: COLOR.PETROL },
+            { label: 'Incid.:', value: avgByType('project_incident'), color: COLOR.WARNING },
+            { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
+          ]
+        : scope === 'tech'
+        ? [
+            { label: 'CXC:', value: avgByType('cxc_incident'), color: COLOR.MAGENTA },
+            { label: 'RMA:', value: avgByType('rma_incident'), color: COLOR.NAVY },
+            { label: 'Inst.:', value: avgByType('installation'), color: COLOR.PETROL },
             { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
           ]
         : [
             { label: 'CXC:', value: avgByType('cxc_incident'), color: COLOR.MAGENTA },
             { label: 'RMA:', value: avgByType('rma_incident'), color: COLOR.NAVY },
-            {
-              label:
-                scope === 'all' ? 'Inst./Mont.:' : 'Inst.:',
-              value: avgByType('installation'),
-              color: COLOR.PETROL,
-            },
+            { label: 'Inst./Mont.:', value: avgByType('installation'), color: COLOR.PETROL },
+            { label: 'Incid.:', value: avgByType('project_incident'), color: COLOR.WARNING },
             { label: 'Tarea:', value: avgByType('task'), color: COLOR.PLUM },
           ]),
     },
@@ -492,29 +496,32 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     doc.text(sanitizePdfText(card.label), x + 3, cy + 5.6);
 
     if (card.segmentedRows && card.segmentedRows.length > 0) {
+      const hasMoreThanFour = card.segmentedRows.length > 4;
       const colOffsets = [x + 3, x + kpiW / 2 + 1];
-      const rowOffsets = [cy + 11.4, cy + 17.6];
+      const rowOffsets = hasMoreThanFour
+        ? [cy + 10.0, cy + 14.3, cy + 18.6]
+        : [cy + 11.4, cy + 17.6];
 
       card.segmentedRows.forEach((seg, segIdx) => {
         const segCol = segIdx % 2;
         const segRow = Math.floor(segIdx / 2);
         const sx = colOffsets[segCol];
-        const sy = rowOffsets[segRow];
+        const sy = rowOffsets[segRow] ?? rowOffsets[rowOffsets.length - 1];
 
         setColorFill(seg.color);
-        doc.circle(sx + 1, sy - 0.9, 0.9, 'F');
+        doc.circle(sx + 1, sy - 0.9, hasMoreThanFour ? 0.8 : 0.9, 'F');
 
         doc.setFont(PDF_FONT, 'bold');
-        doc.setFontSize(7.1);
+        doc.setFontSize(hasMoreThanFour ? 6.4 : 7.1);
         setColorText(COLOR.MID_GREY);
         const safeLabel = sanitizePdfText(seg.label);
-        doc.text(safeLabel, sx + 2.8, sy);
+        doc.text(safeLabel, sx + 2.6, sy);
 
         const labelWidth = doc.getTextWidth(safeLabel);
         doc.setFont(PDF_FONT, 'bold');
-        doc.setFontSize(7.5);
+        doc.setFontSize(hasMoreThanFour ? 6.7 : 7.5);
         setColorText(COLOR.CHARCOAL);
-        doc.text(sanitizePdfText(seg.value), sx + 3.4 + labelWidth, sy);
+        doc.text(sanitizePdfText(seg.value), sx + 3.1 + labelWidth, sy);
       });
       return;
     }
@@ -660,6 +667,7 @@ export function generateReportPDF(input: ReportPdfInput): Blob {
     installation: COLOR.PETROL,
     rma_incident: COLOR.NAVY,
     cxc_incident: COLOR.MAGENTA,
+    project_incident: COLOR.WARNING,
     task: COLOR.PLUM,
   };
 

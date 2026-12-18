@@ -89,6 +89,14 @@ export function NotificationPreferencesEditor({
               ...preset.task_types,
               rma_incident: false,
               cxc_incident: false,
+              project_incident: true,
+            },
+          }
+        : targetDepartment === 'tech'
+        ? {
+            task_types: {
+              ...preset.task_types,
+              project_incident: false,
             },
           }
         : {}),
@@ -371,7 +379,11 @@ export function NotificationPreferencesEditor({
 
         <div
           className={`grid ${
-            visibleTaskTypes.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'
+            visibleTaskTypes.length === 3
+              ? 'grid-cols-1 sm:grid-cols-3'
+              : visibleTaskTypes.length === 2
+              ? 'grid-cols-2'
+              : 'grid-cols-2 sm:grid-cols-5'
           } gap-2 mb-3`}
         >
           {visibleTaskTypes.map((typeKey) => {

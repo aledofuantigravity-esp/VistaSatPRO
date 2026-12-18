@@ -26,6 +26,7 @@ export const TRACKABLE_TASK_TYPES = [
   'installation',
   'rma_incident',
   'cxc_incident',
+  'project_incident',
 ] as const;
 
 export type TrackableTaskType = (typeof TRACKABLE_TASK_TYPES)[number];
@@ -134,7 +135,7 @@ export interface RawTaskForPublicTracking {
 
 /**
  * Indica si un tipo de parte puede exponerse en el seguimiento de clientes
- * (Instalación/Montaje, RMA o CXC; excluye siempre 'task').
+ * (Instalación/Montaje, RMA, CXC o Incidencia de mobiliario; excluye siempre 'task').
  */
 export function isTrackableTaskType(
   taskType?: string | null
@@ -142,7 +143,8 @@ export function isTrackableTaskType(
   return (
     taskType === 'installation' ||
     taskType === 'rma_incident' ||
-    taskType === 'cxc_incident'
+    taskType === 'cxc_incident' ||
+    taskType === 'project_incident'
   );
 }
 
@@ -193,12 +195,13 @@ export function projectTaskToPublicTracking(
   };
 
   const installationProducts =
-    resolvedType === 'installation'
+    resolvedType === 'installation' || resolvedType === 'project_incident'
       ? getEffectiveInstallationProducts(syntheticForDates).map((item) => ({
           id: item.id,
           name: item.name,
           qty: item.qty,
-          serial_number: item.serial_number ?? null,
+          serial_number:
+            resolvedType === 'project_incident' ? null : item.serial_number ?? null,
         }))
       : [];
 
@@ -223,11 +226,11 @@ export function projectTaskToPublicTracking(
     site_city: (rawTask.site_city || customerObj?.city || '').trim() || null,
     problem_desc: (rawTask.problem_desc || '').trim(),
     equipment_ref:
-      resolvedType === 'installation'
+      resolvedType === 'installation' || resolvedType === 'project_incident'
         ? null
         : (rawTask.equipment_ref || '').trim() || null,
     equipment_sn:
-      resolvedType === 'installation'
+      resolvedType === 'installation' || resolvedType === 'project_incident'
         ? null
         : (rawTask.equipment_sn || '').trim() || null,
     installation_products: installationProducts,
@@ -276,6 +279,8 @@ export function getPublicStatusPresentation(
   const subject =
     taskType === 'installation'
       ? `tu ${instVocab.lowerSingular}`
+      : taskType === 'project_incident'
+      ? 'tu incidencia de mobiliario'
       : taskType === 'rma_incident'
       ? 'tu incidencia técnica'
       : 'tu aviso de equipo CXC';

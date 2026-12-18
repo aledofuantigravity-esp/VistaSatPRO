@@ -170,6 +170,12 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(buildPdfFilename(makeTask('cxc_incident'), 'internal')).toBe(
       'VS-2026-0100_parte_CXC_interno.pdf'
     );
+    expect(buildPdfFilename(makeTask('project_incident'), 'client')).toBe(
+      'VS-2026-0100_parte_incidencia_cliente.pdf'
+    );
+    expect(buildPdfFilename(makeTask('project_incident'), 'internal')).toBe(
+      'VS-2026-0100_parte_incidencia_interno.pdf'
+    );
     expect(buildPdfFilename(makeTask('task'), 'client')).toBe(
       'VS-2026-0100_parte_tarea_cliente.pdf'
     );
@@ -189,10 +195,24 @@ describe('pdf-helpers y generateTaskPDF', () => {
     expect(getSignatureTimestamp(sampleHistory)).toBe('2026-01-01T11:28:00.000Z');
   });
 
-  it('genera Blobs PDF válidos en variantes client e internal para los 4 tipos de parte', async () => {
-    const types: TaskType[] = ['rma_incident', 'cxc_incident', 'installation', 'task'];
+  it('genera Blobs PDF válidos en variantes client e internal para los 5 tipos de parte', async () => {
+    const types: TaskType[] = [
+      'rma_incident',
+      'cxc_incident',
+      'installation',
+      'project_incident',
+      'task',
+    ];
     for (const type of types) {
       const t = makeTask(type);
+      if (type === 'project_incident') {
+        t.department = 'project';
+        t.equipment_ref = null;
+        t.equipment_sn = null;
+        t.installation_products = [
+          { id: 'm1', name: 'Armario archivador alto', qty: 1 },
+        ];
+      }
       const clientBlob = generateTaskPDF(t, sampleHistory, [], [], { variant: 'client' });
       const internalBlob = generateTaskPDF(t, sampleHistory, [], [], { variant: 'internal' });
 
@@ -202,6 +222,21 @@ describe('pdf-helpers y generateTaskPDF', () => {
       expect(internalHead).toBe('%PDF-');
       expect(internalBlob.size).toBeGreaterThan(clientBlob.size);
     }
+
+    const projectIncidentTask = makeTask('project_incident');
+    projectIncidentTask.department = 'project';
+    projectIncidentTask.equipment_ref = null;
+    projectIncidentTask.equipment_sn = null;
+    projectIncidentTask.crm_delivery_note = 'PED-2026-88';
+    projectIncidentTask.installation_products = [
+      { id: 'm1', name: 'Mesa operativa 160x80', qty: 2 },
+    ];
+    const projText = await extractPdfText(
+      generateTaskPDF(projectIncidentTask, sampleHistory, [], [], { variant: 'internal' })
+    );
+    expect(projText).toContain('PARTE DE INCIDENCIA DE MOBILIARIO');
+    expect(projText).toContain('Mesa operativa 160x80');
+    expect(projText).toContain('PED-2026-88');
   });
 
   it('incluye Productos a Instalar con Nº de Serie en PDF cliente e interno solo para partes de instalación', async () => {

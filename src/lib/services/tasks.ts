@@ -545,7 +545,9 @@ export async function createTask(
       : resolveDepartment(actor.department);
   if (!isTaskTypeAllowedForDepartment(effectiveType, effectiveDepartment)) {
     throw new Error(
-      'En el departamento Project solo se permiten partes de tipo Montaje o Tarea.'
+      effectiveDepartment === 'project'
+        ? 'En el departamento Project solo se permiten partes de tipo Montaje, Incidencia o Tarea.'
+        : 'El tipo de parte Incidencia de mobiliario es exclusivo del departamento Project.'
     );
   }
   const supabase = getSupabaseBrowserClient();
@@ -571,11 +573,17 @@ export async function createTask(
   }
 
   const normalizedProducts =
-    effectiveType === 'installation'
-      ? normalizeInstallationProducts(input.installation_products)
+    effectiveType === 'installation' || effectiveType === 'project_incident'
+      ? normalizeInstallationProducts(input.installation_products).map((item) =>
+          effectiveType === 'project_incident'
+            ? { id: item.id, name: item.name, qty: item.qty }
+            : item
+        )
       : [];
   const normalizedCrmDeliveryNote =
-    effectiveType === 'cxc_incident' ? input.crm_delivery_note?.trim() || null : null;
+    effectiveType === 'cxc_incident' || effectiveType === 'project_incident'
+      ? input.crm_delivery_note?.trim() || null
+      : null;
   const normalizedScheduledDates =
     effectiveType === 'installation' ? normalizeDateKeys(input.scheduled_dates) : [];
   const normalizedSuggestedDates =
@@ -633,13 +641,16 @@ export async function createTask(
     ...(effectiveType === 'installation' && normalizedSuggestedDates.length > 0
       ? { suggested_dates: normalizedSuggestedDates }
       : {}),
-    ...(effectiveType === 'cxc_incident' && normalizedCrmDeliveryNote
+    ...(effectiveType === 'project_incident' ? { equipment_sn: null } : {}),
+    ...((effectiveType === 'cxc_incident' || effectiveType === 'project_incident') &&
+    normalizedCrmDeliveryNote
       ? { crm_delivery_note: normalizedCrmDeliveryNote }
       : {}),
     ...(effectiveType === 'cxc_incident' && input.is_external_machine === true
       ? { is_external_machine: true }
       : {}),
-    ...(effectiveType === 'installation' && normalizedProducts.length > 0
+    ...((effectiveType === 'installation' || effectiveType === 'project_incident') &&
+    normalizedProducts.length > 0
       ? { installation_products: normalizedProducts }
       : {}),
   };

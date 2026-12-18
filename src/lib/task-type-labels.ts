@@ -12,10 +12,22 @@ export const ALL_TASK_TYPES: TaskType[] = [
   'installation',
   'rma_incident',
   'cxc_incident',
+  'project_incident',
   'task',
 ];
 
-export const PROJECT_ALLOWED_TASK_TYPES: TaskType[] = ['installation', 'task'];
+export const TECH_ALLOWED_TASK_TYPES: TaskType[] = [
+  'installation',
+  'rma_incident',
+  'cxc_incident',
+  'task',
+];
+
+export const PROJECT_ALLOWED_TASK_TYPES: TaskType[] = [
+  'installation',
+  'project_incident',
+  'task',
+];
 
 export interface InstallationVocabulary {
   singular: string;
@@ -103,7 +115,8 @@ const ALL_VOCAB: InstallationVocabulary = {
 
 /**
  * Indica si un tipo de parte está permitido en un departamento concreto.
- * En Project solo se permiten Montajes ('installation') y Tareas ('task').
+ * - Project: Montaje ('installation'), Incidencia de mobiliario ('project_incident') y Tarea ('task').
+ * - Tech: Instalación ('installation'), RMA ('rma_incident'), CXC ('cxc_incident') y Tarea ('task').
  */
 export function isTaskTypeAllowedForDepartment(
   taskType: TaskType,
@@ -112,7 +125,7 @@ export function isTaskTypeAllowedForDepartment(
   if (resolveDepartment(dept) === 'project') {
     return PROJECT_ALLOWED_TASK_TYPES.includes(taskType);
   }
-  return true;
+  return TECH_ALLOWED_TASK_TYPES.includes(taskType);
 }
 
 /**
@@ -123,18 +136,19 @@ export function getAllowedTaskTypesForDepartment(
 ): TaskType[] {
   return resolveDepartment(dept) === 'project'
     ? [...PROJECT_ALLOWED_TASK_TYPES]
-    : [...ALL_TASK_TYPES];
+    : [...TECH_ALLOWED_TASK_TYPES];
 }
 
 /**
- * Tipos de parte visibles según el ámbito activo (Admin Global ve todos, Project solo Montaje/Tarea).
+ * Tipos de parte visibles según el ámbito activo (Admin Global ve los 5 tipos,
+ * Project solo Montaje/Incidencia/Tarea y Tech solo Instalación/RMA/CXC/Tarea).
  */
 export function getVisibleTaskTypesForScope(
   scope: AdminDepartmentScope
 ): TaskType[] {
-  return scope === 'project'
-    ? [...PROJECT_ALLOWED_TASK_TYPES]
-    : [...ALL_TASK_TYPES];
+  if (scope === 'project') return [...PROJECT_ALLOWED_TASK_TYPES];
+  if (scope === 'tech') return [...TECH_ALLOWED_TASK_TYPES];
+  return [...ALL_TASK_TYPES];
 }
 
 /**
@@ -187,6 +201,7 @@ export function getTaskTypePluralLabel(
   }
   if (taskType === 'rma_incident') return 'Incidencias RMA';
   if (taskType === 'cxc_incident') return 'Incidencias CXC';
+  if (taskType === 'project_incident') return 'Incidencias';
   return 'Tareas';
 }
 

@@ -14,6 +14,7 @@ const ALL_TASK_TYPES: TaskType[] = [
   'installation',
   'rma_incident',
   'cxc_incident',
+  'project_incident',
   'task',
 ];
 
