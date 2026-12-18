@@ -4,7 +4,9 @@ import {
   buildEquipmentDirectoryRows,
   buildEquipmentHistory,
   buildEquipmentsCsv,
+  buildUnifiedEquipmentSuppliesHistory,
   canEquipmentSendConsumables,
+  filterUnifiedEquipmentSupplies,
   findPotentialDuplicateEquipments,
   findProblematicEquipments,
   findSerialZeroVariationMatches,
@@ -790,8 +792,86 @@ describe('equipment-history', () => {
       now: new Date('2026-12-15T10:00:00.000Z'),
     });
     const pdfText = await extractPdfText(doc.output('blob'));
-    expect(pdfText).toContain('ENVÍOS DIRECTOS DE CONSUMIBLES Y PIEZAS');
+    expect(pdfText).toContain('HISTORIAL DE CONSUMIBLES Y REPUESTOS');
     expect(pdfText).toContain('ALB-2026-550');
     expect(pdfText).toContain('MX-60GTBA');
+  });
+
+  it('unifica cronológicamente envíos y piezas de CXC/RMA con rendimiento entre cambios y filtros', () => {
+    const tCxc = makeTask({
+      id: 'u-cxc',
+      code: 'VS-2026-0801',
+      task_type: 'cxc_incident',
+      equipment_sn: 'SN-UNI-1',
+      crm_delivery_note: 'ALB-CRM-01',
+      meter_bw: 100000,
+      meter_color: 10000,
+      materials_used: [{ id: 'm1', name: 'Tóner Negro MX-60GTBA', ref: 'MX-60GTBA', qty: 1 }],
+      created_at: '2026-10-01T10:00:00.000Z',
+      completed_at: '2026-10-01T12:00:00.000Z',
+    });
+
+    const tRma = makeTask({
+      id: 'u-rma',
+      code: 'VS-2026-0815',
+      task_type: 'rma_incident',
+      equipment_sn: 'SN-UNI-1',
+      materials_used: [{ id: 'm2', name: 'Rodillo de Fusión', ref: 'FUS-4051', qty: 1 }],
+      created_at: '2026-11-05T10:00:00.000Z',
+      completed_at: '2026-11-05T12:00:00.000Z',
+    });
+
+    const shLatest: EquipmentConsumableShipment = {
+      id: 'sh-latest',
+      equipment_id: 'eq-uni-1',
+      customer_id: 'c-1',
+      customer_name: 'Cliente Demo',
+      items: [
+        { id: 's1', name: 'Tóner Negro MX-60GTBA', ref: 'MX-60GTBA', qty: 2 },
+        { id: 's2', name: 'Botella Residual', qty: 1 },
+      ],
+      delivery_note: 'ALB-2026-999',
+      meter_bw: 118000,
+      meter_color: 15000,
+      notes: 'Envío urgente',
+      shipped_at: '2026-12-01T12:00:00.000Z',
+      created_by: 'u-1',
+      created_by_name: 'Felipe Técnico',
+      created_at: '2026-12-01T12:00:00.000Z',
+    };
+
+    const unified = buildUnifiedEquipmentSuppliesHistory([tCxc, tRma], [shLatest]);
+
+    // Orden cronológico descendente (más reciente primero)
+    expect(unified.map((e) => e.id)).toEqual([
+      'shipment:sh-latest',
+      'task:u-rma',
+      'task:u-cxc',
+    ]);
+
+    // En el envío más reciente calcula rendimiento respecto al cambio anterior del tóner en CXC
+    const latestEntry = unified[0];
+    expect(latestEntry.totalUnits).toBe(3);
+    expect(latestEntry.deliveryNote).toBe('ALB-2026-999');
+    expect(latestEntry.meterTotal).toBe(133000);
+    expect(latestEntry.items[0]).toMatchObject({
+      name: 'Tóner Negro MX-60GTBA',
+      qty: 2,
+      copiesSincePrevious: 23000,
+      daysSincePrevious: 61,
+    });
+    expect(latestEntry.items[1].copiesSincePrevious).toBeUndefined();
+
+    // Filtros por origen y buscador
+    expect(filterUnifiedEquipmentSupplies(unified, { source: 'rma_incident' })).toHaveLength(1);
+    expect(
+      filterUnifiedEquipmentSupplies(unified, { search: 'vs-2026-0815' }).map((e) => e.id)
+    ).toEqual(['task:u-rma']);
+    expect(
+      filterUnifiedEquipmentSupplies(unified, { search: 'toner alb-2026-999' }).map((e) => e.id)
+    ).toEqual(['shipment:sh-latest']);
+    expect(
+      filterUnifiedEquipmentSupplies(unified, { search: 'fus-4051' }).map((e) => e.id)
+    ).toEqual(['task:u-rma']);
   });
 });

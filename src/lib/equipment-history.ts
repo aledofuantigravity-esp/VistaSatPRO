@@ -65,6 +65,34 @@ export interface EquipmentMaterialHistoryEntry {
   qty: number;
 }
 
+export type EquipmentSupplySource = 'shipment' | 'cxc_incident' | 'rma_incident';
+
+export interface EquipmentSupplyItemEntry {
+  id: string;
+  name: string;
+  ref?: string;
+  qty: number;
+  copiesSincePrevious?: number | null;
+  daysSincePrevious?: number | null;
+}
+
+export interface EquipmentUnifiedSupplyEntry {
+  id: string;
+  source: EquipmentSupplySource;
+  dateIso: string;
+  items: EquipmentSupplyItemEntry[];
+  totalUnits: number;
+  taskId?: string | null;
+  taskCode?: string | null;
+  deliveryNote?: string | null;
+  meterBw: number | null;
+  meterColor: number | null;
+  meterTotal: number | null;
+  actorName?: string | null;
+  notes?: string | null;
+  shipment?: EquipmentConsumableShipment;
+}
+
 export interface EquipmentHistorySummary {
   normalizedSerial: string;
   displaySerial: string;
@@ -1150,5 +1178,179 @@ export function findProblematicEquipments(
     if (b.incidents60d !== a.incidents60d) return b.incidents60d - a.incidents60d;
     if (b.openTasks !== a.openTasks) return b.openTasks - a.openTasks;
     return b.latestIncidentAt.localeCompare(a.latestIncidentAt);
+  });
+}
+
+function normalizeFiniteMeter(val: number | null | undefined): number | null {
+  return typeof val === 'number' && Number.isFinite(val) ? Math.round(val) : null;
+}
+
+/**
+ * Unifica cronológicamente (más recientes primero) los envíos directos de consumibles
+ * y los repuestos/materiales utilizados en partes CXC o RMA de una máquina,
+ * calculando automáticamente las copias y días transcurridos respecto al suministro anterior
+ * de cada mismo artículo / referencia.
+ */
+export function buildUnifiedEquipmentSuppliesHistory(
+  tasks: readonly Task[],
+  shipments: readonly EquipmentConsumableShipment[]
+): EquipmentUnifiedSupplyEntry[] {
+  const entriesAsc: EquipmentUnifiedSupplyEntry[] = [];
+
+  for (const sh of shipments) {
+    const rawItems = Array.isArray(sh.items) ? sh.items : [];
+    const cleanItems: EquipmentSupplyItemEntry[] = [];
+    for (let idx = 0; idx < rawItems.length; idx += 1) {
+      const it = rawItems[idx];
+      const name = (it?.name || '').trim();
+      if (!name) continue;
+      const ref = (it?.ref || '').trim();
+      cleanItems.push({
+        id: (it?.id || '').trim() || `sh-item-${sh.id}-${idx}`,
+        name,
+        ...(ref ? { ref } : {}),
+        qty: Math.max(1, Math.floor(Number(it?.qty) || 1)),
+      });
+    }
+    if (cleanItems.length === 0) continue;
+
+    const bw = normalizeFiniteMeter(sh.meter_bw);
+    const color = normalizeFiniteMeter(sh.meter_color);
+    const meterTotal = bw !== null || color !== null ? (bw ?? 0) + (color ?? 0) : null;
+    const totalUnits = cleanItems.reduce((acc, it) => acc + it.qty, 0);
+
+    entriesAsc.push({
+      id: `shipment:${sh.id}`,
+      source: 'shipment',
+      dateIso: sh.shipped_at || sh.created_at,
+      items: cleanItems,
+      totalUnits,
+      taskId: null,
+      taskCode: null,
+      deliveryNote: sh.delivery_note?.trim() || null,
+      meterBw: bw,
+      meterColor: color,
+      meterTotal,
+      actorName: sh.created_by_name?.trim() || null,
+      notes: sh.notes?.trim() || null,
+      shipment: sh,
+    });
+  }
+
+  for (const t of tasks) {
+    const mats = Array.isArray(t.materials_used) ? t.materials_used : [];
+    const cleanItems: EquipmentSupplyItemEntry[] = [];
+    for (let idx = 0; idx < mats.length; idx += 1) {
+      const m = mats[idx];
+      const name = (m?.name || '').trim();
+      if (!name) continue;
+      const ref = (m?.ref || '').trim();
+      cleanItems.push({
+        id: (m?.id || '').trim() || `task-mat-${t.id}-${idx}`,
+        name,
+        ...(ref ? { ref } : {}),
+        qty: Math.max(1, Math.floor(Number(m?.qty) || 1)),
+      });
+    }
+    if (cleanItems.length === 0) continue;
+
+    const tt = resolveTaskType(t);
+    const source: EquipmentSupplySource =
+      tt === 'cxc_incident' ? 'cxc_incident' : 'rma_incident';
+    const bw = normalizeFiniteMeter(t.meter_bw);
+    const color = normalizeFiniteMeter(t.meter_color);
+    const meterTotal = bw !== null || color !== null ? (bw ?? 0) + (color ?? 0) : null;
+    const totalUnits = cleanItems.reduce((acc, it) => acc + it.qty, 0);
+
+    entriesAsc.push({
+      id: `task:${t.id}`,
+      source,
+      dateIso: t.completed_at || t.created_at,
+      items: cleanItems,
+      totalUnits,
+      taskId: t.id,
+      taskCode: t.code,
+      deliveryNote: t.crm_delivery_note?.trim() || null,
+      meterBw: bw,
+      meterColor: color,
+      meterTotal,
+      actorName: t.assignee?.full_name?.trim() || null,
+      notes: null,
+    });
+  }
+
+  // Orden ascendente para calcular rendimiento entre cambios consecutivos de la misma pieza
+  entriesAsc.sort((a, b) => (a.dateIso || '').localeCompare(b.dateIso || ''));
+
+  const lastSeenByKey = new Map<string, { ms: number; meterTotal: number | null }>();
+  for (const entry of entriesAsc) {
+    const curMs = Date.parse(entry.dateIso);
+
+    for (const item of entry.items) {
+      const nameKey = normalizeSearchText(item.name);
+      const refNorm = item.ref ? normalizeSearchText(item.ref) : '';
+      const refKey = refNorm ? `ref:${refNorm}` : '';
+
+      const prev =
+        (refKey ? lastSeenByKey.get(refKey) : undefined) ??
+        (nameKey ? lastSeenByKey.get(nameKey) : undefined);
+
+      if (prev) {
+        item.daysSincePrevious =
+          !Number.isNaN(curMs) && !Number.isNaN(prev.ms) && curMs >= prev.ms
+            ? Math.max(0, Math.round((curMs - prev.ms) / 86_400_000))
+            : null;
+        item.copiesSincePrevious =
+          entry.meterTotal !== null &&
+          prev.meterTotal !== null &&
+          entry.meterTotal >= prev.meterTotal
+            ? entry.meterTotal - prev.meterTotal
+            : null;
+      }
+
+      const snapshot = { ms: curMs, meterTotal: entry.meterTotal };
+      if (nameKey) lastSeenByKey.set(nameKey, snapshot);
+      if (refKey) lastSeenByKey.set(refKey, snapshot);
+    }
+  }
+
+  // Devolver siempre los más recientes primero
+  return entriesAsc.reverse();
+}
+
+/**
+ * Filtra el historial unificado de consumibles y repuestos por origen y texto libre
+ * (nombre de pieza, referencia, nº de parte/RMA, albarán, técnico u observaciones).
+ */
+export function filterUnifiedEquipmentSupplies(
+  entries: readonly EquipmentUnifiedSupplyEntry[],
+  options?: {
+    source?: 'all' | EquipmentSupplySource;
+    search?: string;
+  }
+): EquipmentUnifiedSupplyEntry[] {
+  const sourceFilter = options?.source ?? 'all';
+  const normQuery = normalizeSearchText(options?.search || '');
+  const tokens = normQuery.split(' ').filter(Boolean);
+
+  return entries.filter((entry) => {
+    if (sourceFilter !== 'all' && entry.source !== sourceFilter) {
+      return false;
+    }
+    if (tokens.length === 0) return true;
+
+    const haystack = normalizeSearchText(
+      [
+        entry.taskCode,
+        entry.deliveryNote,
+        entry.actorName,
+        entry.notes,
+        ...entry.items.flatMap((it) => [it.name, it.ref]),
+      ]
+        .filter(Boolean)
+        .join(' ')
+    );
+
+    return tokens.every((tok) => haystack.includes(tok));
   });
 }

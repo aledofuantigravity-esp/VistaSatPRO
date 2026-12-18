@@ -21,7 +21,6 @@ import {
   Gauge,
   GitMerge,
   MapPin,
-  Package,
   PackagePlus,
   Pencil,
   Plus,
@@ -34,6 +33,7 @@ import {
   X,
 } from 'lucide-react';
 import { ConsumableShipmentModal } from '@/components/equipment/ConsumableShipmentModal';
+import { UnifiedEquipmentSuppliesSection } from '@/components/equipment/UnifiedEquipmentSuppliesSection';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
@@ -58,6 +58,7 @@ import {
   areSerialsLikelySameMachine,
   buildEquipmentDirectoryRows,
   buildEquipmentsCsv,
+  buildUnifiedEquipmentSuppliesHistory,
   canEquipmentSendConsumables,
   findPotentialDuplicateEquipments,
   resolveEquipmentType,
@@ -189,8 +190,6 @@ function EquipmentContent() {
   const [editingShipment, setEditingShipment] = useState<EquipmentConsumableShipment | null>(
     null
   );
-  const [confirmDeleteShipmentId, setConfirmDeleteShipmentId] = useState<string | null>(null);
-  const [deletingShipment, setDeletingShipment] = useState(false);
 
   const isEquipmentFormDirty = useMemo(() => {
     if (!showFormModal) return false;
@@ -422,6 +421,19 @@ function EquipmentContent() {
   const selectedShipments: EquipmentConsumableShipment[] = useMemo(
     () => (selectedRow ? shipmentsByEquipmentId.get(selectedRow.equipment.id) ?? [] : []),
     [selectedRow, shipmentsByEquipmentId]
+  );
+
+  const selectedUnifiedSupplies = useMemo(
+    () =>
+      selectedRow
+        ? buildUnifiedEquipmentSuppliesHistory(selectedRow.history.tasks, selectedShipments)
+        : [],
+    [selectedRow, selectedShipments]
+  );
+
+  const selectedUnifiedSupplyUnits = useMemo(
+    () => selectedUnifiedSupplies.reduce((acc, entry) => acc + entry.totalUnits, 0),
+    [selectedUnifiedSupplies]
   );
 
   useEffect(() => {
@@ -691,30 +703,24 @@ function EquipmentContent() {
 
   const openNewShipmentModal = () => {
     setEditingShipment(null);
-    setConfirmDeleteShipmentId(null);
     setShowShipmentModal(true);
   };
 
   const openEditShipmentModal = (shipment: EquipmentConsumableShipment) => {
     setEditingShipment(shipment);
-    setConfirmDeleteShipmentId(null);
     setShowShipmentModal(true);
   };
 
   const handleDeleteShipment = async (shipmentId: string) => {
-    setDeletingShipment(true);
     try {
       await deleteEquipmentConsumableShipment(shipmentId);
       setAllShipments((prev) => prev.filter((s) => s.id !== shipmentId));
-      setConfirmDeleteShipmentId(null);
       showTempMsg('Envío de consumibles eliminado.');
       await load(true);
     } catch (err) {
       showTempMsg(
         err instanceof Error ? err.message : 'No se pudo eliminar el envío de consumibles.'
       );
-    } finally {
-      setDeletingShipment(false);
     }
   };
 
@@ -1356,11 +1362,16 @@ function EquipmentContent() {
                 </div>
                 <div className="col-span-2 sm:col-span-1 bg-white border border-border rounded-sm p-3">
                   <span className="text-[10px] font-bold uppercase text-mid-grey block">
-                    Piezas Sustituidas
+                    Consumibles / Piezas
                   </span>
                   <span className="text-lg font-extrabold text-magenta tabular-nums">
-                    {selectedRow.history.materialsHistory.length}
+                    {selectedUnifiedSupplies.length}
                   </span>
+                  {selectedUnifiedSupplyUnits > 0 && (
+                    <span className="text-[10px] text-mid-grey block mt-0.5 tabular-nums">
+                      {selectedUnifiedSupplyUnits} ud. totales
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1445,180 +1456,21 @@ function EquipmentContent() {
                 </section>
               )}
 
-              {/* Envíos directos de consumibles y piezas (máquinas CXC) */}
-              {(canEquipmentSendConsumables(selectedRow.equipment, selectedRow.cxcCount) ||
-                selectedShipments.length > 0) && (
-                <section className="bg-white border border-border rounded-sm overflow-hidden">
-                  <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <PackagePlus size={15} className="text-petrol" />
-                      <h3 className="text-xs font-bold uppercase text-navy">
-                        Envíos de Consumibles y Piezas ({selectedShipments.length})
-                      </h3>
-                    </div>
-                    {canEquipmentSendConsumables(selectedRow.equipment, selectedRow.cxcCount) && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={openNewShipmentModal}
-                        className="!min-h-[28px] !px-2.5 !py-1 !text-[11px]"
-                      >
-                        <Plus size={12} /> Enviar consumible
-                      </Button>
-                    )}
-                  </div>
-
-                  {shipmentsMigrationPending ? (
-                    <p className="p-3.5 text-xs text-amber-800 bg-amber-50">
-                      Ejecuta la migración SQL <code>0044_equipment_consumables.sql</code> en
-                      Supabase para habilitar el registro de envíos directos de consumibles.
-                    </p>
-                  ) : selectedShipments.length === 0 ? (
-                    <p className="p-3.5 text-xs text-mid-grey">
-                      Aún no se han registrado envíos directos de consumibles o piezas para esta
-                      máquina CXC.
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-border/60 text-xs">
-                      {selectedShipments.map((sh) => {
-                        const canManageShipment =
-                          isCoord || (sh.created_by && sh.created_by === profile.id);
-                        const totalCopies =
-                          sh.meter_bw !== null || sh.meter_color !== null
-                            ? (sh.meter_bw ?? 0) + (sh.meter_color ?? 0)
-                            : null;
-                        return (
-                          <li key={sh.id} className="px-3.5 py-2.5 space-y-1.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-navy">
-                                  {formatDateShort(sh.shipped_at)}
-                                </span>
-                                {sh.delivery_note?.trim() && (
-                                  <span className="px-1.5 py-0.5 bg-petrol/10 text-petrol border border-petrol/25 text-[10px] font-bold rounded-xs">
-                                    Alb. {sh.delivery_note.trim()}
-                                  </span>
-                                )}
-                                {sh.created_by_name?.trim() && (
-                                  <span className="text-[11px] text-mid-grey">
-                                    · {sh.created_by_name}
-                                  </span>
-                                )}
-                              </div>
-
-                              {canManageShipment && (
-                                <div className="flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditShipmentModal(sh)}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold text-navy border border-border rounded-xs hover:bg-off-white"
-                                  >
-                                    <Pencil size={11} /> Editar
-                                  </button>
-                                  {confirmDeleteShipmentId === sh.id ? (
-                                    <button
-                                      type="button"
-                                      disabled={deletingShipment}
-                                      onClick={() => handleDeleteShipment(sh.id)}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold bg-danger text-white rounded-xs"
-                                    >
-                                      <Trash2 size={11} /> Confirmar
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteShipmentId(sh.id)}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold text-danger border border-danger/30 rounded-xs hover:bg-danger/10"
-                                    >
-                                      <Trash2 size={11} /> Eliminar
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="flex flex-wrap gap-1.5">
-                              {sh.items.map((it, idx) => (
-                                <span
-                                  key={`${sh.id}-${it.id}-${idx}`}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 bg-off-white border border-border rounded-xs text-[11px] font-semibold text-charcoal"
-                                >
-                                  <span>{it.name}</span>
-                                  {it.ref && (
-                                    <span className="text-mid-grey">({it.ref})</span>
-                                  )}
-                                  <span className="text-magenta font-extrabold">×{it.qty}</span>
-                                </span>
-                              ))}
-                            </div>
-
-                            {(totalCopies !== null || sh.notes?.trim()) && (
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-dark-grey tabular-nums">
-                                {totalCopies !== null && (
-                                  <span>
-                                    Copias:{' '}
-                                    {sh.meter_bw !== null && sh.meter_bw !== undefined
-                                      ? `B/N ${sh.meter_bw.toLocaleString('es-ES')}`
-                                      : null}
-                                    {sh.meter_bw !== null && sh.meter_color !== null ? ' · ' : null}
-                                    {sh.meter_color !== null && sh.meter_color !== undefined
-                                      ? `Color ${sh.meter_color.toLocaleString('es-ES')}`
-                                      : null}{' '}
-                                    <strong className="text-navy">
-                                      (Total {totalCopies.toLocaleString('es-ES')})
-                                    </strong>
-                                  </span>
-                                )}
-                                {sh.notes?.trim() && (
-                                  <span className="text-mid-grey">{sh.notes.trim()}</span>
-                                )}
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
-              )}
-
-              {/* Repuestos / Piezas */}
-              {selectedRow.history.materialsHistory.length > 0 && (
-                <section className="bg-white border border-border rounded-sm overflow-hidden">
-                  <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex items-center gap-2">
-                    <Package size={15} className="text-magenta" />
-                    <h3 className="text-xs font-bold uppercase text-navy">
-                      Repuestos y Materiales Utilizados ({selectedRow.history.materialsHistory.length})
-                    </h3>
-                  </div>
-                  <ul className="divide-y divide-border/60 text-xs">
-                    {selectedRow.history.materialsHistory.map((m, idx) => (
-                      <li
-                        key={`${m.taskId}-${idx}`}
-                        className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <span className="font-bold text-charcoal">{m.name}</span>
-                          {m.ref && (
-                            <span className="ml-2 text-mid-grey">Ref. {m.ref}</span>
-                          )}
-                          <span className="ml-2 font-bold text-navy">×{m.qty}</span>
-                        </div>
-                        <div className="text-[11px] text-mid-grey flex items-center gap-2">
-                          <span>{formatDateShort(m.dateIso)}</span>
-                          <Link
-                            href={`/tasks/${m.taskId}`}
-                            className="font-bold text-navy hover:underline"
-                          >
-                            {m.code}
-                          </Link>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              {/* Historial unificado de consumibles y repuestos (Envíos + CXC + RMA) */}
+              <UnifiedEquipmentSuppliesSection
+                key={selectedRow.equipment.id}
+                entries={selectedUnifiedSupplies}
+                canSendConsumables={canEquipmentSendConsumables(
+                  selectedRow.equipment,
+                  selectedRow.cxcCount
+                )}
+                shipmentsMigrationPending={shipmentsMigrationPending}
+                isCoord={isCoord}
+                currentUserId={profile.id}
+                onNewShipment={openNewShipmentModal}
+                onEditShipment={openEditShipmentModal}
+                onDeleteShipment={handleDeleteShipment}
+              />
 
               {/* Historial de traslados entre clientes */}
               {(loadingTransfers || transfersMigrationPending || selectedTransfers.length > 0) && (

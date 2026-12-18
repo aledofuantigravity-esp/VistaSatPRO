@@ -15,7 +15,10 @@ import {
 } from '@/lib/pdf-theme';
 import { sanitizePdfText } from '@/lib/pdf-helpers';
 import { getTaskTypeShortLabel } from '@/lib/task-type-labels';
-import { resolveEquipmentType } from '@/lib/equipment-history';
+import {
+  buildUnifiedEquipmentSuppliesHistory,
+  resolveEquipmentType,
+} from '@/lib/equipment-history';
 import {
   EQUIPMENT_STATUS_META,
   EQUIPMENT_TYPE_META,
@@ -229,6 +232,9 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
   y += boxHeight + 5;
 
   // ── 3. 5 Mini-KPIs ────────────────────────────────────────────────────────
+  const shipments = input.shipments ?? [];
+  const unifiedSupplies = buildUnifiedEquipmentSuppliesHistory(history.tasks, shipments);
+  const totalSupplyUnits = unifiedSupplies.reduce((acc, e) => acc + e.totalUnits, 0);
   const latestMeter = history.meterHistory[0] ?? null;
   const kpiWidth = (CW - 12) / 5;
   const kpis = [
@@ -256,8 +262,8 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       accent: COLOR.PETROL,
     },
     {
-      label: 'PIEZAS SUST.',
-      value: String(history.materialsHistory.length),
+      label: 'CONSUM./PIEZAS',
+      value: `${totalSupplyUnits} ud.`,
       accent: COLOR.NAVY_DARK,
     },
   ];
@@ -366,53 +372,38 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
     y += 5;
   }
 
-  // ── 5. Piezas y materiales sustituidos ────────────────────────────────────
-  if (history.materialsHistory.length > 0) {
-    drawSectionHeading(`REPUESTOS Y MATERIALES SUSTITUIDOS (${history.materialsHistory.length})`);
+  // ── 5. Historial unificado de consumibles y repuestos ─────────────────────
+  if (unifiedSupplies.length > 0) {
+    drawSectionHeading(
+      `HISTORIAL DE CONSUMIBLES Y REPUESTOS (${unifiedSupplies.length} reg. · ${totalSupplyUnits} ud.)`
+    );
 
-    history.materialsHistory.forEach((m, idx) => {
-      ensureSpace(6.5);
-      setFill(idx % 2 === 0 ? COLOR.WHITE : COLOR.OFF_WHITE);
-      doc.rect(M, y, CW, 6.2, 'F');
-      setDraw(COLOR.BORDER);
-      doc.setLineWidth(0.18);
-      doc.line(M, y + 6.2, pageWidth - M, y + 6.2);
+    unifiedSupplies.forEach((entry, idx) => {
+      const originTag =
+        entry.source === 'shipment'
+          ? 'ENVÍO'
+          : entry.source === 'cxc_incident'
+          ? 'CXC'
+          : 'RMA';
+      const headerParts = [
+        formatDateShort(entry.dateIso),
+        `[${originTag}]`,
+        entry.taskCode || null,
+        entry.deliveryNote ? `Alb. ${entry.deliveryNote}` : null,
+      ].filter(Boolean);
 
-      doc.setFont(PDF_FONT, 'bold');
-      doc.setFontSize(7.4);
-      setText(COLOR.CHARCOAL);
-      doc.text(
-        sanitizePdfText(`${m.name}${m.ref ? ` (Ref. ${m.ref})` : ''}`).slice(0, 68),
-        M + 3,
-        y + 4.2
-      );
-
-      doc.setFont(PDF_FONT, 'normal');
-      setText(COLOR.MID_GREY);
-      doc.text(
-        sanitizePdfText(`x${m.qty} · ${m.code} · ${formatDateShort(m.dateIso)}`),
-        pageWidth - M - 3,
-        y + 4.2,
-        { align: 'right' }
-      );
-      y += 6.2;
-    });
-
-    y += 5;
-  }
-
-  // ── 5b. Envíos directos de consumibles y piezas ────────────────────────────
-  const shipments = input.shipments ?? [];
-  if (shipments.length > 0) {
-    drawSectionHeading(`ENVÍOS DIRECTOS DE CONSUMIBLES Y PIEZAS (${shipments.length})`);
-
-    shipments.forEach((sh, idx) => {
-      const itemsText = sh.items
-        .map((it) => `${it.name}${it.ref ? ` (Ref. ${it.ref})` : ''} x${it.qty}`)
+      const itemsText = entry.items
+        .map((it) => {
+          const base = `${it.name}${it.ref ? ` (Ref. ${it.ref})` : ''} x${it.qty}`;
+          if (it.copiesSincePrevious !== null && it.copiesSincePrevious !== undefined) {
+            return `${base} [+${formatNumber(it.copiesSincePrevious)} cop.]`;
+          }
+          return base;
+        })
         .join(', ');
+
       const itemsLines = doc.splitTextToSize(sanitizePdfText(itemsText), CW - 10).slice(0, 3);
-      const hasMeters = sh.meter_bw !== null || sh.meter_color !== null;
-      const hasSubline = hasMeters || Boolean(sh.notes?.trim());
+      const hasSubline = entry.meterTotal !== null || Boolean(entry.notes);
       const rowH = 6.2 + itemsLines.length * 3.8 + (hasSubline ? 4 : 0);
 
       ensureSpace(rowH + 2);
@@ -424,22 +415,20 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
 
       doc.setFont(PDF_FONT, 'bold');
       doc.setFontSize(7.4);
-      setText(COLOR.NAVY);
-      doc.text(
-        sanitizePdfText(
-          `${formatDateShort(sh.shipped_at)}${
-            sh.delivery_note?.trim() ? ` · Alb. ${sh.delivery_note.trim()}` : ''
-          }`
-        ),
-        M + 3,
-        y + 4.2
+      setText(
+        entry.source === 'cxc_incident'
+          ? COLOR.MAGENTA
+          : entry.source === 'shipment'
+          ? COLOR.PETROL
+          : COLOR.NAVY
       );
+      doc.text(sanitizePdfText(headerParts.join(' · ')), M + 3, y + 4.2);
 
-      if (sh.created_by_name?.trim()) {
+      if (entry.actorName) {
         doc.setFont(PDF_FONT, 'normal');
         doc.setFontSize(7);
         setText(COLOR.MID_GREY);
-        doc.text(sanitizePdfText(sh.created_by_name.trim()), pageWidth - M - 3, y + 4.2, {
+        doc.text(sanitizePdfText(entry.actorName), pageWidth - M - 3, y + 4.2, {
           align: 'right',
         });
       }
@@ -450,23 +439,15 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
       doc.text(itemsLines, M + 3, y + 8.0);
 
       if (hasSubline) {
-        const total =
-          sh.meter_bw !== null || sh.meter_color !== null
-            ? (sh.meter_bw ?? 0) + (sh.meter_color ?? 0)
-            : null;
         const subBits: string[] = [];
-        if (total !== null) {
+        if (entry.meterTotal !== null) {
           const parts: string[] = [];
-          if (sh.meter_bw !== null && sh.meter_bw !== undefined) {
-            parts.push(`B/N ${formatNumber(sh.meter_bw)}`);
-          }
-          if (sh.meter_color !== null && sh.meter_color !== undefined) {
-            parts.push(`Color ${formatNumber(sh.meter_color)}`);
-          }
-          parts.push(`Total ${formatNumber(total)}`);
+          if (entry.meterBw !== null) parts.push(`B/N ${formatNumber(entry.meterBw)}`);
+          if (entry.meterColor !== null) parts.push(`Color ${formatNumber(entry.meterColor)}`);
+          parts.push(`Total ${formatNumber(entry.meterTotal)}`);
           subBits.push(`Copias: ${parts.join(' · ')}`);
         }
-        if (sh.notes?.trim()) subBits.push(sh.notes.trim());
+        if (entry.notes) subBits.push(entry.notes);
 
         doc.setFontSize(6.9);
         setText(COLOR.DARK_GREY);
@@ -483,7 +464,7 @@ export function generateEquipmentHistoryPdfDoc(input: EquipmentHistoryPdfInput):
     y += 5;
   }
 
-  // ── 5c. Historial de traslados entre clientes ──────────────────────────────
+  // ── 5b. Historial de traslados entre clientes ─────────────────────────────
   const transfers = input.transfers ?? [];
   if (transfers.length > 0) {
     drawSectionHeading(`HISTORIAL DE TRASLADOS ENTRE CLIENTES (${transfers.length})`);
