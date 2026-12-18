@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import {
@@ -187,13 +188,13 @@ export function TaskEditModal({
     return false;
   })();
 
-  const { confirmDiscard } = useUnsavedChangesGuard(
+  const { requestDiscard, discardModalProps } = useUnsavedChangesGuard(
     isDirty,
     'Tienes modificaciones sin guardar en este parte. ¿Descartar los cambios?'
   );
 
   const handleRequestClose = () => {
-    if (confirmDiscard()) onClose();
+    requestDiscard(onClose);
   };
 
   const handleSelectEditDepartment = (nextDept: Department) => {
@@ -707,6 +708,7 @@ export function TaskEditModal({
           </div>
         </form>
       </div>
+      <ConfirmModal {...discardModalProps} />
     </div>
   );
 }

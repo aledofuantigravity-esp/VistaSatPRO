@@ -22,6 +22,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { InstallationMultiDatePicker } from '@/components/ui/InstallationMultiDatePicker';
 import { CxcMeterValidationBanner } from '@/components/tasks/CxcMeterValidationBanner';
@@ -192,7 +193,7 @@ function NewTaskContent() {
           Boolean(row.name.trim() || row.serial_number.trim())
         )
     );
-  const { confirmDiscard } = useUnsavedChangesGuard(
+  const { requestDiscard, discardModalProps } = useUnsavedChangesGuard(
     hasUnsavedDraft,
     'Tienes un borrador de parte sin guardar. ¿Seguro que quieres salir y perder los datos?'
   );
@@ -932,7 +933,10 @@ function NewTaskContent() {
         <Link
           href="/tasks"
           onClick={(e) => {
-            if (!confirmDiscard()) e.preventDefault();
+            if (hasUnsavedDraft) {
+              e.preventDefault();
+              requestDiscard(() => router.push('/tasks'));
+            }
           }}
           className="p-2 bg-white border border-border text-navy"
         >
@@ -2099,6 +2103,8 @@ function NewTaskContent() {
           onClose={() => setShowSerialHistoryModal(false)}
         />
       )}
+
+      <ConfirmModal {...discardModalProps} />
     </div>
   );
 }

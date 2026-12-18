@@ -36,6 +36,7 @@ import {
 import { ConsumableShipmentModal } from '@/components/equipment/ConsumableShipmentModal';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { CustomerCombobox } from '@/components/ui/CustomerCombobox';
 import { useAuth } from '@/hooks/useAuth';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -226,16 +227,18 @@ function EquipmentContent() {
     formNotes,
   ]);
 
-  const { confirmDiscard: confirmEquipmentDiscard } = useUnsavedChangesGuard(
+  const {
+    requestDiscard: requestEquipmentDiscard,
+    discardModalProps: equipmentDiscardModalProps,
+  } = useUnsavedChangesGuard(
     isEquipmentFormDirty,
     'Tienes cambios sin guardar en la ficha del equipo. ¿Seguro que quieres salir?'
   );
 
   const handleCloseFormModal = useCallback(() => {
     if (saving) return;
-    if (!confirmEquipmentDiscard()) return;
-    setShowFormModal(false);
-  }, [saving, confirmEquipmentDiscard]);
+    requestEquipmentDiscard(() => setShowFormModal(false));
+  }, [saving, requestEquipmentDiscard]);
 
   // Modal Fusionar Equipos Duplicados
   const [showMergeModal, setShowMergeModal] = useState(false);
@@ -2315,6 +2318,8 @@ function EquipmentContent() {
           }}
         />
       )}
+
+      <ConfirmModal {...equipmentDiscardModalProps} />
     </div>
   );
 }

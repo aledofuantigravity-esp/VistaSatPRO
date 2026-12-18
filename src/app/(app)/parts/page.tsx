@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useAuth } from '@/hooks/useAuth';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
@@ -372,13 +373,16 @@ function PartsCatalogContent() {
             notes.trim()
         ));
 
-  const { confirmDiscard: confirmPartDiscard } = useUnsavedChangesGuard(
+  const {
+    requestDiscard: requestPartDiscard,
+    discardModalProps: partDiscardModalProps,
+  } = useUnsavedChangesGuard(
     isPartFormDirty,
     'Tienes cambios sin guardar en este producto/servicio. ¿Descartarlos?'
   );
 
   const handleClosePartModal = () => {
-    if (confirmPartDiscard()) setShowModal(false);
+    requestPartDiscard(() => setShowModal(false));
   };
 
   if (!profile) return null;
@@ -1642,6 +1646,8 @@ function PartsCatalogContent() {
           </div>
         </div>
       )}
+
+      <ConfirmModal {...partDiscardModalProps} />
     </div>
   );
 }

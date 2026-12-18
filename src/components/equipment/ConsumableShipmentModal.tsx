@@ -7,11 +7,13 @@ import {
   Package,
   PackagePlus,
   Plus,
+  Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import {
   createEquipmentConsumableShipment,
@@ -100,8 +102,9 @@ export function ConsumableShipmentModal({
   const [items, setItems] = useState<MaterialItem[]>(() =>
     editingShipment?.items ? editingShipment.items.map((it) => ({ ...it })) : []
   );
-  const [draftName, setDraftName] = useState('');
-  const [draftRef, setDraftRef] = useState('');
+  const [draftQuery, setDraftQuery] = useState('');
+  const [selectedCatalogPart, setSelectedCatalogPart] =
+    useState<PartCatalogItem | null>(null);
   const [draftQty, setDraftQty] = useState('1');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
@@ -137,15 +140,32 @@ export function ConsumableShipmentModal({
   );
 
   const suggestions = useMemo(
-    () => searchPartsCatalog(techParts, draftName, { limit: 8 }).items,
-    [techParts, draftName]
+    () => searchPartsCatalog(techParts, draftQuery, { limit: 8 }).items,
+    [techParts, draftQuery]
   );
 
+  const exactCatalogMatch = useMemo(() => {
+    const clean = draftQuery.trim().toLowerCase();
+    if (!clean) return null;
+    if (
+      selectedCatalogPart &&
+      selectedCatalogPart.name.trim().toLowerCase() === clean
+    ) {
+      return selectedCatalogPart;
+    }
+    return (
+      techParts.find(
+        (p) =>
+          p.name.trim().toLowerCase() === clean ||
+          (p.ref && p.ref.trim().toLowerCase() === clean)
+      ) || null
+    );
+  }, [draftQuery, selectedCatalogPart, techParts]);
+
   const willCreateNewCatalogItem = useMemo(() => {
-    const clean = draftName.trim().toLowerCase();
-    if (!clean) return false;
-    return !techParts.some((p) => p.name.trim().toLowerCase() === clean);
-  }, [draftName, techParts]);
+    if (!draftQuery.trim()) return false;
+    return exactCatalogMatch === null;
+  }, [draftQuery, exactCatalogMatch]);
 
   const meterValidation = useMemo(
     () =>
@@ -183,13 +203,12 @@ export function ConsumableShipmentModal({
             ? String(editingShipment.meter_color)
             : '') ||
         notes !== (editingShipment.notes || '') ||
-        Boolean(draftName.trim())
+        Boolean(draftQuery.trim())
       );
     }
     return Boolean(
       items.length > 0 ||
-        draftName.trim() ||
-        draftRef.trim() ||
+        draftQuery.trim() ||
         deliveryNote.trim() ||
         meterBwInput.trim() ||
         meterColorInput.trim() ||
@@ -203,39 +222,43 @@ export function ConsumableShipmentModal({
     meterBwInput,
     meterColorInput,
     notes,
-    draftName,
-    draftRef,
+    draftQuery,
   ]);
 
-  const { confirmDiscard } = useUnsavedChangesGuard(
+  const { requestDiscard, discardModalProps } = useUnsavedChangesGuard(
     isDirty,
     'Tienes datos sin guardar en el envío de consumibles. ¿Seguro que quieres salir?'
   );
 
   const handleClose = useCallback(() => {
     if (saving) return;
-    if (!confirmDiscard()) return;
-    onClose();
-  }, [saving, confirmDiscard, onClose]);
+    requestDiscard(onClose);
+  }, [saving, requestDiscard, onClose]);
 
   const selectCatalogPart = (part: PartCatalogItem) => {
-    setDraftName(part.name);
-    setDraftRef(part.ref || '');
+    setSelectedCatalogPart(part);
+    setDraftQuery(part.name);
     setShowSuggestions(false);
   };
 
-  const handleAddDraftItem = () => {
-    const cleanName = draftName.trim();
-    if (!cleanName) return;
-    const nextItem: MaterialItem = {
+  const buildDraftMaterialItem = (): MaterialItem | null => {
+    const rawText = draftQuery.trim();
+    if (!rawText) return null;
+    const matched = exactCatalogMatch;
+    return {
       id: `cons-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      name: cleanName,
-      ref: draftRef.trim() || undefined,
+      name: matched ? matched.name : rawText,
+      ref: matched?.ref?.trim() || undefined,
       qty: Math.max(1, parseInt(draftQty, 10) || 1),
     };
+  };
+
+  const handleAddDraftItem = () => {
+    const nextItem = buildDraftMaterialItem();
+    if (!nextItem) return;
     setItems((prev) => [...prev, nextItem]);
-    setDraftName('');
-    setDraftRef('');
+    setDraftQuery('');
+    setSelectedCatalogPart(null);
     setDraftQty('1');
     setShowSuggestions(false);
     setError(null);
@@ -255,13 +278,9 @@ export function ConsumableShipmentModal({
     setError(null);
 
     const finalItems = [...items];
-    if (draftName.trim()) {
-      finalItems.push({
-        id: `cons-${Date.now()}`,
-        name: draftName.trim(),
-        ref: draftRef.trim() || undefined,
-        qty: Math.max(1, parseInt(draftQty, 10) || 1),
-      });
+    const pendingItem = buildDraftMaterialItem();
+    if (pendingItem) {
+      finalItems.push(pendingItem);
     }
 
     if (finalItems.length === 0) {
@@ -387,45 +406,72 @@ export function ConsumableShipmentModal({
               Consumibles o piezas a enviar *
             </label>
 
-            <div className="relative bg-off-white border border-border rounded-sm p-3 space-y-2.5">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={draftName}
-                  onFocus={() => setShowSuggestions(true)}
-                  onChange={(e) => {
-                    setDraftName(e.target.value);
-                    setShowSuggestions(true);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && draftName.trim()) {
-                      e.preventDefault();
-                      handleAddDraftItem();
-                    }
-                  }}
-                  placeholder="Escribe para buscar en catálogo o crear consumible nuevo..."
-                  className="w-full px-3 py-2 bg-white border border-border text-sm text-charcoal focus:outline-none focus:border-navy"
-                />
+            <div className="relative bg-off-white border border-border rounded-sm p-3 space-y-2">
+              <div className="grid grid-cols-12 gap-2 items-center">
+                <div className="relative col-span-12 sm:col-span-8">
+                  <Search
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-mid-grey pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    value={draftQuery}
+                    onFocus={() => setShowSuggestions(true)}
+                    onChange={(e) => {
+                      setDraftQuery(e.target.value);
+                      setSelectedCatalogPart(null);
+                      setShowSuggestions(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && draftQuery.trim()) {
+                        e.preventDefault();
+                        handleAddDraftItem();
+                      }
+                    }}
+                    placeholder="Buscar consumible o referencia, o escribir uno nuevo..."
+                    className="w-full pl-9 pr-3 py-2 bg-white border border-border text-sm text-charcoal focus:outline-none focus:border-navy"
+                  />
 
-                {showSuggestions && draftName.trim() && suggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full z-20 mt-1 bg-white border border-border shadow-card max-h-48 overflow-y-auto divide-y divide-border/50">
-                    {suggestions.map((part) => (
-                      <button
-                        key={part.id}
-                        type="button"
-                        onClick={() => selectCatalogPart(part)}
-                        className="w-full px-3 py-2 text-left text-xs hover:bg-soft-navy flex items-center justify-between gap-2"
-                      >
-                        <span className="font-bold text-charcoal truncate">{part.name}</span>
-                        {part.ref && (
-                          <span className="text-[11px] font-semibold text-petrol flex-shrink-0">
-                            Ref. {part.ref}
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                  {showSuggestions && draftQuery.trim() && suggestions.length > 0 && (
+                    <div className="absolute left-0 right-0 top-full z-20 mt-1 bg-white border border-border shadow-card max-h-48 overflow-y-auto divide-y divide-border/50">
+                      {suggestions.map((part) => (
+                        <button
+                          key={part.id}
+                          type="button"
+                          onClick={() => selectCatalogPart(part)}
+                          className="w-full px-3 py-2 text-left text-xs hover:bg-soft-navy flex items-center justify-between gap-2"
+                        >
+                          <span className="font-bold text-charcoal truncate">{part.name}</span>
+                          {part.ref && (
+                            <span className="text-[11px] font-semibold text-petrol flex-shrink-0">
+                              Ref. {part.ref}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={draftQty}
+                  onChange={(e) => setDraftQty(e.target.value)}
+                  aria-label="Cantidad"
+                  className="col-span-5 sm:col-span-2 px-2.5 py-2 bg-white border border-border text-sm text-center font-bold text-charcoal tabular-nums"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!draftQuery.trim()}
+                  onClick={handleAddDraftItem}
+                  className="col-span-7 sm:col-span-2 !min-h-[38px] !px-2 !text-xs whitespace-nowrap"
+                >
+                  <Plus size={14} /> Añadir
+                </Button>
               </div>
 
               {willCreateNewCatalogItem && (
@@ -434,35 +480,6 @@ export function ConsumableShipmentModal({
                   Artículo nuevo: se añadirá automáticamente al Catálogo de Productos Tech al guardar.
                 </p>
               )}
-
-              <div className="grid grid-cols-12 gap-2 items-center">
-                <input
-                  type="text"
-                  value={draftRef}
-                  onChange={(e) => setDraftRef(e.target.value)}
-                  placeholder="Referencia (opcional)"
-                  className="col-span-6 sm:col-span-7 px-3 py-2 bg-white border border-border text-xs text-charcoal"
-                />
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  value={draftQty}
-                  onChange={(e) => setDraftQty(e.target.value)}
-                  aria-label="Cantidad"
-                  className="col-span-3 sm:col-span-2 px-2.5 py-2 bg-white border border-border text-xs text-center font-bold text-charcoal tabular-nums"
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={!draftName.trim()}
-                  onClick={handleAddDraftItem}
-                  className="col-span-3 !min-h-[34px] !px-2 !text-xs whitespace-nowrap"
-                >
-                  <Plus size={14} /> Añadir
-                </Button>
-              </div>
             </div>
 
             {items.length > 0 && (
@@ -654,6 +671,7 @@ export function ConsumableShipmentModal({
           </div>
         </form>
       </div>
+      <ConfirmModal {...discardModalProps} />
     </div>
   );
 }

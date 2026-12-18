@@ -56,7 +56,7 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-charcoal/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[90] bg-charcoal/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={() => !isLoading && onCancel()}
       role="alertdialog"
       aria-modal="true"

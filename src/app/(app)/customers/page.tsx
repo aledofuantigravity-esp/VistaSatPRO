@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { PriorityBadge, StatusBadge, TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/hooks/useAuth';
@@ -186,16 +187,18 @@ function CustomersContent() {
     notes,
   ]);
 
-  const { confirmDiscard: confirmCustomerDiscard } = useUnsavedChangesGuard(
+  const {
+    requestDiscard: requestCustomerDiscard,
+    discardModalProps: customerDiscardModalProps,
+  } = useUnsavedChangesGuard(
     isCustomerFormDirty,
     'Tienes cambios sin guardar en la ficha del cliente. ¿Seguro que quieres salir?'
   );
 
   const handleCloseCustomerModal = useCallback(() => {
     if (saving) return;
-    if (!confirmCustomerDiscard()) return;
-    setShowModal(false);
-  }, [saving, confirmCustomerDiscard]);
+    requestCustomerDiscard(() => setShowModal(false));
+  }, [saving, requestCustomerDiscard]);
 
   const profileId = profile?.id;
   const profileRole = profile?.role;
@@ -2067,6 +2070,8 @@ function CustomersContent() {
           </div>
         </div>
       )}
+
+      <ConfirmModal {...customerDiscardModalProps} />
     </div>
   );
 }
