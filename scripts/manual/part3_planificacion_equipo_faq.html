@@ -22,7 +22,7 @@
   <figure class="screenshot-fig">
     <img class="screenshot-img" src="images/09_calendario_instalaciones.png" alt="Calendario operativo con barra continua multi-día, vista rápida emergente y tarjeta unificada de instalaciones"/>
     <figcaption class="screenshot-legend">
-      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">1</span> Barra continua multi-día <code>[1/3] [2/3] [3/3]</code> sin límite de jornadas</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">1</span> Barra continua multi-día <code>[1/3] [2/3] [3/3]</code> + <strong>partes finalizados conservados</strong> (verde atenuado ✓)</span>
       <span class="screenshot-legend-item"><span class="pin-badge">2</span> Ventana emergente al pasar el ratón (PC) o pulsar el día (móvil)</span>
       <span class="screenshot-legend-item"><span class="pin-badge">3</span> Tarjeta unificada con franja inferior de fechas</span>
       <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Exportación <code>.ics</code> y PDF Agenda</span>
@@ -46,6 +46,7 @@
         <li><span class="badge b-petrol" style="border-style:dashed;">Recuadro Discontinuo</span> Fecha sugerida de Instalación/Montaje o fecha objetivo de RMA/CXC/Tarea.</li>
         <li><span class="badge b-warn">Ámbar / Vencimiento</span> Fecha límite / Objetivo próxima o vencida.</li>
         <li><span class="badge b-danger">Aviso Solapamiento</span> El mismo técnico tiene dos o más citas firmes el mismo día (con hora coincidente o pendiente de revisión).</li>
+        <li><span class="badge b-success">Finalizados (Histórico)</span> Los partes completados <strong>no desaparecen</strong>: se conservan en su fecha con estilo verde atenuado y ✓ (puedes mostrarlos/ocultarlos con el filtro <em>Mostrar finalizados</em> en web y PDF Agenda).</li>
       </ul>
     </div>
   </div>
@@ -100,45 +101,45 @@
     </div>
   </div>
 
-  <h3><span>9.2 Catálogo e Informes Operativos SAT (/parts · /reports)</span></h3>
+  <h3><span>9.2 Catálogo y Centro Analítico de Informes (/parts · /reports)</span></h3>
   <figure class="screenshot-fig">
-    <img class="screenshot-img" src="images/09b_catalogo_informes_sat.png" alt="Catálogo de Productos/Servicios por departamento e Informes SAT con exportaciones CSV y PDF dual"/>
+    <img class="screenshot-img" src="images/09b_catalogo_informes_sat.png" alt="Catálogo de Productos/Servicios y Centro Analítico de Informes con 5 pestañas, gráficas Donut, 5 plantillas PDF y Excel multi-hoja"/>
     <figcaption class="screenshot-legend">
       <span class="screenshot-legend-item"><span class="pin-badge">1</span> Botón <em>+ Añadir al catálogo</em> y buscador por referencia</span>
       <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Catálogo aislado por área con auto-alta desde partes</span>
-      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Métricas en vivo: Partes, % Cumplimiento SLA y Tiempo medio</span>
-      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Exportaciones <em>CSV · PDF Interno · PDF Cliente</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> 5 pestañas interactivas + <strong>Tarjetas Donut</strong> de carga/cierres por técnico</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Exportación <em>Excel Multi-Hoja (.xlsx)</em> y <em>Estudio PDF (5 plantillas)</em></span>
     </figcaption>
   </figure>
 
-  <h3><span>9.3 Formatos de Exportación en Informes (/reports)</span></h3>
+  <h3><span>9.3 Las 5 Plantillas PDF Extensas, Excel Multi-Hoja y Backup (.reports)</span></h3>
   <div class="callout callout-info">
     <span class="callout-title">Solo Administradores y Coordinadores</span>
-    Filtra por rango de fechas, tipo de parte, estado, técnico, ámbito (Global / Tech / Project) o mediante el <strong>buscador inteligente de cliente</strong>. Todos los PDFs exportados aplican el estilo corporativo oficial con tipografía <em>Poppins</em>.
+    El Centro Analítico divide la vista en <strong>5 pestañas</strong> (<em>Resumen Ejecutivo · Equipo Técnico · Clientes y Parque · Instalaciones/Montajes · Repuestos y Costes</em>), sustituye las antiguas barras por <strong>Tarjetas Donut</strong> interactivas y permite filtrar por fechas, tipo, estado, técnico, ámbito o cliente.
   </div>
   <table>
     <thead>
       <tr>
-        <th style="width:28%;">Formato de Exportación</th>
-        <th style="width:72%;">Contenido y cuándo usarlo</th>
+        <th style="width:32%;">Formato o Plantilla</th>
+        <th style="width:68%;">Contenido y cuándo usarlo</th>
       </tr>
     </thead>
     <tbody>
       <tr>
-        <td><strong>CSV Operativo Completo</strong></td>
-        <td>Descarga tabular compatible con Excel con códigos, departamento, cliente, equipo, nº de serie, copias B/N y Color, notas, fechas y tiempos exactos.</td>
+        <td><strong>5 Plantillas de Informe PDF Extenso</strong></td>
+        <td>Configurables por secciones y anexos: <strong>1)</strong> Informe Maestro de Dirección · <strong>2)</strong> Dossier 360º para Cliente (limpio, sin costes) · <strong>3)</strong> Auditoría de Parque y Reincidencias (CXC/RMA) · <strong>4)</strong> Desempeño de Equipo Técnico · <strong>5)</strong> Operaciones de Instalaciones/Montajes.</td>
       </tr>
       <tr>
-        <td><strong>PDF Informe Interno</strong></td>
-        <td>Incluye métricas completas de cumplimiento, carga por técnico, desglose de tipos de parte, costes/piezas y tiempos medios para comité interno.</td>
+        <td><strong>Excel Multi-Hoja (<code>.xlsx</code> · 7 pestañas)</strong></td>
+        <td>Libro Excel completo con resumen ejecutivo, equipo, clientes, parque, instalaciones, consumo de repuestos y detalle completo de todos los partes.</td>
       </tr>
       <tr>
-        <td><strong>PDF Informe para Cliente</strong></td>
-        <td>Presentación ejecutiva limpia y corporativa enfocada en el resumen del servicio prestado, sin datos internos sensibles ni métricas privadas de plantilla.</td>
+        <td><strong>CSV Operativo Rápido</strong></td>
+        <td>Descarga tabular ligera compatible con Excel (códigos, cliente, equipo, S/N, copias B/N y Color, fechas y tiempos).</td>
       </tr>
       <tr>
-        <td><strong>Backup Global Completo (.json)</strong></td>
-        <td><strong>Solo Administradores</strong> (en <code>/reports</code> y en <code>/profile</code>): descarga en 1 clic todos los partes (incluyendo Papelera), clientes, Parque / Reparaciones, catálogo de productos y usuarios.</td>
+        <td><strong>Backup Global Cifrado AES-256 (<code>.json</code>)</strong></td>
+        <td><strong>Solo Administradores</strong> (en <code>/reports</code> y <code>/profile</code>): descarga cifrada con contraseña personal (AES-256-GCM) de partes (incl. Papelera), clientes, Parque, envíos, catálogo y usuarios.</td>
       </tr>
     </tbody>
   </table>
@@ -164,20 +165,30 @@
     </p>
   </div>
 
-  <h3><span>10.1 Parque / Reparaciones (/equipment) y Usuarios y Roles (/users)</span></h3>
+  <h3 id="cap-10-parque"><span>10.1 Parque / Reparaciones 2.0 y Envíos de Consumibles (/equipment · Tech/Admin)</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/10b_parque_consumibles_tarjetas.png" alt="Tarjetas operativas de 3 franjas en Parque 2.0, modal de envío de consumibles CXC e historial unificado"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Tarjeta operativa <strong>CXC</strong> con último contador, suministro y botón directo <strong>+ Consumible</strong></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Tarjeta operativa <strong>Reparación (REP)</strong> con última intervención y acceso <strong>+ RMA</strong></span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Modal con buscador único de catálogo, albarán y referencia de última lectura B/N–Color</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> <strong>Historial Unificado</strong> (Envíos + CXC + RMA) con rendimiento entre cambios y envío a Papelera</span>
+    </figcaption>
+  </figure>
   <div class="grid-2">
     <div class="card">
-      <h4>Parque / Reparaciones CXC/RMA (<code>/equipment</code> · Tech/Admin)</h4>
+      <h4>Tarjetas Operativas, Clasificación CXC/REP y Envíos</h4>
       <ul style="font-size:7.6pt; margin-bottom:0;">
-        <li><strong>Solo CXC y RMA con Nº de Serie:</strong> Cada parte CXC (no externa) o RMA con S/N crea/actualiza la ficha de su máquina (excluye Tareas, Instalaciones/Montajes y externas). Al teclear un S/N nuevo distinto al existente, siempre se crea una nueva ficha.</li>
-        <li><strong>Media mensual, fusión 00/0, Reincidentes y Traslados:</strong> Calcula la <strong>media mensual de copias</strong> (≥ 7 días), detecta variantes <code>00</code>/<code>0</code> para <strong>fusionarlas</strong>, señala <strong>máquinas reincidentes (≥ 3 intervenciones)</strong> y permite <strong>transferir máquinas entre clientes</strong> registrando ubicación, motivo y contadores B/N–Color.</li>
+        <li><strong>Clasificación CXC vs. Reparación:</strong> Al pulsar <em>+ Nuevo Equipo</em> eliges si es máquina <strong>CXC</strong> (habilita envíos de consumibles) o producto de <strong>Reparación (REP)</strong>.</li>
+        <li><strong>Envíos directos sin abrir RMA (todos los de Tech/Admin):</strong> Pulsa <strong>+ Consumible</strong> en la tarjeta o ficha CXC. Un único buscador localiza o crea referencias nuevas en catálogo, admite varios artículos, albarán, copias B/N–Color (mostrando la última lectura con fecha), <strong>notifica a todos los de Tech/Admin (salvo el autor)</strong> y al eliminarse va a la <strong>Papelera General</strong>.</li>
+        <li><strong>Historial Unificado, Traslados y Fusión 00/0:</strong> Un solo listado cronológico une envíos, CXC y RMA (filtros, buscador, delta <em>+X copias · Yd</em> y <em>Ver más</em>). Incluye traslados entre clientes, media mensual y fusión de S/N duplicados.</li>
       </ul>
     </div>
     <div class="card">
       <h4>Usuarios y Roles (<code>/users</code>) e Histórico 20 Acciones</h4>
       <ul style="font-size:7.6pt; margin-bottom:0;">
-        <li><strong>Alta y edición:</strong> Los <strong>Coordinadores</strong> crean/editan usuarios de su dpto.; el <strong>Admin</strong> gestiona cualquier rol, restablece claves y puede eliminar cuentas definitivamente.</li>
-        <li><strong>Histórico de últimas 20 acciones y presencia:</strong> Punto verde en línea; cada ficha de usuario muestra sus últimas <strong>20 acciones</strong> (creaciones, cambios, cierres, chat) con enlace al parte (Admin ve todos; Coord. su área; Técnico solo el suyo). Todo nuevo Coord. hereda los partes previos de su área.</li>
+        <li><strong>Alta y edición:</strong> Los <strong>Coordinadores</strong> crean/editan usuarios de su dpto.; el <strong>Admin</strong> gestiona cualquier rol, restablece claves y puede eliminar cuentas definitivamente (a Papelera General).</li>
+        <li><strong>Histórico de últimas 20 acciones y presencia:</strong> Punto verde en línea; cada ficha muestra sus últimas <strong>20 acciones</strong> con enlace al parte (Admin ve todos; Coord. su área; Técnico solo el suyo). Todo nuevo Coord. hereda los partes previos de su área.</li>
       </ul>
     </div>
   </div>
@@ -193,21 +204,21 @@
     </figcaption>
   </figure>
 
-  <h3><span>10.3 Reglas de Notificaciones, Push y Resumen Matutino (/notifications)</span></h3>
+  <h3><span>10.3 Centro de Notificaciones Renovado, Snooze y Retención 15 días (/notifications)</span></h3>
   <div class="grid-2">
     <div class="card">
-      <h4>Quién recibe notificaciones y cuándo</h4>
-      <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li><strong>Sin autonotificación:</strong> Nunca recibes alertas de los cambios que haces tú mismo.</li>
-        <li><strong>Coordinadores (por departamento):</strong> Reciben aviso ante <strong>cualquier parte nuevo o modificación</strong> realizada por técnicos o Administradores dentro de su departamento (cambio de estado, notas, fotos, materiales, Documentos de Interés o datos de ficha).</li>
-        <li><strong>Técnicos:</strong> Reciben alertas de sus partes asignados, reasignaciones, menciones/mensajes de chat y vencimientos próximos.</li>
+      <h4>Popover / Bottom Sheet, Realtime y nuevos avisos</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Campana interactiva en vivo:</strong> En ordenador despliega un <strong>Popover</strong> rápido y en smartphone un <strong>Bottom Sheet</strong> táctil sincronizado en tiempo real (Realtime).</li>
+        <li><strong>Sin autonotificación:</strong> Nunca recibes alertas de tus propios cambios. Avisa de menciones <code>@Nombre</code>, cambios de Coordinador/Admin, Documentos de Interés, alertas proactivas y <strong>envíos directos de consumibles</strong> (a todos los de Tech/Admin excepto quien lo registra).</li>
       </ul>
     </div>
     <div class="card">
-      <h4>Personalización por usuario y Resumen 08:00</h4>
-      <ul style="font-size:7.8pt; margin-bottom:0;">
-        <li>Cada Coordinador y Técnico puede ajustar sus <strong>preferencias detalladas de notificación</strong> (qué eventos y tipos de parte quiere recibir en app o Push) tanto en su perfil como desde la pestaña <em>Notificaciones y Push</em> de <code>/users</code>.</li>
-        <li><strong>Resumen Matutino Automático:</strong> Cada día laborable a las <strong>08:00 (hora peninsular)</strong> los Coordinadores y Técnicos reciben un resumen automático con sus partes pendientes, instalaciones/montajes citados hoy, avisos urgentes y recuento de partes estancados (+5 días sin movimiento).</li>
+      <h4>Posponer Push (Snooze), Borrar leídas y Resumen 08:00</h4>
+      <ul style="font-size:7.75pt; margin-bottom:0;">
+        <li><strong>Posponer Push (Snooze):</strong> Silencia temporalmente las notificaciones Push sin perder el aviso dentro de la app.</li>
+        <li><strong>Limpieza automática (15 días):</strong> Las notificaciones <strong>leídas con más de 15 días</strong> se eliminan automáticamente de la app; además dispones del botón <strong>Borrar todas las leídas</strong>.</li>
+        <li><strong>Resumen Matutino (08:00 L–V):</strong> Pendientes, instalaciones/montajes citados hoy, urgentes y partes estancados (+5d).</li>
       </ul>
     </div>
   </div>
@@ -244,15 +255,15 @@
     <div class="card">
       <h4>11.1 Perfil en Acordeón, App Móvil (PWA) y Push</h4>
       <ul style="font-size:7.7pt; margin-bottom:0;">
-        <li><strong>Mi Perfil agrupado en pestañas desplegables:</strong> Datos, Seguridad, Notificaciones y App Móvil se despliegan en acordeón (sin scroll largo), manteniendo siempre visibles <strong>Manual PDF</strong> y <strong>Cerrar sesión</strong>.</li>
-        <li><strong>Android / Chrome / iOS:</strong> Instala la PWA desde <em>Instalar aplicación</em> (o en iOS Safari → <em>Añadir a pantalla de inicio</em>) para activar <strong>Notificaciones Push</strong> y recibir menciones <code>@Nombre</code>.</li>
+        <li><strong>Mi Perfil agrupado en acordeón:</strong> Datos, Seguridad, Notificaciones y App Móvil sin scroll largo, manteniendo siempre visibles <strong>Manual PDF</strong>, <strong>Papelera General</strong> (en menú Cuenta) y <strong>Cerrar sesión</strong>.</li>
+        <li><strong>Android / Chrome / iOS:</strong> Instala la PWA desde <em>Instalar aplicación</em> (o en iOS Safari → <em>Añadir a pantalla de inicio</em>) para recibir Push, Snooze y menciones <code>@Nombre</code>.</li>
       </ul>
     </div>
     <div class="card">
-      <h4>11.2 Modo Offline y Monitor Manual de Storage</h4>
+      <h4>11.2 Seguridad AES-256, Storage y Modo Offline</h4>
       <ul style="font-size:7.7pt; margin-bottom:0;">
-        <li><strong>Trabajo sin cobertura:</strong> En sótanos o naves sin red sigues cambiando estados, añadiendo notas, CXC, firma y fotos; se sincroniza al recuperar Internet.</li>
-        <li><strong>Monitor de Almacenamiento (Admin / Coord.):</strong> Revisa el uso del bucket en Supabase y sugiere huérfanos o adjuntos antiguos. <strong>Nunca borra nada solo</strong>: tú eliges qué eliminar con confirmación modal. <em>(Los PDFs generados no ocupan espacio en Supabase).</em></li>
+        <li><strong>Seguridad de Siguiente Nivel (solo Admin):</strong> Registro inmutable de <strong>Auditoría de Seguridad</strong> (accesos, bajas, restauraciones, purgas y exportaciones), <strong>Backup Global cifrado AES-256-GCM</strong> con contraseña y blindaje API/SSR (rate-limit, Zod y CSP).</li>
+        <li><strong>Modo Offline y Monitor Storage:</strong> Sigue trabajando sin cobertura (sincroniza al volver la red). En <em>Monitor de Almacenamiento</em> (Coord./Admin) revisa archivos huérfanos sin borrado automático.</li>
       </ul>
     </div>
   </div>
@@ -317,6 +328,13 @@
         <td class="td-center">Cotejo pide nº albarán si es Realizado</td>
       </tr>
       <tr>
+        <td><span class="badge b-warn">Incidencia (Project)</span></td>
+        <td class="td-center"><span class="check-yes">✓ Obligatoria</span></td>
+        <td class="td-center">No aplica</td>
+        <td class="td-center">No aplica</td>
+        <td class="td-center">Artículos afectados / Fotos opc.</td>
+      </tr>
+      <tr>
         <td><span class="badge b-plum">Tarea General</span></td>
         <td class="td-center"><span class="check-yes">✓ Obligatoria</span></td>
         <td class="td-center">No aplica</td>
@@ -364,16 +382,28 @@
         <td>No. Al guardar el parte (o crear la Nueva Tarea), el sistema lo añade solo al <strong>Catálogo</strong> de ese departamento y te aparecerá para preseleccionar en los siguientes partes.</td>
       </tr>
       <tr>
-        <td><strong>Soy usuario de Project y no puedo abrir RMA ni CXC</strong></td>
-        <td>Es el comportamiento normal del área Project: en Project solo se gestionan <strong>Montajes</strong> y <strong>Tareas</strong>. Si la tarea pertenece a Tech y eres Admin, cambia el ámbito/departamento a <em>Tech</em>.</td>
+        <td><strong>Soy usuario de Project, ¿qué tipos de parte tengo disponibles?</strong></td>
+        <td>En <strong>Project</strong> gestionas <strong>Montajes</strong>, <strong>Incidencias de Mobiliario</strong> (sin nº de serie ni contadores, con artículos afectados y fotos) y <strong>Tareas</strong>. En Tech aparecen sus 4 tipos propios (Instalación, RMA, CXC y Tarea) para no acumular tarjetas.</td>
       </tr>
       <tr>
         <td><strong>Una instalación o montaje dura 3, 5 o más días (seguidos o salteados)</strong></td>
         <td>Pulsa <strong>Asignar fechas / Cambiar fecha</strong>, usa <em>Rango de días</em> o marca uno a uno tantos días como necesites (sin límite) y pulsa guardar. El mismo técnico quedará asignado a todos los días.</td>
       </tr>
       <tr>
-        <td><strong>Alguien borró un parte por error y necesito recuperarlo</strong></td>
-        <td>Si eres Coordinador o Admin, ve a <strong>Tareas → pestaña Papelera</strong>, localiza la tarjeta y pulsa el botón centrado <strong>↻ Restaurar</strong> en su franja inferior.</td>
+        <td><strong>¿Dónde recupero partes, clientes, productos, envíos de consumibles, adjuntos o notas borrados?</strong></td>
+        <td>En el menú <strong>Cuenta → Papelera General (<code>/trash</code>)</strong>. Todo permanece recuperable durante <strong>30 días naturales</strong> (Admin ve todo; Coord. su dpto. sin usuarios; Técnico solo lo borrado por él). Pasados 30 días se autopurga.</td>
+      </tr>
+      <tr>
+        <td><strong>¿Cómo envío un consumible o pieza a una máquina CXC sin abrir un RMA?</strong></td>
+        <td>Entra en <strong>Parque / Reparaciones (<code>/equipment</code>)</strong> y pulsa <strong>+ Consumible</strong> directamente en la tarjeta operativa de la máquina CXC (o en su ficha). Busca o crea la referencia, añade albarán y copias B/N–Color; se notifica a Tech/Admin y aparece en el <strong>Historial Unificado</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>Los partes finalizados de meses pasados, ¿desaparecen del Calendario?</strong></td>
+        <td>No. Permanecen en sus fechas con estilo verde atenuado y ✓ tanto en la web como en el PDF Agenda para poder consultar el histórico mensual. Puedes ocultarlos o mostrarlos con el filtro <em>Mostrar finalizados</em>.</td>
+      </tr>
+      <tr>
+        <td><strong>¿Cuánto tiempo se guardan las notificaciones leídas y cómo silencio el Push?</strong></td>
+        <td>Las notificaciones <strong>leídas con más de 15 días</strong> se eliminan automáticamente (y puedes usar el botón <em>Borrar todas las leídas</em>). Para pausar avisos temporales usa <strong>Posponer Push (Snooze)</strong> desde la campana o en <code>/notifications</code>.</td>
       </tr>
       <tr>
         <td><strong>Quiero ver el parque completo de máquinas o fusionar S/N con/sin 00</strong></td>
@@ -408,8 +438,8 @@
         <td>En <strong>Parque / Reparaciones</strong> abre la ficha del equipo y usa <strong>Transferir a otro cliente</strong> (guarda contadores y motivo). Para unir clientes repetidos ve a <strong>Clientes → Fusionar duplicados</strong>.</td>
       </tr>
       <tr>
-        <td><strong>¿Cómo reviso qué ha hecho un usuario últimamente o libero espacio en Storage?</strong></td>
-        <td>En <strong>Usuarios y Roles</strong> abre la ficha del usuario para consultar sus últimas <strong>20 acciones</strong> con acceso directo al parte. En <strong>Mi Perfil → Monitor de Storage</strong> (Coord./Admin) revisa archivos huérfanos sin borrado automático.</td>
+        <td><strong>¿Cómo reviso qué ha hecho un usuario, la Auditoría de Seguridad o un Backup cifrado?</strong></td>
+        <td>En <strong>Usuarios y Roles</strong> abre la ficha del usuario para consultar sus últimas <strong>20 acciones</strong>. Como <strong>Admin</strong>, en <em>Mi Perfil</em> o <em>Informes</em> dispones del <strong>Log inmutable de Seguridad</strong> y el <strong>Backup Global cifrado AES-256-GCM</strong>. En <em>Monitor de Storage</em> revisas archivos huérfanos sin borrado automático.</td>
       </tr>
     </tbody>
   </table>

@@ -91,10 +91,11 @@
   </figure>
   <div class="card">
     <ul style="font-size:7.75pt; margin-bottom:0;">
-      <li><strong>Barra compacta de 4 acciones en línea:</strong> Justo bajo el contacto tienes en una única fila <span class="ui-btn ui-btn-mag">+ Nueva tarea</span>, <span class="ui-btn">Historial PDF</span> (genera el informe corporativo A4 con el historial visible), <span class="ui-btn ui-btn-out">Editar ficha</span> y <strong>Desactivar / Reactivar</strong>.</li>
+      <li><strong>Barra compacta de 4 acciones en línea:</strong> Justo bajo el contacto tienes en una única fila <span class="ui-btn ui-btn-mag">+ Nueva tarea</span>, <span class="ui-btn">Historial PDF</span> (genera el informe corporativo A4 con el historial visible), <span class="ui-btn ui-btn-out">Editar ficha</span> y <strong>Eliminar</strong> (envía el cliente a la <em>Papelera General</em> durante 30 días, sustituyendo la antigua pestaña Desactivar).</li>
       <li><strong>WhatsApp en 1 toque:</strong> Para móviles/fijos españoles de 9 dígitos añade automáticamente <code>+34</code> al abrir <code>wa.me</code>. Además puedes copiar CIF o dirección en un clic.</li>
+      <li><strong>Clientes borrados ocultos y archivo seguro:</strong> Los clientes enviados a la Papelera General (o inactivos) quedan <strong>ocultos del directorio y de todos los selectores</strong> para mantener las listas limpias. Si un cliente conserva partes históricos, al purgarse tras 30 días se archiva automáticamente para no perder el histórico.</li>
       <li><strong>Historial filtrado y Parque de Máquinas del cliente:</strong> Combina pestaña (<em>Todos / Abiertos / Cerrados</em>), tipo y buscador interno; en división <em>Tech</em> (o vista Global) si el cliente tiene equipos CXC/RMA registrados aparece el bloque <strong>Parque / Reparaciones</strong> con el botón contextual <span class="ui-btn">Historial PDF de Parque</span> para descargar su dossier completo de máquinas, contadores y media mensual.</li>
-      <li id="cap-04-dup"><strong>Fusión de Clientes Duplicados (Admin / Coordinador):</strong> Desde el botón <strong>Fusionar duplicados</strong> en <code>/customers</code> puedes consolidar fichas repetidas eligiendo el cliente principal. La operación reasigna automáticamente todos sus partes, historial, equipos y traslados sin perder datos.</li>
+      <li id="cap-04-fusion"><strong>Fusión de Clientes Duplicados (Admin / Coordinador):</strong> Desde el botón <strong>Fusionar duplicados</strong> en <code>/customers</code> puedes consolidar fichas repetidas eligiendo el cliente principal. La operación reasigna automáticamente todos sus partes, historial, equipos y traslados sin perder datos.</li>
     </ul>
   </div>
 
@@ -138,7 +139,7 @@
 
   <div class="callout callout-warn">
     <span class="callout-title">Permisos sobre clientes existentes</span>
-    Todos los usuarios pueden consultar clientes, exportar CSV/Historial PDF de sus partes y crear clientes nuevos. Los <strong>técnicos</strong> también pueden editar las fichas creadas por ellos mismos; los <strong>Coordinadores</strong> y <strong>Administradores</strong> pueden editar cualquier ficha y desactivar o reactivar clientes desde <code>/customers</code>.
+    Todos los usuarios pueden consultar clientes activos, exportar CSV/Historial PDF de sus partes y crear clientes nuevos. Los <strong>técnicos</strong> también pueden editar las fichas creadas por ellos mismos; los <strong>Coordinadores</strong> y <strong>Administradores</strong> pueden editar cualquier ficha y <strong>eliminarla para enviarla a la Papelera General</strong> (recuperable durante 30 días desde <code>/trash</code>).
   </div>
 </section>
 
@@ -157,18 +158,18 @@
     </div>
     <h2>Cómo Abrir un Parte Paso a Paso (Nueva Tarea)</h2>
     <p class="chapter-lead">
-      Guía guiada del asistente de 3 pasos para crear Instalaciones/Montajes, Incidencias CXC,
-      Incidencias RMA o Tareas generales sin errores.
+      Guía guiada del asistente de 3 pasos para crear los <strong>5 tipos de parte</strong>: Instalaciones/Montajes,
+      Incidencias de Mobiliario (Project), Incidencias CXC, Incidencias RMA o Tareas generales.
     </p>
   </div>
 
   <figure class="screenshot-fig">
-    <img class="screenshot-img" src="images/05_nueva_tarea_paso1.png" alt="Asistente Nueva Tarea Paso 1: Departamento, Tipo de parte y Cliente"/>
+    <img class="screenshot-img" src="images/05_nueva_tarea_paso1.png" alt="Asistente Nueva Tarea Paso 1 con tarjetas filtradas por departamento Tech y Project"/>
     <figcaption class="screenshot-legend">
       <span class="screenshot-legend-item"><span class="pin-badge">1</span> Barra de progreso de 3 pasos</span>
       <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Selector de división (<em>Tech</em> vs. <em>Project</em>, en Admin)</span>
-      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Los 4 tipos (en Project aparecen bloqueados RMA y CXC)</span>
-      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Selector de cliente o alta manual</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Tarjetas filtradas por área: 4 en <strong>Tech</strong> y 3 en <strong>Project</strong> (incluye <em>Incidencia Mobiliario</em>)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Buscador inteligente de cliente o alta manual</span>
     </figcaption>
   </figure>
 
@@ -179,7 +180,7 @@
         <strong class="step-title">Paso 1 · Departamento, Tipo de Parte y Cliente</strong>
         <ul style="margin:2px 0 0 0; font-size:7.9pt;">
           <li><strong>Departamento:</strong> Si eres Coordinador o Técnico queda fijado al tuyo. Si eres <strong>Admin</strong> eliges entre <span class="badge b-plum">Tech</span> y <span class="badge b-petrol">Project</span>.</li>
-          <li><strong>Tipo de parte:</strong> En <strong>Tech</strong> eliges los 4 tipos; en <strong>Project</strong> solo están activos <em>Montaje</em> y <em>Tarea</em> (RMA y CXC aparecen con candado).</li>
+          <li><strong>Tipo de parte (sin acumulación de tarjetas):</strong> Solo se muestran las tarjetas que corresponden a tu división. En <strong>Tech</strong> ves <em>Instalación, RMA, CXC y Tarea</em>; en <strong>Project</strong> ves <em>Montaje, Incidencia (mobiliario) y Tarea</em>.</li>
           <li><strong>Cliente y ubicación (Buscador Inteligente):</strong> Escribe en la caja <em>Cliente *</em> para buscar al instante por <strong>nombre, CIF, ciudad, dirección, contacto o teléfono</strong> (sin tildes ni mayúsculas). Al pulsar uno existente se muestra su tarjeta compacta y autorrellena dirección y contacto. Si el cliente es nuevo, basta escribir su nombre y seguir rellenando sus datos manuales (o pulsar <em>+ Crear nuevo cliente</em>): se dará de alta automáticamente al crear el parte (con aviso ámbar si detecta un CIF o nombre muy parecido y botón <strong>Usar este cliente</strong>). Pulsa <span class="ui-btn">Siguiente</span>.</li>
         </ul>
       </div>
@@ -208,6 +209,10 @@
             <tr>
               <td><span class="badge b-navy">Incidencia RMA</span></td>
               <td>Preselección o <strong>autocompletado de Nº de Serie</strong> (con modelo y cliente), Equipo/Modelo, Nº de Serie (opcional), <strong>Descripción de la avería *</strong> y Prioridad.</td>
+            </tr>
+            <tr>
+              <td><span class="badge b-warn">Incidencia (Project)</span></td>
+              <td>Exclusivo de <strong>Project (Mobiliario)</strong>. Añade <strong>artículos afectados</strong> (texto libre o catálogo, sin Nº de Serie ni contadores), albarán CRM opcional, fotos, <strong>Descripción de la incidencia *</strong> y Prioridad.</td>
             </tr>
             <tr>
               <td><span class="badge b-plum">Tarea general</span></td>
@@ -260,14 +265,14 @@
         <span class="role-tag">Técnico</span>
       </div>
     </div>
-    <h2>Listado de Partes, Filtros Avanzados y Papelera</h2>
+    <h2>Listado de Partes y Papelera General Unificada (/trash)</h2>
     <p class="chapter-lead">
-      Localiza rápidamente trabajos abiertos, históricos cerrados o partes eliminados usando pestañas,
-      filtros guardados y acciones masivas.
+      Localiza rápidamente trabajos abiertos o cerrados desde <code>/tasks</code> y recupera cualquier
+      elemento borrado (de 8 categorías distintas) durante 30 días desde la Papelera General en <em>Cuenta</em>.
     </p>
   </div>
 
-  <h3><span>6.1 Las 4 Pestañas, Vistas Guardadas y Acciones Masivas</span></h3>
+  <h3><span>6.1 Pestañas, Vistas Guardadas y Acciones Masivas (/tasks)</span></h3>
   <div class="grid-2">
     <div class="card">
       <h4>Pestañas principales y filtros</h4>
@@ -275,34 +280,33 @@
         <li><strong>Abiertas:</strong> Pendientes, En Proceso y En Espera.</li>
         <li><strong>Cerradas:</strong> Partes completados con su fecha de cierre.</li>
         <li><strong>Canceladas:</strong> Trabajos anulados con trazabilidad.</li>
-        <li><strong>Papelera (Coord./Admin):</strong> Partes borrados con motivo.</li>
-        <li><strong>Filtros, Estancados y Vistas Guardadas:</strong> Combina tipo, estado, prioridad, cliente, técnico, rango de fechas o el filtro rápido <strong>Estancados ≥5d</strong> (las tarjetas sin movimiento desde hace 5 o más días muestran la etiqueta ámbar <em>Sin mov. · Xd</em>) y guarda la combinación en <em>Vistas guardadas</em>.</li>
+        <li><strong>Filtros, Estancados y Vistas Guardadas:</strong> Combina tipo (incl. <em>Incidencia Project</em>), estado, prioridad, cliente, técnico, rango de fechas o <strong>Estancados ≥5d</strong> (etiqueta ámbar <em>Sin mov. · Xd</em>) y guarda la combinación en <em>Vistas guardadas</em>.</li>
       </ul>
     </div>
     <div class="card">
       <h4>Ordenador vs. Smartphone y acciones masivas</h4>
       <ul style="font-size:7.8pt; margin-bottom:0;">
         <li><strong>Escritorio:</strong> Puedes alternar entre vista <strong>Tarjetas</strong> y vista <strong>Tabla</strong>, además de exportar un resumen PDF.</li>
-        <li><strong>Smartphone:</strong> Selector de densidad <strong>Compacta</strong> (oculta descripción larga y muestra botones circulares de Maps/Llamar) o <strong>Detallada</strong>, más menú de acciones rápidas (<code>⋮</code>).</li>
+        <li><strong>Smartphone:</strong> Selector de densidad <strong>Compacta</strong> (botones circulares de Maps/Llamar) o <strong>Detallada</strong>, más menú de acciones rápidas (<code>⋮</code>) y menor scroll vertical.</li>
         <li><strong>Selección múltiple (Coord./Admin):</strong> Marca varias tarjetas para reasignar técnico o cambiar prioridad de golpe.</li>
       </ul>
     </div>
   </div>
 
-  <h3><span>6.2 Papelera: Tarjeta Unificada y Botón «Restaurar»</span></h3>
+  <h3 id="cap-06-papelera"><span>6.2 Papelera General Unificada (/trash · Menú Cuenta · 30 días)</span></h3>
   <figure class="screenshot-fig">
-    <img class="screenshot-img" src="images/07_listado_tareas_papelera.png" alt="Listado de partes con pestañas y tarjeta unificada de Papelera con botón Restaurar centrado"/>
+    <img class="screenshot-img" src="images/07_listado_tareas_papelera.png" alt="Papelera General Unificada con 8 filtros por categoría, Incidencia Project y Envío de consumibles"/>
     <figcaption class="screenshot-legend">
-      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Pestañas <em>Abiertas · Cerradas · Canceladas · Papelera</em></span>
-      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Tarjeta estándar con avatar del técnico</span>
-      <span class="screenshot-legend-item"><span class="pin-badge">3</span> Franja integrada en Papelera con botón <em>Restaurar</em> centrado y discreto</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Filtros de las 8 categorías: <em>Partes, Clientes, Parque, Envíos consumibles, Productos, Usuarios, Adjuntos y Notas</em></span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Parte en papelera mostrando su <strong>tipo exacto</strong> (ej. <em>Incidencia · PROJECT</em>) y cuenta atrás de 30 días</span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> <strong>Envío de consumibles</strong> con control de integridad (restaurar antes el equipo si también está borrado)</span>
     </figcaption>
   </figure>
   <div class="card">
-    <ul style="font-size:7.8pt; margin-bottom:0;">
-      <li>Cuando un Coordinador o Admin borra un parte, es obligatorio escribir un <strong>motivo</strong>; el parte pasa a <strong>Papelera</strong> sin perder fotos, notas ni historial.</li>
-      <li>Para recuperarlo, entra en <em>Papelera</em> y pulsa el botón centrado <strong>↻ Restaurar</strong> de la propia tarjeta: vuelve inmediatamente al estado que tenía.</li>
-      <li>Solo el <strong>Administrador</strong> puede eliminar definitivamente un parte desde la papelera (acción irreversible).</li>
+    <ul style="font-size:7.75pt; margin-bottom:0;">
+      <li><strong>Una sola papelera en <em>Cuenta → Papelera General</em>:</strong> Todo lo eliminable (partes, clientes, equipos de Parque, <strong>envíos manuales de consumibles</strong>, productos, usuarios, adjuntos y notas técnicas) llega aquí durante <strong>30 días naturales</strong>.</li>
+      <li><strong>Visibilidad estricta por rol:</strong> El <strong>Administrador</strong> ve toda la papelera (y puede acotar por ámbito o purgar definitivamente); el <strong>Coordinador</strong> solo su departamento (sin usuarios); el <strong>Técnico</strong> únicamente lo borrado por él mismo.</li>
+      <li><strong>Autoborrado a los 30 días e integridad:</strong> Cada tarjeta muestra su cuenta atrás (aviso urgente ≤ 7 días). Al cumplirse 30 días se purgan los registros y archivos de <em>Storage</em>; los <strong>clientes con partes históricos</strong> se archivan automáticamente en lugar de borrarse. Al restaurar un adjunto, nota o envío, el sistema comprueba que su parte o equipo padre siga activo.</li>
     </ul>
   </div>
 </section>
@@ -352,6 +356,10 @@
       <tr>
         <td><span class="badge b-navy">Incidencia RMA</span></td>
         <td>1. Alcance y equipo · 2. <strong>Chat Interno</strong> · 3. Notas técnicas · 4. Fotos de avería/reparación · 5. Resolución (obligatoria) · 6. Materiales empleados · 7. Firma y PDF.</td>
+      </tr>
+      <tr>
+        <td><span class="badge b-warn">Incidencia (Project)</span></td>
+        <td>1. Alcance y ubicación · 2. <strong>Artículos afectados</strong> (mobiliario, sin S/N ni contadores) y albarán CRM · 3. <strong>Chat Interno</strong> · 4. Fotos y notas técnicas · 5. Resolución (obligatoria) · 6. Firma y PDF (Cliente / Interno).</td>
       </tr>
       <tr>
         <td><span class="badge b-plum">Tarea general</span></td>
@@ -428,10 +436,21 @@
     <div id="cap-07-seguimiento" class="card">
       <h4>Enlace de Seguimiento para el Cliente (Solo Lectura)</h4>
       <ul style="font-size:7.75pt; margin-bottom:0;">
-        <li><strong>Bajo demanda (solo Instalación, RMA y CXC):</strong> Pulsa <span class="ui-btn">Enlace cliente</span> en la cabecera del parte si deseas generar un enlace público (nunca disponible en Tareas internas).</li>
-        <li><strong>Compartir y controlar:</strong> Copia el enlace o envíalo directamente por <strong>WhatsApp</strong> (sin email); puedes comprobar cómo lo ve el cliente, <strong>Regenerarlo</strong> o <strong>Desactivarlo</strong> en cualquier momento.</li>
-        <li><strong>Qué ve el cliente:</strong> Barra de progreso, <strong>fechas acordadas</strong> y descarga <code>.ics</code> en Instalaciones, productos/equipo, resolución al completarse, contacto y <strong>email del técnico asignado</strong> y Copia Cliente PDF — <em>jamás ve chat, notas ni costes</em>.</li>
+        <li><strong>Bajo demanda (Instalación/Montaje, Incidencia Project, RMA y CXC):</strong> Pulsa <span class="ui-btn">Enlace cliente</span> en la cabecera del parte si deseas generar un enlace público (nunca disponible en Tareas internas).</li>
+        <li><strong>Caducidad controlada y control total:</strong> Los enlaces incluyen <strong>caducidad automática configurable</strong>. Copia el enlace o envíalo por <strong>WhatsApp</strong> (sin email); puedes previsualizarlo, <strong>Regenerarlo</strong> o <strong>Desactivarlo</strong> en 1 clic.</li>
+        <li><strong>Qué ve el cliente:</strong> Barra de progreso, <strong>fechas acordadas</strong> y descarga <code>.ics</code> en Instalaciones, productos/artículos afectados, resolución al completarse, contacto y <strong>email del técnico asignado</strong> y Copia Cliente PDF — <em>jamás ve chat, notas ni costes</em>.</li>
       </ul>
     </div>
   </div>
+
+  <h3 id="cap-07-incidencia"><span>7.5 Incidencia Project, Modo Smartphone, Auditoría Renovada y Seguridad</span></h3>
+  <figure class="screenshot-fig">
+    <img class="screenshot-img" src="images/07b_movil_incidencia_project_auditoria.png" alt="Ficha móvil de Incidencia Project con pestañas compactas, Auditoría renovada limpia y Seguridad de Siguiente Nivel"/>
+    <figcaption class="screenshot-legend">
+      <span class="screenshot-legend-item"><span class="pin-badge">1</span> Ficha móvil de <strong>Incidencia Project</strong> con pestañas <em>Resumen · Trabajo · Historial</em> (mínimo scroll)</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">2</span> Aviso de cambios sin guardar con modal corporativo <code>ConfirmModal</code></span>
+      <span class="screenshot-legend-item"><span class="pin-badge">3</span> <strong>Auditoría renovada</strong> con nombres reales y sin ruido de descargas PDF</span>
+      <span class="screenshot-legend-item"><span class="pin-badge pb-navy">4</span> Blindaje de seguridad: log inmutable, AES-256-GCM y caducidad en enlaces</span>
+    </figcaption>
+  </figure>
 </section>

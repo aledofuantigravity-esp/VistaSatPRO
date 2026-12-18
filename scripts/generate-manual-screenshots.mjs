@@ -190,6 +190,7 @@ const SHOT_DEFS = [
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">➕ Nueva Tarea</div>
               <div style="font-size:8.5px; font-weight:800; letter-spacing:0.12em; color:rgba(255,255,255,0.5); text-transform:uppercase; padding:8px 6px 3px 6px; border-top:1px solid rgba(255,255,255,0.12); margin-top:5px;">GESTIÓN</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">🏢 Clientes</div>
+              <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">🖨 Parque / Reparaciones</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">📦 Productos / Servicios</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">👥 Equipo y Roles</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">📊 Informes</div>
@@ -197,6 +198,7 @@ const SHOT_DEFS = [
               <div style="padding:5px 8px; font-size:10.5px; color:#fff; display:flex; justify-content:space-between; align-items:center;">
                 <span>🔔 Notificaciones</span><span style="background:#D50856; border-radius:99px; padding:1px 6px; font-size:9px; font-weight:800;">3</span>
               </div>
+              <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">🗑 Papelera General</div>
               <div style="padding:5px 8px; font-size:10.5px; color:rgba(255,255,255,0.82);">👤 Mi Perfil (Manual)</div>
             </div>
             <div style="border-top:1px solid rgba(255,255,255,0.12); padding-top:8px; display:flex; align-items:center; gap:7px;">
@@ -236,7 +238,7 @@ const SHOT_DEFS = [
                 </div>
                 <div style="background:#E3F0F8; border-left:4px solid #004876; padding:8px 10px;">
                   <strong style="color:#004876; font-size:11px;">División Project (#004876)</strong>
-                  <div style="font-size:10px; color:#353740; margin-top:2px;">Montajes y Tareas generales (sin acceso a RMA/CXC)</div>
+                  <div style="font-size:10px; color:#353740; margin-top:2px;">Montajes, Incidencias de Mobiliario y Tareas generales (sin RMA/CXC)</div>
                 </div>
               </div>
             </div>
@@ -268,9 +270,9 @@ const SHOT_DEFS = [
               <div style="background:#fff; border:1px solid #ddd; border-radius:10px; padding:8px; font-size:9.5px;">
                 <strong style="color:#012067;">Menú «Más» en móvil:</strong>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-top:5px;">
-                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📅 Calendario</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">🖨 Parque</div>
                   <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">🏢 Clientes</div>
-                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">📦 Productos</div>
+                  <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">🗑 Papelera</div>
                   <div style="background:#F7F7F7; border:1px solid #ddd; padding:4px; font-weight:700;">👤 Mi Perfil</div>
                 </div>
               </div>
@@ -687,46 +689,65 @@ const SHOT_DEFS = [
             <div style="position:relative;">
               <span class="label-mock" style="color:#222;">Departamento *</span>
               <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                <div style="padding:8px; text-align:center; border:2px solid #5E3654; background:#5E3654; color:#fff; font-weight:800; font-size:11px;">TECH</div>
-                <div style="padding:8px; text-align:center; border:2px solid #E1E1E1; background:#F7F7F7; color:#222; font-weight:800; font-size:11px;">PROJECT (Montajes y Tareas)</div>
+                <div style="padding:8px; text-align:center; border:2px solid #5E3654; background:#5E3654; color:#fff; font-weight:800; font-size:11px;">TECH (4 tipos visibles)</div>
+                <div style="padding:8px; text-align:center; border:2px solid #004876; background:#E3F0F8; color:#004876; font-weight:800; font-size:11px;">PROJECT (3 tipos visibles)</div>
               </div>
               <div class="pin p-navy" style="top:0px; right:0px;">2</div>
             </div>
 
-            <!-- Types -->
-            <div style="position:relative;">
-              <span class="label-mock" style="color:#222;">Tipo de tarea *</span>
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#004876;color:#fff;padding:6px 8px;font-size:12px;">🗓</span>
-                  <div><strong style="font-size:11px;">Instalación / Montaje</strong><div style="font-size:9.5px;color:#666;">Con productos, pedido y días</div></div>
-                </div>
-                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#012067;color:#fff;padding:6px 8px;font-size:12px;">🔧</span>
-                  <div><strong style="font-size:11px;">Incidencia RMA</strong><div style="font-size:9.5px;color:#666;">Bloqueado 🔒 en Project</div></div>
-                </div>
-                <div style="border:2px solid #D50856; background:rgba(0,33,105,0.04); padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#D50856;color:#fff;padding:6px 8px;font-size:12px;">🖨</span>
-                  <div><strong style="font-size:11px;">Incidencia CXC</strong><div style="font-size:9.5px;color:#666;">S/N o Máquina externa, copias y piezas</div></div>
-                </div>
-                <div style="border:2px solid #E1E1E1; padding:8px; display:flex; gap:8px; align-items:center;">
-                  <span style="background:#5E3654;color:#fff;padding:6px 8px;font-size:12px;">📋</span>
-                  <div><strong style="font-size:11px;">Tarea General</strong><div style="font-size:9.5px;color:#666;">Actuación interna o administrativa</div></div>
+            <!-- Types filtered cleanly by department -->
+            <div style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:12px; position:relative;">
+              <div>
+                <span class="label-mock" style="color:#5E3654;">Tarjetas mostradas en TECH</span>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+                  <div style="border:2px solid #E1E1E1; padding:7px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#004876;color:#fff;padding:5px 7px;font-size:11px;">🗓</span>
+                    <div><strong style="font-size:10.5px;">Instalación</strong><div style="font-size:9px;color:#666;">Pedido, productos y días</div></div>
+                  </div>
+                  <div style="border:2px solid #E1E1E1; padding:7px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#012067;color:#fff;padding:5px 7px;font-size:11px;">🔧</span>
+                    <div><strong style="font-size:10.5px;">Incidencia RMA</strong><div style="font-size:9px;color:#666;">Reparación y S/N</div></div>
+                  </div>
+                  <div style="border:2px solid #D50856; background:rgba(213,8,86,0.04); padding:7px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#D50856;color:#fff;padding:5px 7px;font-size:11px;">🖨</span>
+                    <div><strong style="font-size:10.5px;">Incidencia CXC</strong><div style="font-size:9px;color:#666;">S/N, copias y piezas</div></div>
+                  </div>
+                  <div style="border:2px solid #E1E1E1; padding:7px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#5E3654;color:#fff;padding:5px 7px;font-size:11px;">📋</span>
+                    <div><strong style="font-size:10.5px;">Tarea General</strong><div style="font-size:9px;color:#666;">Gestión interna</div></div>
+                  </div>
                 </div>
               </div>
-              <div class="pin" style="top:0px; right:0px;">3</div>
+              <div style="background:#F0F6FA; border:1px solid #B6D3E6; border-radius:6px; padding:8px;">
+                <span class="label-mock" style="color:#004876;">Tarjetas mostradas en PROJECT</span>
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                  <div style="background:#fff; border:1.5px solid #B6D3E6; padding:5px 8px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#004876;color:#fff;padding:3px 6px;font-size:10px;">🗓</span>
+                    <div><strong style="font-size:10px;">Montaje</strong> <span style="font-size:8.5px;color:#666;">· Productos y días</span></div>
+                  </div>
+                  <div style="background:#FFFBEB; border:1.5px solid #D97706; padding:5px 8px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#D97706;color:#fff;padding:3px 6px;font-size:10px;">🪑</span>
+                    <div><strong style="font-size:10px; color:#92400E;">Incidencia Mobiliario</strong> <span style="font-size:8.5px;color:#92400E;">· Nuevo (sin S/N)</span></div>
+                  </div>
+                  <div style="background:#fff; border:1.5px solid #D7BED0; padding:5px 8px; display:flex; gap:7px; align-items:center;">
+                    <span style="background:#5E3654;color:#fff;padding:3px 6px;font-size:10px;">📋</span>
+                    <div><strong style="font-size:10px;">Tarea General</strong> <span style="font-size:8.5px;color:#666;">· Seguimiento</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="pin" style="top:-6px; right:-6px;">3</div>
             </div>
 
             <!-- Customer -->
-            <div style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; align-items:end; position:relative;">
+            <div style="display:grid; grid-template-columns:1.35fr 0.65fr; gap:10px; align-items:end; position:relative;">
               <div>
-                <span class="label-mock" style="color:#222;">Cliente * (elige de la lista o créalo abajo)</span>
-                <div class="input-mock" style="background:#fff; border-color:#012067;">Clínica Modelo Demo S.L. (Ciudad Demo) ⌄</div>
+                <span class="label-mock" style="color:#222;">Cliente * (Buscador inteligente por nombre, CIF, ciudad o teléfono)</span>
+                <div class="input-mock" style="background:#fff; border-color:#012067;">🔍 Clínica Modelo Demo S.L. · B12345678 · Córdoba ⌄</div>
               </div>
               <div style="display:flex; justify-content:flex-end;">
                 <span class="btn btn-navy">Siguiente →</span>
               </div>
-              <div class="pin p-navy" style="top:-6px; left:340px;">4</div>
+              <div class="pin p-navy" style="top:-6px; left:400px;">4</div>
             </div>
           </div>
         </div>
@@ -815,63 +836,80 @@ const SHOT_DEFS = [
       <div class="win">
         <div class="win-bar">
           <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
-          <span>Todas las Tareas (/tasks) · Filtros, Vistas y Papelera</span>
-          <span>VistaSatPRO</span>
+          <span>Papelera General Unificada (/trash) · Retención automática 30 días naturales</span>
+          <span>Menú Cuenta</span>
         </div>
         <div style="padding:14px; display:flex; flex-direction:column; gap:10px;">
-          <!-- Tabs -->
-          <div style="display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid #ddd; border-radius:8px; padding:7px 10px; position:relative;">
-            <div style="display:flex; gap:6px; font-size:10.5px; font-weight:700;">
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Abiertas (14)</span>
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Cerradas (48)</span>
-              <span style="padding:5px 10px; border:1px solid #ddd; background:#F7F7F7;">Canceladas (2)</span>
-              <span style="padding:5px 10px; background:#D40000; color:#fff;">🗑 Papelera (2)</span>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <span class="btn btn-ghost" style="padding:5px 9px; font-size:10px;">★ Vistas Guardadas</span>
-              <span class="btn btn-mag" style="padding:5px 9px; font-size:10px;">+ Nueva Tarea</span>
-            </div>
-            <div class="pin" style="top:-8px; left:305px;">1</div>
+          <!-- Scope Banner -->
+          <div style="background:#E6ECF8; border-left:4px solid #012067; padding:7px 11px; display:flex; justify-content:space-between; align-items:center; font-size:10px;">
+            <span><strong>Alcance por rol:</strong> Administrador ve todo · Coordinador su dpto. (sin usuarios) · Técnico solo sus propios borrados.</span>
+            <span class="badge b-danger">Autopurga &gt; 30 días</span>
+          </div>
+
+          <!-- 8 Category Filter Chips -->
+          <div style="display:flex; gap:5px; flex-wrap:wrap; background:#fff; border:1px solid #ddd; border-radius:8px; padding:7px 10px; position:relative;">
+            <span style="padding:4px 9px; background:#012067; color:#fff; font-size:9.5px; font-weight:700; border-radius:4px;">Todos (6)</span>
+            <span style="padding:4px 8px; background:#D50856; color:#fff; font-size:9.5px; font-weight:700; border-radius:4px;">📋 Partes (2)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">🏢 Clientes (1)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">🖨 Parque (0)</span>
+            <span style="padding:4px 8px; background:#ECFEFF; border:1px solid #A5F3FC; color:#155E75; font-size:9.5px; font-weight:700; border-radius:4px;">📦 Envíos consumibles (1)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">🏷 Productos (1)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">👤 Usuarios (0)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">📎 Adjuntos (1)</span>
+            <span style="padding:4px 8px; background:#F7F7F7; border:1px solid #ddd; font-size:9.5px; font-weight:700; border-radius:4px;">📝 Notas (0)</span>
+            <div class="pin" style="top:-10px; right:-8px;">1</div>
           </div>
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-            <!-- Active card -->
-            <div class="card" style="border-left:5px solid #012067; position:relative;">
+            <!-- Card 1: Project Incident -->
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; position:relative;">
               <div style="padding:11px 13px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0049</strong> <span class="badge b-petrol">PROJECT</span> <span class="badge b-petrol">• MONTAJE</span></div>
-                  <span class="badge b-warn">• MEDIA</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:5px;">
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <span class="badge b-navy">📋 PARTE</span>
+                    <span class="badge b-warn">INCIDENCIA</span>
+                    <span class="badge b-petrol">PROJECT</span>
+                  </div>
+                  <span class="badge b-grey">🕒 Se borra en 24 días</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Centro Ejemplo Sur</div>
-                <div style="font-size:10.5px; color:#004876; font-weight:600; margin-top:2px;">📅 Acordada: 18/12 · 08:30</div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
-                  <div><span class="badge b-navy">• PENDIENTE</span> <span style="color:#666;">Hoy · 10/12</span></div>
-                  <div><span class="avatar" style="background:#004876;">T2</span> Técnico Demo 2 ›</div>
+                <div style="font-size:13.5px; font-weight:800; margin-top:6px;">VS-2026-0140</div>
+                <div style="font-size:10.5px; font-weight:600; color:#353740;">Aula 4 · Colegio Ejemplo Sur</div>
+                <div style="font-size:9.5px; color:#666; margin-top:2px;">Silla giratoria con pistón hidráulico roto · Sin S/N</div>
+                <div style="font-size:9.5px; color:#012067; font-weight:700; margin-top:5px;">Ver ficha e historial del parte ↗</div>
+              </div>
+              <div style="background:rgba(212,0,0,0.06); border-top:1px solid rgba(212,0,0,0.2); padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="font-size:9px; color:#D40000; font-weight:700;">Eliminado por Coord. Project · Motivo: Duplicado</div>
+                <div style="display:flex; gap:5px;">
+                  <span class="btn btn-ghost" style="padding:3px 8px; font-size:9.5px;">↻ Restaurar</span>
+                  <span class="btn" style="background:#D40000; color:#fff; padding:3px 6px; font-size:9.5px;">🗑</span>
                 </div>
               </div>
-              <div class="pin p-navy" style="top:10px; right:10px;">2</div>
+              <div class="pin p-navy" style="top:38px; right:10px;">2</div>
             </div>
 
-            <!-- Unified trash card -->
-            <div class="card" style="border-left:5px solid #1A7A4A; position:relative;">
+            <!-- Card 2: Consumable Shipment -->
+            <div class="card" style="display:flex; flex-direction:column; justify-content:space-between; position:relative;">
               <div style="padding:11px 13px;">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <div><strong style="font-size:11px; color:#012067;">VS-2026-0103</strong> <span class="badge b-plum">TECH</span> <span class="badge b-petrol">• INSTALACIÓN</span></div>
-                  <span class="badge b-mag">• ALTA</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:5px;">
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <span class="badge" style="background:#ECFEFF; color:#155E75; border:1px solid #A5F3FC;">📦 ENVÍO CONSUMIBLE</span>
+                    <span class="badge b-plum">TECH</span>
+                  </div>
+                  <span class="badge b-warn">🕒 Se borra en 5 días</span>
                 </div>
-                <div style="font-size:14px; font-weight:700; margin-top:4px;">Comercio Ejemplo Central</div>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; padding-top:7px; border-top:1px solid #eee; font-size:10.5px;">
-                  <div><span class="badge b-ok">• COMPLETADA</span> <span style="color:#666;">Eliminado 3/12</span></div>
-                  <div style="color:#666;">👤 Sin asignar ›</div>
+                <div style="font-size:13.5px; font-weight:800; margin-top:6px;">Tóner Negro MX-60GTBA ×2</div>
+                <div style="font-size:10.5px; font-weight:600; color:#353740;">Sharp MX-3050N (S/N 6506769900) · Colegio Inmaculada</div>
+                <div style="font-size:9.5px; color:#666; margin-top:2px;">Alb. ALB-2026-099 · B/N 221.410 · Col 42.850</div>
+                <div style="font-size:9px; color:#004876; font-weight:600; margin-top:5px;">ℹ Si la máquina está borrada, restaura primero el equipo.</div>
+              </div>
+              <div style="background:rgba(212,0,0,0.06); border-top:1px solid rgba(212,0,0,0.2); padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
+                <div style="font-size:9px; color:#D40000; font-weight:700;">Eliminado por Felipe · 13/12/2026</div>
+                <div style="display:flex; gap:5px;">
+                  <span class="btn btn-ghost" style="padding:3px 8px; font-size:9.5px;">↻ Restaurar</span>
+                  <span class="btn" style="background:#D40000; color:#fff; padding:3px 6px; font-size:9.5px;">🗑</span>
                 </div>
               </div>
-              <div style="background:rgba(212,0,0,0.06); border-top:1px solid rgba(212,0,0,0.22); padding:8px 12px; text-align:center;">
-                <div style="font-size:10px; font-weight:700; color:#D40000; margin-bottom:5px;">
-                  Eliminado por Administrador VistaSatPRO · 3/12/2026, 7:49:22
-                </div>
-                <span class="btn" style="background:#fff; color:#012067; border:1px solid rgba(0,33,105,0.35); padding:4px 10px; font-size:10px;">↻ RESTAURAR</span>
-              </div>
-              <div class="pin" style="bottom:8px; right:14px;">3</div>
+              <div class="pin" style="bottom:44px; right:12px;">3</div>
             </div>
           </div>
         </div>
@@ -1061,31 +1099,38 @@ const SHOT_DEFS = [
           <span>Diciembre 2026</span>
         </div>
         <div style="padding:14px; display:grid; grid-template-columns:1.3fr 0.7fr; gap:14px;">
-          <!-- Calendar grid with continuous bar + hover popover -->
+          <!-- Calendar grid with completed historical task + continuous bar + hover popover -->
           <div class="card" style="position:relative;">
+            <div style="padding:6px 10px; background:#fff; border-bottom:1px solid #E1E1E1; display:flex; justify-content:space-between; align-items:center; font-size:9.5px;">
+              <strong style="color:#012067;">Histórico conservado en meses anteriores</strong>
+              <span class="badge b-ok">☑ Mostrar finalizados</span>
+            </div>
             <div style="display:grid; grid-template-columns:repeat(7,1fr); background:#F7F7F7; border-top:3px solid #012067; border-bottom:1px solid #E1E1E1; text-align:center; font-size:9.5px; font-weight:800; color:#012067; padding:6px 0;">
               <div>LUN</div><div>MAR</div><div>MIÉ</div><div>JUE</div><div>VIE</div><div>SÁB</div><div>DOM</div>
             </div>
             <div style="display:grid; grid-template-columns:repeat(7,1fr);">
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">14</div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; position:relative;">
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
+                14
+                <div style="background:#ECFDF5; border:1px solid #A7F3D0; color:#166534; font-size:7.5px; font-weight:700; padding:3px 3px; margin-top:4px; border-radius:3px; line-height:1.25;">✓ VS-0041<br/><span style="text-decoration:line-through; font-weight:600;">Completada</span></div>
+              </div>
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; position:relative;">
                 15
                 <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-right:-5px; border-radius:3px 0 0 3px; white-space:nowrap;">09:00 · VS-2026-0046 [1/3]</div>
               </div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; background:rgba(207,9,94,0.04); box-shadow:inset 0 0 0 2px #D50856; position:relative;">
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700; background:rgba(207,9,94,0.04); box-shadow:inset 0 0 0 2px #D50856; position:relative;">
                 16
                 <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-left:-5px; margin-right:-5px; white-space:nowrap;">[2/3] Centro Formativo Ejemplo</div>
               </div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
                 17
                 <div style="background:#004876; color:#fff; font-size:8.5px; font-weight:700; padding:3px 5px; margin-top:5px; margin-left:-5px; border-radius:0 3px 3px 0; white-space:nowrap;">[3/3] Fin montaje</div>
               </div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; font-weight:700;">
                 18
                 <div style="border:1px dashed #D50856; background:#FCE7F1; color:#D50856; font-size:8.5px; font-weight:700; padding:2px 4px; margin-top:5px;">Objetivo VS-0045</div>
               </div>
-              <div style="height:78px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">19</div>
-              <div style="height:78px; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">20</div>
+              <div style="height:88px; border-right:1px solid #eee; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">19</div>
+              <div style="height:88px; border-bottom:1px solid #eee; padding:4px; font-size:10px; color:#999;">20</div>
             </div>
 
             <!-- Hover Popover preview -->
@@ -1100,7 +1145,7 @@ const SHOT_DEFS = [
               </div>
               <div class="pin" style="top:-10px; right:8px;">2</div>
             </div>
-            <div class="pin p-navy" style="top:86px; left:142px;">1</div>
+            <div class="pin p-navy" style="top:118px; left:220px;">1</div>
           </div>
 
           <!-- Right: Unified installation card + .ics -->
@@ -1171,36 +1216,47 @@ const SHOT_DEFS = [
             <div class="pin p-navy" style="bottom:8px; right:10px;">2</div>
           </div>
 
-          <!-- Right: Informes SAT /reports -->
-          <div class="card" style="padding:11px 13px; border-left:4px solid #012067; position:relative;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px;">
-              <strong style="font-size:11.5px; color:#012067;">📊 Informes Operativos SAT (/reports)</strong>
-              <span class="badge b-navy">Coord. / Admin</span>
+          <!-- Right: Centro Analítico Informes SAT /reports -->
+          <div class="card" style="padding:11px 13px; border-left:4px solid #012067; position:relative; overflow:visible;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:11.5px; color:#012067;">📊 Centro Analítico (/reports)</strong>
+              <span class="badge b-navy">5 Pestañas · Coord./Admin</span>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; font-size:9.5px;">
-              <div class="input-mock">01/12/2026 – 11/12/2026</div>
-              <div class="input-mock">Ámbito: Global / Tech / Project ⌄</div>
+            <!-- 5 Interactive Tabs -->
+            <div style="display:flex; gap:3px; margin-bottom:7px; flex-wrap:wrap; font-size:8px; font-weight:700;">
+              <span style="background:#012067; color:#fff; padding:2px 5px; border-radius:3px;">Resumen</span>
+              <span style="background:#F3F4F6; border:1px solid #ddd; padding:2px 5px; border-radius:3px;">Equipo (Donuts)</span>
+              <span style="background:#F3F4F6; border:1px solid #ddd; padding:2px 5px; border-radius:3px;">Clientes/Parque</span>
+              <span style="background:#F3F4F6; border:1px solid #ddd; padding:2px 5px; border-radius:3px;">Instalaciones</span>
+              <span style="background:#F3F4F6; border:1px solid #ddd; padding:2px 5px; border-radius:3px;">Costes</span>
             </div>
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:9px; position:relative;">
-              <div style="background:#F7F7F7; border:1px solid #DDD; padding:6px 7px; text-align:center;">
-                <div style="font-size:8.5px; font-weight:800; color:#666;">PARTES</div>
-                <div style="font-size:15px; font-weight:800; color:#012067;">48</div>
+            <!-- Mini Donut + KPIs -->
+            <div style="display:grid; grid-template-columns:82px 1fr; gap:8px; align-items:center; margin-bottom:8px; position:relative;">
+              <div style="background:#F7F7F7; border:1px solid #DDD; border-radius:6px; padding:6px; text-align:center;">
+                <div style="width:48px; height:48px; border-radius:50%; margin:0 auto; background:conic-gradient(#1A7A4A 0% 68%, #D50856 68% 100%); display:flex; align-items:center; justify-content:center;">
+                  <div style="width:30px; height:30px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:8.5px; font-weight:800; color:#012067;">68%</div>
+                </div>
+                <div style="font-size:7.5px; font-weight:700; color:#353740; margin-top:2px;">Cierres / Carga</div>
               </div>
-              <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:6px 7px; text-align:center;">
-                <div style="font-size:8.5px; font-weight:800; color:#1A7A4A;">EN PLAZO</div>
-                <div style="font-size:15px; font-weight:800; color:#1A7A4A;">94%</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+                <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:5px; text-align:center;">
+                  <div style="font-size:7.5px; font-weight:800; color:#1A7A4A;">EN PLAZO (SLA)</div>
+                  <div style="font-size:13px; font-weight:800; color:#1A7A4A;">94%</div>
+                </div>
+                <div style="background:#EFF6FF; border:1px solid #BFDBFE; padding:5px; text-align:center;">
+                  <div style="font-size:7.5px; font-weight:800; color:#004876;">MEDIA CIERRE</div>
+                  <div style="font-size:13px; font-weight:800; color:#004876;">3,4 h</div>
+                </div>
+                <div style="grid-column:span 2; background:#FDF2F8; border:1px solid #F4B9D4; padding:4px 6px; font-size:8.5px; color:#58062B; font-weight:700;">
+                  ✨ 5 Plantillas PDF Extensas (Maestro, Cliente 360º, Parque, Equipo, Inst.)
+                </div>
               </div>
-              <div style="background:#EFF6FF; border:1px solid #BFDBFE; padding:6px 7px; text-align:center;">
-                <div style="font-size:8.5px; font-weight:800; color:#004876;">MEDIA CIERRE</div>
-                <div style="font-size:15px; font-weight:800; color:#004876;">3,4 h</div>
-              </div>
-              <div class="pin" style="top:-8px; right:6px;">3</div>
+              <div class="pin" style="top:-10px; right:-8px;">3</div>
             </div>
-            <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; position:relative;">
-              <span class="btn btn-out" style="padding:7px 4px; font-size:9px;">⬇ CSV Excel</span>
-              <span class="btn btn-navy" style="padding:7px 4px; font-size:9px;">📄 PDF Interno</span>
-              <span class="btn btn-mag" style="padding:7px 4px; font-size:9px;">📄 PDF Cliente</span>
-              <div class="pin p-navy" style="bottom:-8px; right:6px;">4</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; position:relative;">
+              <span class="btn btn-out" style="padding:6px 4px; font-size:8.8px; border-color:#1A7A4A; color:#1A7A4A;">📊 Excel Multi-Hoja (.xlsx)</span>
+              <span class="btn btn-mag" style="padding:6px 4px; font-size:8.8px;">📄 Estudio PDF (5 plantillas)</span>
+              <div class="pin p-navy" style="bottom:-10px; right:-8px;">4</div>
             </div>
           </div>
         </div>
@@ -1302,52 +1358,280 @@ const SHOT_DEFS = [
           <span>VistaSatPRO</span>
         </div>
         <div style="padding:14px; display:grid; grid-template-columns:1fr 1fr; gap:14px;">
-          <!-- Notifications + Morning Digest -->
+          <!-- Notifications Center Renovado -->
           <div style="display:flex; flex-direction:column; gap:10px;">
-            <div class="card" style="padding:11px 13px; position:relative;">
-              <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
-                🔔 Alertas en Tiempo Real y Preferencias
-              </div>
-              <div style="display:flex; flex-direction:column; gap:6px; font-size:10px;">
-                <div style="background:#FDF2F8; border-left:3px solid #D50856; padding:6px 8px;">
-                  <strong>VS-2026-0045 · Modificado por Admin</strong><br/>
-                  <span style="color:#666;">Admin Demo (Admin) cambió técnico asignado y adjuntó Documento de Interés.</span>
-                </div>
-                <div style="background:#EFF6FF; border-left:3px solid #004876; padding:6px 8px;">
-                  <strong>☀ Resumen Matutino (08:00)</strong><br/>
-                  <span style="color:#666;">Hoy en Tech: 3 partes pendientes, 1 CXC vence hoy y 2 instalaciones citadas.</span>
+            <div class="card" style="padding:11px 13px; position:relative; overflow:visible;">
+              <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
+                <span style="font-size:11px; font-weight:800; color:#012067;">🔔 Centro Renovado (/notifications)</span>
+                <div style="display:flex; gap:4px;">
+                  <span class="badge b-warn">⏸ Posponer Push</span>
+                  <span class="badge b-danger">🗑 Borrar leídas</span>
                 </div>
               </div>
-              <div style="margin-top:8px; font-size:9.5px; color:#353740;">
-                ☑ Push en este dispositivo &nbsp; ☑ Alertas de mi departamento &nbsp; ☑ Resumen 08:00
+              <div style="display:flex; flex-direction:column; gap:6px; font-size:9.5px;">
+                <div style="background:#ECFEFF; border-left:3px solid #0891B2; padding:5px 8px;">
+                  <strong>📦 Envío de consumibles registrado</strong><br/>
+                  <span style="color:#555;">Sharp MX-3050N · Tóner Negro ×2 · Alb. ALB-2026-099 (aviso a Tech/Admin).</span>
+                </div>
+                <div style="background:#FDF2F8; border-left:3px solid #D50856; padding:5px 8px;">
+                  <strong>💬 Mención @Técnico en VS-2026-0045</strong><br/>
+                  <span style="color:#555;">Popover PC / Bottom Sheet móvil en tiempo real (Realtime).</span>
+                </div>
+                <div style="background:#EFF6FF; border-left:3px solid #004876; padding:5px 8px;">
+                  <strong>☀ Resumen Matutino (08:00 L–V)</strong> · <span style="color:#666;">Limpieza automática de leídas &gt; 15 días.</span>
+                </div>
               </div>
-              <div class="pin" style="top:8px; right:8px;">1</div>
+              <div class="pin" style="top:-10px; right:-8px;">1</div>
             </div>
           </div>
 
-          <!-- Profile + Manual PDF + PWA -->
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <div class="card" style="padding:11px 13px; position:relative;">
-              <div style="font-size:11.5px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
-                📖 Manual de Usuario (PDF) — Solo en Mi Perfil
+          <!-- Profile Accordion + Security Backup AES-256 + Manual PDF + PWA -->
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="card" style="padding:10px 13px; position:relative;">
+              <div style="font-size:11px; font-weight:800; color:#012067; border-bottom:1px solid #eee; padding-bottom:4px; margin-bottom:6px;">
+                🔒 Mi Perfil en Acordeón y Seguridad Admin
               </div>
-              <div style="font-size:10px; color:#353740; margin-bottom:8px;">
-                Guía práctica por roles y departamentos: cómo abrir partes, crear clientes, Máquina externa CXC, catálogo y dudas frecuentes.
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:7px; font-size:9px;">
+                <div style="background:#F7F7F7; border:1px solid #ddd; padding:5px 7px; border-radius:4px;"><strong>🛡 Auditoría de Seguridad</strong><br/><span style="color:#666;">Log inmutable (solo Admin)</span></div>
+                <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:5px 7px; border-radius:4px;"><strong>🔐 Backup AES-256-GCM</strong><br/><span style="color:#166534;">Exportación JSON cifrada</span></div>
               </div>
-              <div style="display:flex; gap:8px;">
-                <span class="btn btn-navy" style="padding:6px 10px; font-size:10px;">↗ Abrir Manual (PDF)</span>
-                <span class="btn btn-out" style="padding:6px 10px; font-size:10px;">⬇ Descargar PDF</span>
+              <div style="display:flex; gap:6px;">
+                <span class="btn btn-navy" style="padding:5px 9px; font-size:9.5px;">↗ Abrir Manual (PDF)</span>
+                <span class="btn btn-out" style="padding:5px 9px; font-size:9.5px;">⬇ Descargar PDF</span>
               </div>
               <div class="pin" style="bottom:6px; right:10px;">2</div>
             </div>
 
-            <div class="card" style="padding:10px 13px; display:flex; justify-content:space-between; align-items:center; position:relative;">
-              <div style="font-size:10px;">
+            <div class="card" style="padding:9px 13px; display:flex; justify-content:space-between; align-items:center; position:relative;">
+              <div style="font-size:9.5px;">
                 <strong style="color:#012067;">📱 App Móvil (PWA) y Modo Offline</strong><br/>
-                <span style="color:#666;">Instálala en Android/iOS para recibir Push y trabajar sin cobertura.</span>
+                <span style="color:#666;">Menos scroll, bottom sheets suaves y Push en Android/iOS.</span>
               </div>
               <span class="btn btn-mag" style="padding:5px 9px; font-size:9.5px;">Instalar App</span>
-              <div class="pin p-navy" style="bottom:6px; right:108px;">3</div>
+              <div class="pin p-navy" style="bottom:6px; right:104px;">3</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
+    file: '07b_movil_incidencia_project_auditoria.png',
+    html: `
+    <div class="canvas" style="display:grid; grid-template-columns: 274px 1fr; gap: 16px; align-items: stretch;">
+      <!-- Left: Smartphone view of Project Furniture Incident -->
+      <div class="phone-shell" style="position:relative; width:274px;">
+        <div class="phone-screen" style="justify-content:space-between;">
+          <div>
+            <div style="background:#012067; color:#fff; padding:9px 11px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size:11.5px;">VS-2026-0142</strong>
+                <span class="badge" style="background:#D97706; color:#fff; border:none; font-size:8px;">INCIDENCIA</span>
+              </div>
+              <div style="font-size:10.5px; font-weight:700; margin-top:2px;">Colegio Ejemplo Norte</div>
+              <div style="display:flex; gap:4px; margin-top:4px; font-size:8.5px;">
+                <span style="background:rgba(255,255,255,0.18); padding:1px 5px; border-radius:3px;">PROJECT</span>
+                <span style="background:#1A7A4A; padding:1px 5px; border-radius:3px;">🔗 Enlace cliente</span>
+              </div>
+            </div>
+            <!-- Compact mobile tabs -->
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); background:#fff; border-bottom:1px solid #ddd; font-size:9px; font-weight:700; text-align:center;">
+              <div style="padding:6px 2px; color:#012067; border-bottom:2px solid #D50856;">Resumen</div>
+              <div style="padding:6px 2px; color:#666;">Trabajo</div>
+              <div style="padding:6px 2px; color:#666;">Historial</div>
+            </div>
+            <div style="padding:8px; display:flex; flex-direction:column; gap:6px;">
+              <div style="background:#FFFBEB; border:1px solid #FCD34D; border-radius:6px; padding:6px 8px; font-size:9px;">
+                <strong style="color:#92400E;">🪑 Artículos afectados (sin S/N)</strong>
+                <div style="color:#353740; margin-top:2px;">• Mesa reunión 240×120 (×1)<br/>• Silla ergonómica negra (×2)</div>
+              </div>
+              <div style="background:#fff; border:1px solid #ddd; border-radius:6px; padding:6px 8px; font-size:9px;">
+                <strong style="color:#012067;">💬 Chat Interno (1)</strong>
+                <div style="color:#555; margin-top:2px;">Coord.: "Recibido albarán sustitución."</div>
+              </div>
+              <div style="background:#FDF2F8; border:1px solid #D50856; border-radius:6px; padding:6px 8px; font-size:8.5px;">
+                <strong style="color:#012067;">Modal corporativo ConfirmModal</strong>
+                <div style="color:#555; margin-top:1px;">Aviso de cambios sin guardar con estilo VistaSatPRO (sin alertas nativas).</div>
+              </div>
+            </div>
+          </div>
+          <div style="background:#fff; border-top:1px solid #ddd; padding:6px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px; font-size:8.5px; font-weight:700; text-align:center;">
+            <span style="background:#F7F7F7; border:1px solid #ddd; padding:4px; border-radius:3px;">✍ Firma</span>
+            <span style="background:#F7F7F7; border:1px solid #ddd; padding:4px; border-radius:3px;">📄 PDF</span>
+            <span style="background:#D50856; color:#fff; padding:4px; border-radius:3px;">✓ Cerrar</span>
+          </div>
+        </div>
+        <div class="pin" style="top:38px; right:-8px;">1</div>
+        <div class="pin p-navy" style="bottom:86px; left:-8px;">2</div>
+      </div>
+
+      <!-- Right: Renewed Audit History + Next-Level Security -->
+      <div class="win" style="display:flex; flex-direction:column;">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Auditoría Renovada de Partes y Seguridad de Siguiente Nivel</span>
+          <span>VistaSatPRO</span>
+        </div>
+        <div style="padding:14px; display:flex; flex-direction:column; gap:11px; flex:1;">
+          <div class="card" style="padding:11px 13px; position:relative; overflow:visible;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding-bottom:5px; margin-bottom:7px;">
+              <strong style="font-size:11.5px; color:#012067;">🕘 Historial de Auditoría Renovado (Limpio)</strong>
+              <span class="badge b-ok">Nombres reales</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px; font-size:9.8px;">
+              <div style="border-left:3px solid #D97706; padding:4px 8px; background:#FFFBEB;">
+                <strong>Estado cambiado:</strong> En Proceso → <span class="badge b-ok">Completada</span> · <span style="color:#666;">Por Ana Project · 18/12 11:20</span>
+              </div>
+              <div style="border-left:3px solid #012067; padding:4px 8px; background:#F8FAFC;">
+                <strong>Enlace de seguimiento cliente generado</strong> (caduca en 30 días) · <span style="color:#666;">Por Admin Demo · 17/12 16:45</span>
+              </div>
+              <div style="border-left:3px solid #004876; padding:4px 8px; background:#F0F6FA;">
+                <strong>Nota técnica añadida</strong> · <span style="color:#666;">Por Felipe Técnico · 17/12 13:56 (sin ruido de descargas PDF)</span>
+              </div>
+            </div>
+            <div class="pin" style="top:-10px; right:-8px;">3</div>
+          </div>
+
+          <div class="card" style="padding:11px 13px; border-left:4px solid #D50856; position:relative;">
+            <strong style="font-size:11.5px; color:#012067; display:block; margin-bottom:6px;">🛡 Blindaje de Seguridad (Nivel Corporativo)</strong>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:9.5px;">
+              <div style="background:#F7F7F7; border:1px solid #ddd; padding:7px 9px; border-radius:4px;">
+                <strong style="color:#012067;">Log Inmutable de Seguridad</strong><br/>
+                <span style="color:#555;">Registra accesos, bajas, restauraciones, purgas y exportaciones (solo Admin).</span>
+              </div>
+              <div style="background:#ECFDF5; border:1px solid #A7F3D0; padding:7px 9px; border-radius:4px;">
+                <strong style="color:#166534;">Backup Global AES-256-GCM</strong><br/>
+                <span style="color:#166534;">Copia JSON cifrada con contraseña personal antes de salir del navegador.</span>
+              </div>
+              <div style="background:#EFF6FF; border:1px solid #BFDBFE; padding:7px 9px; border-radius:4px;">
+                <strong style="color:#004876;">Caducidad en Enlaces Cliente</strong><br/>
+                <span style="color:#353740;">Enlaces públicos de solo lectura con expiración y revocación en 1 clic.</span>
+              </div>
+              <div style="background:#FDF2F8; border:1px solid #F4B9D4; padding:7px 9px; border-radius:4px;">
+                <strong style="color:#9D174D;">API / SSR y CSP Endurecidos</strong><br/>
+                <span style="color:#353740;">Rate-limiting, validación Zod estricta y cabeceras HTTP de seguridad.</span>
+              </div>
+            </div>
+            <div class="pin p-navy" style="top:8px; right:8px;">4</div>
+          </div>
+        </div>
+      </div>
+    </div>`
+  },
+  {
+    file: '10b_parque_consumibles_tarjetas.png',
+    html: `
+    <div class="canvas">
+      <div class="win">
+        <div class="win-bar">
+          <div class="dots"><span class="dot" style="background:#EA7267"></span><span class="dot" style="background:#F59E0B"></span><span class="dot" style="background:#1A7A4A"></span></div>
+          <span>Parque / Reparaciones 2.0 (/equipment) · Tarjetas Operativas y Envíos de Consumibles</span>
+          <span>Tech / Admin</span>
+        </div>
+        <div style="padding:13px; display:grid; grid-template-columns:1.08fr 0.92fr; gap:13px;">
+          <!-- Left: Two Operational Cards (CXC + Repair) -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <!-- CXC Operational Card -->
+            <div class="card" style="border-left:4px solid #D50856; padding:10px 12px; position:relative; overflow:visible;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                    <span class="badge" style="background:#012067; color:#fff; border:none;">S/N 6506769900</span>
+                    <span class="badge b-mag">CXC</span>
+                    <span class="badge b-ok">ACTIVO</span>
+                    <span class="badge b-petrol">📝 Nota</span>
+                  </div>
+                  <div style="font-size:13px; font-weight:800; margin-top:4px;">Sharp MX-3050N</div>
+                  <div style="font-size:9.5px; color:#555;">🏢 Colegio Inmaculada · Córdoba · 📍 Planta 1</div>
+                </div>
+                <span class="badge b-navy">2 partes</span>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:8px 0;">
+                <div style="background:#F7F7F7; border:1px solid #E2E4EA; border-radius:4px; padding:6px 8px;">
+                  <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#012067;"><span>⏱ ÚLT. CONTADOR</span><span>12/12/26</span></div>
+                  <div style="font-size:12px; font-weight:800;">221.410 <span style="font-size:8px; color:#666;">copias</span> <span style="font-size:8px; color:#004876;">~4.800/mes</span></div>
+                  <div style="font-size:8px; color:#666;">B/N 178.560 · Col 42.850</div>
+                </div>
+                <div style="background:#F7F7F7; border:1px solid #E2E4EA; border-radius:4px; padding:6px 8px;">
+                  <div style="display:flex; justify-content:space-between; font-size:8px; font-weight:800; color:#004876;"><span>📦 ÚLT. SUMINISTRO</span><span>15/12/26</span></div>
+                  <div style="font-size:9.5px; font-weight:800;">Tóner Negro MX-60 ×2</div>
+                  <div style="font-size:8px; color:#666;">Alb. ALB-2026-099 · 5 ud. hist.</div>
+                </div>
+              </div>
+              <div style="border-top:1px solid #eee; padding-top:6px; display:flex; justify-content:space-between; align-items:center; font-size:9.5px;">
+                <span style="font-weight:800;"><span style="color:#D50856;">CXC: 1</span> &nbsp; <span style="color:#012067;">RMA: 1</span> &nbsp; <span style="color:#004876;">Envíos: 2</span></span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <span class="btn" style="background:#E6ECF8; color:#012067; border:1px solid #BFCDE8; padding:3px 7px; font-size:9px;">📦 + Consumible</span>
+                  <strong style="color:#012067;">Ver ficha ›</strong>
+                </div>
+              </div>
+              <div class="pin" style="bottom:-10px; right:196px;">1</div>
+            </div>
+
+            <!-- Repair Operational Card -->
+            <div class="card" style="border-left:4px solid #D97706; padding:10px 12px; position:relative; overflow:visible;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                <div>
+                  <div style="display:flex; gap:4px; align-items:center;">
+                    <span class="badge" style="background:#012067; color:#fff; border:none;">S/N 8841200-AB</span>
+                    <span class="badge b-navy">REP</span>
+                    <span class="badge b-warn">1 ABIERTA</span>
+                  </div>
+                  <div style="font-size:13px; font-weight:800; margin-top:4px;">Proyector Epson EB-2250U</div>
+                  <div style="font-size:9.5px; color:#555;">🏢 Academia Modelo · Sevilla</div>
+                </div>
+                <span class="badge b-navy">1 parte</span>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; margin:7px 0; font-size:9px;">
+                <div style="background:#F7F7F7; border:1px solid #E2E4EA; border-radius:4px; padding:5px 7px;">
+                  <strong style="color:#012067;">🔧 ÚLT. INTERVENCIÓN</strong><br/>VS-2026-0131 · Lámpara agotada
+                </div>
+                <div style="background:#F7F7F7; border:1px solid #E2E4EA; border-radius:4px; padding:5px 7px;">
+                  <strong style="color:#004876;">📦 ÚLT. SUMINISTRO</strong><br/>Lámpara ELPLP95 ×1 · RMA
+                </div>
+              </div>
+              <div style="border-top:1px solid #eee; padding-top:6px; display:flex; justify-content:space-between; align-items:center; font-size:9.5px;">
+                <span style="font-weight:800;"><span style="color:#D50856;">CXC: 0</span> &nbsp; <span style="color:#012067;">RMA: 1</span></span>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <span class="btn" style="background:#FCE7F1; color:#D50856; border:1px solid #F3B6D2; padding:3px 7px; font-size:9px;">🔧 + RMA</span>
+                  <strong style="color:#012067;">Ver ficha ›</strong>
+                </div>
+              </div>
+              <div class="pin p-navy" style="bottom:-10px; right:148px;">2</div>
+            </div>
+          </div>
+
+          <!-- Right: Shipment Modal + Unified Supplies History -->
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <div class="card" style="padding:10px 12px; border-top:4px solid #D50856; position:relative;">
+              <strong style="font-size:11px; color:#012067;">📦 Enviar Consumible / Pieza (Solo CXC)</strong>
+              <div class="input-mock" style="background:#fff; margin:6px 0; font-size:9.5px;">🔍 Buscar en catálogo o crear referencia nueva...</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:9px; margin-bottom:5px;">
+                <div class="input-mock">Alb.: ALB-2026-099</div>
+                <div class="input-mock">Fecha: 18/12/2026</div>
+              </div>
+              <div style="background:#E6ECF8; border-radius:4px; padding:5px 7px; font-size:8.5px; color:#012067;">
+                <strong>Último registro (12/12/26):</strong> B/N 178.560 · Color 42.850 · Total 221.410
+              </div>
+              <div class="pin" style="top:8px; right:8px;">3</div>
+            </div>
+
+            <div class="card" style="padding:10px 12px; position:relative; overflow:visible;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <strong style="font-size:10.5px; color:#012067;">📜 Historial Unificado de Suministros</strong>
+                <span style="font-size:8px; font-weight:700; color:#666;">Todos · Envíos · CXC · RMA</span>
+              </div>
+              <div style="display:flex; flex-direction:column; gap:5px; font-size:9px;">
+                <div style="border-left:3px solid #0891B2; background:#F0FDFA; padding:5px 7px;">
+                  <strong>Tóner Negro MX-60 ×2</strong> <span class="badge" style="background:#ECFEFF; color:#155E75; border:1px solid #A5F3FC; font-size:7.5px;">ENVÍO</span> · <span style="color:#166534; font-weight:700;">+14.200 cop. · 32d</span><br/>
+                  <span style="color:#666;">15/12/26 · Alb. ALB-2026-099 · 🗑 Enviar a Papelera</span>
+                </div>
+                <div style="border-left:3px solid #012067; background:#F8FAFC; padding:5px 7px;">
+                  <strong>Unidad Fusor MX-3050 ×1</strong> <span class="badge b-navy" style="font-size:7.5px;">RMA</span> · <span style="color:#666;">VS-2026-0098 · 02/11/26</span>
+                </div>
+              </div>
+              <div style="text-align:center; margin-top:5px; font-size:8.5px; color:#012067; font-weight:700;">▾ Ver más registros</div>
+              <div class="pin p-navy" style="top:-10px; right:-8px;">4</div>
             </div>
           </div>
         </div>
