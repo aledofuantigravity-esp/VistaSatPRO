@@ -750,6 +750,16 @@ describe('equipment-history', () => {
     expect(row.equipmentType).toBe('cxc');
     expect(row.shipmentsCount).toBe(1);
     expect(row.latestMeterTotal).toBe(135000);
+    expect(row.totalSupplyUnits).toBe(3);
+    expect(row.latestSupply).toMatchObject({
+      source: 'shipment',
+      deliveryNote: 'ALB-2026-550',
+      totalUnits: 3,
+    });
+    expect(row.latestSupply?.items[0]).toMatchObject({
+      name: 'Tóner Negro MX-60GTBA',
+      qty: 2,
+    });
     expect(row.history.meterHistory).toHaveLength(2);
     expect(row.history.meterHistory[0]).toMatchObject({
       source: 'shipment',

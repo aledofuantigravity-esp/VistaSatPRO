@@ -127,6 +127,8 @@ export interface EquipmentDirectoryRow {
   cxcCount: number;
   rmaCount: number;
   latestMeterTotal: number | null;
+  latestSupply: EquipmentUnifiedSupplyEntry | null;
+  totalSupplyUnits: number;
   lastActivityAt: string;
   customerName: string;
 }
@@ -933,6 +935,15 @@ export function buildEquipmentDirectoryRows(
 
     const equipmentType = resolveEquipmentType(equipment, cxcCount);
     const latestMeterTotal = history.meterHistory[0]?.total ?? null;
+    const unifiedSupplies = buildUnifiedEquipmentSuppliesHistory(
+      history.tasks,
+      eqShipments
+    );
+    const latestSupply = unifiedSupplies[0] ?? null;
+    const totalSupplyUnits = unifiedSupplies.reduce(
+      (acc, entry) => acc + entry.totalUnits,
+      0
+    );
     const candidates = [
       equipment.updated_at || equipment.created_at || '',
       lastTaskActivity,
@@ -950,6 +961,8 @@ export function buildEquipmentDirectoryRows(
       cxcCount,
       rmaCount,
       latestMeterTotal,
+      latestSupply,
+      totalSupplyUnits,
       lastActivityAt,
       customerName,
     };

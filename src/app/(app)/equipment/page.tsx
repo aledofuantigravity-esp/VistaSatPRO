@@ -15,12 +15,14 @@ import {
   ArrowRightLeft,
   ArrowUpDown,
   Building2,
+  ChevronRight,
   Download,
   ExternalLink,
   FileDown,
   Gauge,
   GitMerge,
   MapPin,
+  Package,
   PackagePlus,
   Pencil,
   Plus,
@@ -186,6 +188,9 @@ function EquipmentContent() {
 
   // Modal Envío directo de consumibles / piezas (CXC)
   const [showShipmentModal, setShowShipmentModal] = useState(false);
+  const [shipmentTargetEquipmentId, setShipmentTargetEquipmentId] = useState<string | null>(
+    null
+  );
   const [editingShipment, setEditingShipment] = useState<EquipmentConsumableShipment | null>(
     null
   );
@@ -416,6 +421,11 @@ function EquipmentContent() {
         : null,
     [allRows, selectedEquipmentId]
   );
+
+  const shipmentTargetRow: EquipmentDirectoryRow | null = useMemo(() => {
+    const targetId = shipmentTargetEquipmentId || selectedEquipmentId;
+    return targetId ? allRows.find((r) => r.equipment.id === targetId) || null : null;
+  }, [allRows, shipmentTargetEquipmentId, selectedEquipmentId]);
 
   const selectedShipments: EquipmentConsumableShipment[] = useMemo(
     () => (selectedRow ? shipmentsByEquipmentId.get(selectedRow.equipment.id) ?? [] : []),
@@ -692,12 +702,14 @@ function EquipmentContent() {
     }
   };
 
-  const openNewShipmentModal = () => {
+  const openNewShipmentModal = (targetEquipmentId?: string) => {
+    setShipmentTargetEquipmentId(targetEquipmentId ?? selectedEquipmentId ?? null);
     setEditingShipment(null);
     setShowShipmentModal(true);
   };
 
   const openEditShipmentModal = (shipment: EquipmentConsumableShipment) => {
+    setShipmentTargetEquipmentId(shipment.equipment_id || selectedEquipmentId || null);
     setEditingShipment(shipment);
     setShowShipmentModal(true);
   };
@@ -1021,6 +1033,28 @@ function EquipmentContent() {
             const eq = row.equipment;
             const statusMeta = EQUIPMENT_STATUS_META[eq.status];
             const latestMeter = row.history.meterHistory[0] ?? null;
+            const latestTask = row.history.tasks[0] ?? null;
+            const latestSupply = row.latestSupply;
+            const firstSupplyItem = latestSupply?.items[0] ?? null;
+            const extraSupplyItemsCount = latestSupply
+              ? Math.max(0, latestSupply.items.length - 1)
+              : 0;
+            const canSendConsumables = canEquipmentSendConsumables(eq, row.cxcCount);
+            const hasNotes = Boolean(eq.notes?.trim());
+            const leftAccentClass = row.history.isRecurrent
+              ? 'border-l-magenta'
+              : row.history.openTasks > 0
+              ? 'border-l-amber-500'
+              : 'border-l-navy';
+            const latestSupplyOrigin = latestSupply
+              ? latestSupply.source === 'shipment'
+                ? latestSupply.deliveryNote
+                  ? `Alb. ${latestSupply.deliveryNote}`
+                  : 'Envío directo'
+                : latestSupply.taskCode ||
+                  (latestSupply.source === 'cxc_incident' ? 'CXC' : 'RMA')
+              : null;
+
             return (
               <div
                 key={eq.id}
@@ -1033,89 +1067,236 @@ function EquipmentContent() {
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
+                    setHistoryStateFilter('all');
+                    setHistoryTypeFilter('all');
+                    setConfirmDeleteId(null);
                     setSelectedEquipmentId(eq.id);
                   }
                 }}
-                className={`bg-white rounded-md shadow-card border border-border/70 border-l-4 p-4 space-y-3 cursor-pointer hover:border-navy/50 transition-all ${
-                  row.history.isRecurrent ? 'border-l-magenta' : 'border-l-navy'
-                }`}
+                className={`group bg-white rounded-md shadow-card border border-border/70 border-l-4 p-4 flex flex-col justify-between gap-3 cursor-pointer hover:border-navy/50 hover:shadow-elevated transition-all ${leftAccentClass}`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 bg-navy text-white text-[11px] font-extrabold tracking-wide rounded-xs">
-                        S/N {eq.serial_number}
+                {/* Franja 1: Identidad, estado y ubicación */}
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 bg-navy text-white text-[11px] font-extrabold tracking-wide rounded-xs">
+                          S/N {eq.serial_number}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-bold uppercase border rounded-xs ${EQUIPMENT_TYPE_META[row.equipmentType].badgeClass}`}
+                        >
+                          {EQUIPMENT_TYPE_META[row.equipmentType].shortLabel}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-bold uppercase border rounded-xs ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                        {row.history.isRecurrent && (
+                          <span className="px-1.5 py-0.5 bg-magenta text-white text-[10px] font-bold uppercase rounded-xs">
+                            Reincidente
+                          </span>
+                        )}
+                        {hasNotes && (
+                          <span
+                            title={eq.notes || 'Equipo con notas técnicas permanentes'}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-petrol/10 text-petrol border border-petrol/20 text-[10px] font-bold rounded-xs"
+                          >
+                            <StickyNote size={10} /> Nota
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-base font-bold text-charcoal mt-1.5 truncate">
+                        {eq.model}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                      <span className="text-xs font-extrabold text-navy bg-navy/5 border border-navy/15 px-2 py-0.5 rounded-xs tabular-nums">
+                        {row.history.totalTasks} parte{row.history.totalTasks === 1 ? '' : 's'}
                       </span>
-                      <span
-                        className={`px-1.5 py-0.5 text-[10px] font-bold uppercase border rounded-xs ${EQUIPMENT_TYPE_META[row.equipmentType].badgeClass}`}
-                      >
-                        {EQUIPMENT_TYPE_META[row.equipmentType].shortLabel}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 text-[10px] font-bold uppercase border rounded-xs ${statusMeta.badgeClass}`}
-                      >
-                        {statusMeta.label}
-                      </span>
-                      {row.history.isRecurrent && (
-                        <span className="px-1.5 py-0.5 bg-magenta text-white text-[10px] font-bold uppercase rounded-xs">
-                          Reincidente
+                      {row.history.openTasks > 0 && (
+                        <span className="px-1.5 py-0.5 bg-amber-100 text-amber-900 border border-amber-300/70 text-[10px] font-extrabold rounded-xs tabular-nums">
+                          {row.history.openTasks} abierta{row.history.openTasks === 1 ? '' : 's'}
                         </span>
                       )}
                     </div>
-                    <h2 className="text-base font-bold text-charcoal mt-1.5 truncate">
-                      {eq.model}
-                    </h2>
                   </div>
 
-                  <span className="text-xs font-extrabold text-navy bg-navy/5 border border-navy/15 px-2 py-1 rounded-xs flex-shrink-0 tabular-nums">
-                    {row.history.totalTasks} parte{row.history.totalTasks === 1 ? '' : 's'}
-                  </span>
-                </div>
-
-                <div className="text-xs text-dark-grey space-y-1">
-                  <p className="flex items-center gap-1.5 truncate">
-                    <Building2 size={13} className="text-navy flex-shrink-0" />
-                    <span className="font-semibold truncate">{row.customerName}</span>
-                    {eq.customer?.city && (
-                      <span className="text-mid-grey">· {eq.customer.city}</span>
-                    )}
-                  </p>
-                  {eq.location && (
-                    <p className="flex items-center gap-1.5 text-mid-grey truncate">
-                      <MapPin size={13} className="text-magenta flex-shrink-0" />
-                      <span>{eq.location}</span>
+                  <div className="text-xs text-dark-grey flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <p className="flex items-center gap-1.5 min-w-0 truncate">
+                      <Building2 size={13} className="text-navy flex-shrink-0" />
+                      <span className="font-semibold truncate">{row.customerName}</span>
+                      {eq.customer?.city && (
+                        <span className="text-mid-grey flex-shrink-0">· {eq.customer.city}</span>
+                      )}
                     </p>
-                  )}
+                    {eq.location && (
+                      <p className="flex items-center gap-1 text-mid-grey min-w-0 truncate">
+                        <MapPin size={12} className="text-magenta flex-shrink-0" />
+                        <span className="truncate">{eq.location}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
 
+                {/* Franja 2: Resumen operativo (Contador / Avería + Último suministro) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Bloque izquierdo: Último contador o última avería RMA */}
+                  <div className="bg-off-white/75 border border-border/60 rounded-xs px-2.5 py-2 min-w-0">
+                    {latestMeter ? (
+                      <>
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-mid-grey">
+                          <span className="inline-flex items-center gap-1 text-navy">
+                            <Gauge size={11} /> Últ. contador
+                          </span>
+                          <span className="tabular-nums">{formatDateShort(latestMeter.dateIso)}</span>
+                        </div>
+                        <div className="mt-0.5 flex items-baseline justify-between gap-1">
+                          <span className="text-sm font-extrabold text-charcoal tabular-nums truncate">
+                            {formatNum(latestMeter.total)}
+                            <span className="text-[10px] font-semibold text-mid-grey ml-1">
+                              copias
+                            </span>
+                          </span>
+                          {row.history.estimatedMonthlyCopies != null && (
+                            <span className="text-[10px] font-bold text-petrol tabular-nums flex-shrink-0">
+                              ~{formatNum(row.history.estimatedMonthlyCopies)}/mes
+                            </span>
+                          )}
+                        </div>
+                        {(latestMeter.meterBw !== null || latestMeter.meterColor !== null) && (
+                          <p className="text-[10px] text-mid-grey tabular-nums truncate mt-0.5">
+                            B/N {formatNum(latestMeter.meterBw)} · Col {formatNum(latestMeter.meterColor)}
+                          </p>
+                        )}
+                      </>
+                    ) : row.equipmentType === 'repair' ? (
+                      <>
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-mid-grey">
+                          <span className="inline-flex items-center gap-1 text-navy">
+                            <Wrench size={11} /> Últ. intervención
+                          </span>
+                          {latestTask && (
+                            <span className="tabular-nums">
+                              {formatDateShort(latestTask.created_at)}
+                            </span>
+                          )}
+                        </div>
+                        {latestTask ? (
+                          <p className="mt-0.5 text-[11px] font-semibold text-charcoal truncate">
+                            <span className="text-navy font-extrabold">{latestTask.code}</span>
+                            {latestTask.problem_desc?.trim()
+                              ? ` · ${latestTask.problem_desc.trim()}`
+                              : ''}
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-[11px] text-mid-grey italic">
+                            Sin partes RMA todavía
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-mid-grey">
+                          <span className="inline-flex items-center gap-1 text-navy">
+                            <Gauge size={11} /> Contadores
+                          </span>
+                          {latestTask && (
+                            <span className="tabular-nums">
+                              {formatDateShort(latestTask.created_at)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-mid-grey italic truncate">
+                          {latestTask
+                            ? `${latestTask.code} · Sin lectura aún`
+                            : 'Sin lectura de copias aún'}
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Bloque derecho: Último consumible / repuesto */}
+                  <div className="bg-off-white/75 border border-border/60 rounded-xs px-2.5 py-2 min-w-0">
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-mid-grey">
+                      <span className="inline-flex items-center gap-1 text-petrol">
+                        <Package size={11} /> Últ. suministro
+                      </span>
+                      {latestSupply && (
+                        <span className="tabular-nums">
+                          {formatDateShort(latestSupply.dateIso)}
+                        </span>
+                      )}
+                    </div>
+                    {latestSupply && firstSupplyItem ? (
+                      <>
+                        <p className="mt-0.5 text-[11px] font-bold text-charcoal truncate">
+                          {firstSupplyItem.name}{' '}
+                          <span className="text-navy">×{firstSupplyItem.qty}</span>
+                          {extraSupplyItemsCount > 0 && (
+                            <span className="text-mid-grey font-semibold">
+                              {' '}
+                              +{extraSupplyItemsCount} más
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[10px] text-mid-grey truncate mt-0.5 tabular-nums">
+                          {latestSupplyOrigin}
+                          {row.totalSupplyUnits > 0 && ` · ${row.totalSupplyUnits} ud. hist.`}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="mt-0.5 text-[11px] text-mid-grey italic truncate">
+                        Sin envíos ni repuestos aún
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Franja 3: Métricas + Acción rápida directa */}
                 <div className="pt-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <div className="flex flex-wrap items-center gap-2 font-bold tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-bold tabular-nums">
                     <span className="text-magenta">CXC: {row.cxcCount}</span>
                     <span className="text-navy">RMA: {row.rmaCount}</span>
                     {row.shipmentsCount > 0 && (
                       <span className="text-petrol">Envíos: {row.shipmentsCount}</span>
                     )}
-                    {row.history.openTasks > 0 && (
-                      <span className="px-1.5 py-0.5 bg-amber-100 text-amber-900 rounded-xs">
-                        {row.history.openTasks} abierta{row.history.openTasks === 1 ? '' : 's'}
+                    {!latestMeter && !latestSupply && (
+                      <span className="text-mid-grey font-semibold">
+                        Act.: {formatDateShort(row.lastActivityAt)}
                       </span>
                     )}
                   </div>
-                  <div className="text-mid-grey font-semibold tabular-nums text-right">
-                    {latestMeter ? (
-                      <>
-                        <span>Últ. contador: {formatNum(latestMeter.total)}</span>
-                        {row.history.estimatedMonthlyCopies != null && (
-                          <span className="block text-[10px] text-petrol font-bold">
-                            ~{formatNum(row.history.estimatedMonthlyCopies)} copias/mes
-                          </span>
-                        )}
-                      </>
+
+                  <div className="flex items-center gap-2 ml-auto">
+                    {canSendConsumables ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openNewShipmentModal(eq.id);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-navy/5 hover:bg-navy text-navy hover:text-white border border-navy/25 rounded-xs text-[11px] font-bold transition-colors"
+                      >
+                        <PackagePlus size={12} /> + Consumible
+                      </button>
                     ) : (
-                      `Act.: ${formatDateShort(row.lastActivityAt)}`
+                      <Link
+                        href={buildNewIncidentHref(row, 'rma_incident')}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-magenta/5 hover:bg-magenta text-magenta hover:text-white border border-magenta/25 rounded-xs text-[11px] font-bold transition-colors"
+                      >
+                        <Wrench size={12} /> + RMA
+                      </Link>
                     )}
+                    <span className="inline-flex items-center gap-0.5 text-navy font-bold group-hover:translate-x-0.5 transition-transform">
+                      Ver ficha <ChevronRight size={13} />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1188,7 +1369,7 @@ function EquipmentContent() {
                     type="button"
                     variant="primary"
                     size="sm"
-                    onClick={openNewShipmentModal}
+                    onClick={() => openNewShipmentModal(selectedRow.equipment.id)}
                     className="col-span-2 sm:col-span-1 sm:flex-1 whitespace-nowrap !px-2.5 !py-1.5 !min-h-[34px] !text-[11px] !bg-petrol hover:!bg-petrol/90"
                   >
                     <PackagePlus size={13} /> Enviar Consumible
@@ -1458,7 +1639,7 @@ function EquipmentContent() {
                 shipmentsMigrationPending={shipmentsMigrationPending}
                 isCoord={isCoord}
                 currentUserId={profile.id}
-                onNewShipment={openNewShipmentModal}
+                onNewShipment={() => openNewShipmentModal(selectedRow.equipment.id)}
                 onEditShipment={openEditShipmentModal}
                 onDeleteShipment={handleDeleteShipment}
               />
@@ -2130,13 +2311,14 @@ function EquipmentContent() {
         </div>
       )}
 
-      {showShipmentModal && selectedRow && (
+      {showShipmentModal && shipmentTargetRow && (
         <ConsumableShipmentModal
-          row={selectedRow}
+          row={shipmentTargetRow}
           currentUser={profile}
           editingShipment={editingShipment}
           onClose={() => {
             setShowShipmentModal(false);
+            setShipmentTargetEquipmentId(null);
             setEditingShipment(null);
           }}
           onSaved={async ({ shipment, isEdit, createdCatalogCount }) => {
@@ -2147,6 +2329,7 @@ function EquipmentContent() {
               );
             });
             setShowShipmentModal(false);
+            setShipmentTargetEquipmentId(null);
             setEditingShipment(null);
             showTempMsg(
               isEdit
