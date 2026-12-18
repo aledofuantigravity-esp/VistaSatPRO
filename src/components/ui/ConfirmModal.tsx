@@ -56,14 +56,14 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] bg-charcoal/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-[90] bg-charcoal/75 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-enter"
       onClick={() => !isLoading && onCancel()}
       role="alertdialog"
       aria-modal="true"
       aria-labelledby={titleId}
     >
       <div
-        className="bg-white w-full sm:max-w-md rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden border border-border/60"
+        className="bg-white w-full sm:max-w-md rounded-t-lg sm:rounded-lg shadow-elevated overflow-hidden border border-border/60 mobile-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bg-navy text-white px-5 py-4 border-b-4 border-magenta flex items-start justify-between gap-3">

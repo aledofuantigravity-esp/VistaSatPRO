@@ -154,7 +154,6 @@ function EquipmentContent() {
   // Ficha 360° de Equipo
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
   const [selectedTransfers, setSelectedTransfers] = useState<EquipmentTransfer[]>([]);
-  const [loadingTransfers, setLoadingTransfers] = useState(false);
   const [transfersMigrationPending, setTransfersMigrationPending] = useState(false);
   const [historyStateFilter, setHistoryStateFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | 'cxc_incident' | 'rma_incident'>('all');
@@ -442,7 +441,6 @@ function EquipmentContent() {
       queueMicrotask(() => {
         if (!cancelled) {
           setSelectedTransfers([]);
-          setLoadingTransfers(false);
           setTransfersMigrationPending(false);
         }
       });
@@ -450,10 +448,6 @@ function EquipmentContent() {
         cancelled = true;
       };
     }
-
-    queueMicrotask(() => {
-      if (!cancelled) setLoadingTransfers(true);
-    });
 
     listEquipmentTransfers(selectedEquipmentId)
       .then((res) => {
@@ -463,9 +457,6 @@ function EquipmentContent() {
       })
       .catch(() => {
         if (!cancelled) setSelectedTransfers([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingTransfers(false);
       });
 
     return () => {
@@ -1136,7 +1127,7 @@ function EquipmentContent() {
       {/* ── MODAL FICHA DE EQUIPO 360° ────────────────────────────────────────── */}
       {selectedRow && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-5 modal-backdrop-enter"
           onClick={closeEquipmentDetail}
           role="dialog"
           aria-modal="true"
@@ -1473,7 +1464,7 @@ function EquipmentContent() {
               />
 
               {/* Historial de traslados entre clientes */}
-              {(loadingTransfers || transfersMigrationPending || selectedTransfers.length > 0) && (
+              {(transfersMigrationPending || selectedTransfers.length > 0) && (
                 <section className="bg-white border border-border rounded-sm overflow-hidden">
                   <div className="px-3.5 py-2.5 bg-off-white border-b border-border flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -1483,9 +1474,7 @@ function EquipmentContent() {
                       </h3>
                     </div>
                   </div>
-                  {loadingTransfers ? (
-                    <p className="p-3.5 text-xs text-mid-grey">Cargando historial de traslados...</p>
-                  ) : transfersMigrationPending ? (
+                  {transfersMigrationPending ? (
                     <p className="p-3.5 text-xs text-amber-800 bg-amber-50">
                       Ejecuta la migración SQL <code>0036_equipment_transfers_and_customer_merge.sql</code> para habilitar el registro de traslados entre clientes.
                     </p>

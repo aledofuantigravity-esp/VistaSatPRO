@@ -1164,7 +1164,7 @@ function CustomersContent() {
       {/* Modal / Drawer de Detalle 360° del Cliente */}
       {selectedCustomer && (
         <div
-          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-charcoal/70 flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-enter"
           onClick={closeCustomerDetail}
         >
           <div

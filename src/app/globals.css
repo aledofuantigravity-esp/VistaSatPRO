@@ -92,8 +92,18 @@
 }
 
 @keyframes sheet-slide-up {
-  from { transform: translateY(100%); opacity: 0.7; }
+  from { transform: translateY(28px); opacity: 0; }
   to   { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes modal-soft-enter {
+  from { transform: translateY(8px) scale(0.985); opacity: 0; }
+  to   { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes modal-backdrop-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 @layer base {
@@ -148,7 +158,17 @@
 }
 
 .mobile-sheet-enter {
-  animation: sheet-slide-up 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: sheet-slide-up 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 640px) {
+  .mobile-sheet-enter {
+    animation: modal-soft-enter 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+.modal-backdrop-enter {
+  animation: modal-backdrop-fade 0.15s ease-out;
 }
 
 .fade-in-up {
@@ -184,6 +204,7 @@
   .notif-badge-glow,
   .notif-toast-progress,
   .mobile-sheet-enter,
+  .modal-backdrop-enter,
   .fade-in-up {
     animation: none !important;
   }

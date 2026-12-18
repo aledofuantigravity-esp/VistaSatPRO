@@ -997,7 +997,7 @@ function PartsCatalogContent() {
       {/* ── MODAL FICHA 360° PRODUCTO / SERVICIO ──────────────────────────────── */}
       {selectedPart && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-5"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[1px] flex items-end sm:items-center justify-center p-0 sm:p-5 modal-backdrop-enter"
           onClick={closePartDetail}
           role="dialog"
           aria-modal="true"
