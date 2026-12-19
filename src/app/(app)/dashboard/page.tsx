@@ -21,6 +21,7 @@ import {
 import { DashboardNotificationsWidget } from '@/components/dashboard/DashboardNotificationsWidget';
 import { DashboardOperationalLists } from '@/components/dashboard/DashboardOperationalLists';
 import { KpiDrilldownPanel } from '@/components/dashboard/KpiDrilldownPanel';
+import { TaskTypeBadge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { PullToRefreshIndicator } from '@/components/ui/PullToRefreshIndicator';
 import { useAuth } from '@/hooks/useAuth';
@@ -584,6 +585,7 @@ export default function DashboardPage() {
                     >
                       <div className="min-w-0 flex flex-wrap items-center gap-2">
                         <span className="font-extrabold text-navy">{st.code}</span>
+                        <TaskTypeBadge taskType={st.task_type} department={st.department} />
                         <span className="font-semibold text-charcoal truncate">
                           {st.customer?.name || 'Cliente'}
                         </span>
