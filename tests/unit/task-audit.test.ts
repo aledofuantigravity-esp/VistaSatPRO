@@ -101,6 +101,21 @@ describe('task-audit helpers (formato unificado en español y resolución de nom
     expect(deptEv.category).toBe('status_assignment');
     expect(deptEv.diff).toEqual({ from: 'Tech', to: 'Project' });
 
+    const typeEv = formatTaskAuditEvent(
+      makeHistoryItem({
+        field_name: 'task_type',
+        old_value: 'cxc_incident',
+        new_value: 'rma_incident',
+        note: 'Tipo de parte modificado: Incidencia CXC → Incidencia RMA',
+      }),
+      lookup
+    );
+    expect(typeEv.badgeLabel).toBe('Tipo de parte');
+    expect(typeEv.category).toBe('edits');
+    expect(typeEv.tone).toBe('magenta');
+    expect(typeEv.diff).toEqual({ from: 'Incidencia CXC', to: 'Incidencia RMA' });
+    expect(typeEv.isRemoval).toBe(false);
+
     const trackingDisabled = makeHistoryItem({
       field_name: 'client_tracking',
       old_value: 'enabled',

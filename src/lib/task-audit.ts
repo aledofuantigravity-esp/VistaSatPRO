@@ -3,10 +3,12 @@ import { normalizeSearchText } from '@/lib/search-helpers';
 import {
   getTaskStatusLabel,
   TASK_PRIORITY_META,
+  TASK_TYPE_META,
   type Profile,
   type Task,
   type TaskHistoryItem,
   type TaskPriority,
+  type TaskType,
 } from '@/types/database';
 
 export type AuditCategory =
@@ -264,6 +266,23 @@ export function formatTaskAuditEvent(
       summary: rawNote || 'Configuración de enlace de cliente actualizada',
       diff: null,
       isRemoval,
+    };
+  }
+
+  if (field === 'task_type') {
+    const fromType = item.old_value
+      ? TASK_TYPE_META[item.old_value as TaskType]?.label ?? item.old_value
+      : '—';
+    const toType = item.new_value
+      ? TASK_TYPE_META[item.new_value as TaskType]?.label ?? item.new_value
+      : '—';
+    return {
+      category: 'edits',
+      badgeLabel: 'Tipo de parte',
+      tone: 'magenta',
+      summary: rawNote || 'Tipo de parte modificado',
+      diff: item.old_value || item.new_value ? { from: fromType, to: toType } : null,
+      isRemoval: false,
     };
   }
 

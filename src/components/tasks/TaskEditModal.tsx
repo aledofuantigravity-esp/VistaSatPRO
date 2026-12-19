@@ -27,7 +27,9 @@ import {
   normalizeDateKeys,
 } from '@/lib/installation-dates';
 import {
+  getAllowedTaskTypesForDepartment,
   getInstallationVocabulary,
+  getTaskTypeShortLabel,
   isTaskTypeAllowedForDepartment,
 } from '@/lib/task-type-labels';
 import {
@@ -80,6 +82,7 @@ export function TaskEditModal({
   const [editDepartment, setEditDepartment] = useState<Department>(() =>
     resolveDepartment(task.department)
   );
+  const [editTaskType, setEditTaskType] = useState<TaskType>(taskType);
   const [editAssignedTo, setEditAssignedTo] = useState(task.assigned_to || '');
   const [editCustomerId, setEditCustomerId] = useState(task.customer_id);
   const [editPriority, setEditPriority] = useState<TaskPriority>(task.priority);
@@ -121,7 +124,7 @@ export function TaskEditModal({
         if (active) setCustomers(list.filter((c) => c.is_active));
       })
       .catch(() => undefined);
-    if (taskType === 'cxc_incident' || taskType === 'rma_incident') {
+    if (editTaskType === 'cxc_incident' || editTaskType === 'rma_incident') {
       void listEquipments()
         .then((res) => {
           if (active) setEquipments(res.equipments);
@@ -131,7 +134,7 @@ export function TaskEditModal({
     return () => {
       active = false;
     };
-  }, [taskType]);
+  }, [editTaskType]);
 
   const customerOptions =
     customers.length > 0
@@ -148,19 +151,20 @@ export function TaskEditModal({
   const isDirty = (() => {
     if (savingEdit) return false;
     if (isAdmin && editDepartment !== resolveDepartment(task.department)) return true;
+    if (editTaskType !== taskType) return true;
     if (isAdmin && editAssignedTo && editAssignedTo !== (task.assigned_to || '')) return true;
     if (editCustomerId !== task.customer_id) return true;
     if (editPriority !== task.priority) return true;
     if (editEquipmentRef.trim() !== (task.equipment_ref || '')) return true;
     if (editEquipmentSn.trim() !== (task.equipment_sn || '')) return true;
     if (
-      taskType === 'cxc_incident' &&
+      editTaskType === 'cxc_incident' &&
       editExternalMachine !== Boolean(task.is_external_machine)
     ) {
       return true;
     }
     if (
-      taskType === 'project_incident' &&
+      editTaskType === 'project_incident' &&
       editCrmDeliveryNote.trim() !== (task.crm_delivery_note || '')
     ) {
       return true;
@@ -171,7 +175,7 @@ export function TaskEditModal({
     if (editSiteAddress.trim() !== (task.site_address || '')) return true;
     if (editSiteCity.trim() !== (task.site_city || '')) return true;
     if (isCoord) {
-      if (taskType === 'installation') {
+      if (editTaskType === 'installation') {
         const nextSched = normalizeDateKeys(editScheduledDates);
         const prevSched = getEffectiveInstallationScheduledDates(task);
         if (JSON.stringify(nextSched) !== JSON.stringify(prevSched)) return true;
@@ -198,8 +202,13 @@ export function TaskEditModal({
   };
 
   const handleSelectEditDepartment = (nextDept: Department) => {
-    if (!isTaskTypeAllowedForDepartment(taskType, nextDept)) return;
     setEditDepartment(nextDept);
+    if (!isTaskTypeAllowedForDepartment(editTaskType, nextDept)) {
+      const fallbackType: TaskType =
+        nextDept === 'project' ? 'project_incident' : 'rma_incident';
+      setEditTaskType(fallbackType);
+      setEditExternalMachine(false);
+    }
     const compatible = technicians.filter(
       (tech) => resolveDepartment(tech.department) === nextDept
     );
@@ -208,18 +217,25 @@ export function TaskEditModal({
     }
   };
 
+  const handleSelectEditTaskType = (nextType: TaskType) => {
+    setEditTaskType(nextType);
+    if (nextType !== 'cxc_incident') {
+      setEditExternalMachine(false);
+    }
+  };
+
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editCustomerId || (taskType !== 'installation' && !editProblemDesc.trim())) {
+    if (!editCustomerId || (editTaskType !== 'installation' && !editProblemDesc.trim())) {
       setEditError(
-        taskType === 'installation'
+        editTaskType === 'installation'
           ? 'El cliente es obligatorio.'
           : 'El cliente y la descripción son obligatorios.'
       );
       return;
     }
     if (
-      taskType === 'cxc_incident' &&
+      editTaskType === 'cxc_incident' &&
       task.status === 'completed' &&
       !editExternalMachine &&
       !editEquipmentSn.trim()
@@ -235,15 +251,37 @@ export function TaskEditModal({
     }
 
     const patch: Parameters<typeof updateTaskFields>[1] = {};
+    const isTaskTypeChanged = editTaskType !== taskType;
     if (isAdmin && editDepartment !== resolveDepartment(task.department)) {
       patch.department = editDepartment;
+    }
+    if (isTaskTypeChanged) {
+      patch.task_type = editTaskType;
+      if (editTaskType !== 'cxc_incident' && task.is_external_machine) {
+        patch.is_external_machine = false;
+      }
+      if (editTaskType === 'installation' && task.due_date) {
+        patch.due_date = null;
+      }
+      if (editTaskType === 'project_incident') {
+        if (task.equipment_sn) patch.equipment_sn = null;
+        if (task.is_external_machine) patch.is_external_machine = false;
+      }
+      if (taskType === 'installation' && editTaskType !== 'installation') {
+        const hadSched = getEffectiveInstallationScheduledDates(task).length > 0;
+        const hadSugg = getEffectiveInstallationSuggestedDates(task).length > 0;
+        const hadTime = Boolean(normalizeOptionalTime(task.scheduled_time));
+        if (hadSched) patch.scheduled_dates = [];
+        if (hadSugg) patch.suggested_dates = [];
+        if (hadTime) patch.scheduled_time = null;
+      }
     }
     if (isAdmin && editAssignedTo && editAssignedTo !== (task.assigned_to || '')) {
       patch.assigned_to = editAssignedTo;
     }
     if (editCustomerId !== task.customer_id) patch.customer_id = editCustomerId;
     if (editPriority !== task.priority) patch.priority = editPriority;
-    if (taskType === 'rma_incident' || taskType === 'cxc_incident') {
+    if (editTaskType === 'rma_incident' || editTaskType === 'cxc_incident') {
       if (editEquipmentRef.trim() !== (task.equipment_ref || '')) {
         patch.equipment_ref = editEquipmentRef.trim() || null;
       }
@@ -252,13 +290,13 @@ export function TaskEditModal({
       }
     }
     if (
-      taskType === 'project_incident' &&
+      editTaskType === 'project_incident' &&
       editCrmDeliveryNote.trim() !== (task.crm_delivery_note || '')
     ) {
       patch.crm_delivery_note = editCrmDeliveryNote.trim() || null;
     }
     if (
-      taskType === 'cxc_incident' &&
+      editTaskType === 'cxc_incident' &&
       editExternalMachine !== Boolean(task.is_external_machine)
     ) {
       patch.is_external_machine = editExternalMachine;
@@ -279,7 +317,7 @@ export function TaskEditModal({
       patch.site_city = editSiteCity.trim() || null;
     }
     if (isCoord) {
-      if (taskType === 'installation') {
+      if (editTaskType === 'installation') {
         const nextSched = normalizeDateKeys(editScheduledDates);
         const prevSched = getEffectiveInstallationScheduledDates(task);
         if (JSON.stringify(nextSched) !== JSON.stringify(prevSched)) {
@@ -313,23 +351,21 @@ export function TaskEditModal({
     setSavingEdit(true);
     setEditError(null);
     try {
-      await updateTaskFields(
-        task.id,
-        patch,
-        profile,
-        patch.department !== undefined
+      await updateTaskFields(task.id, patch, profile, {
+        ...(patch.department !== undefined
           ? { previousDepartment: resolveDepartment(task.department) }
-          : undefined
-      );
+          : {}),
+        silent: isTaskTypeChanged,
+      });
       if (
-        (taskType === 'cxc_incident' && !editExternalMachine) ||
-        taskType === 'rma_incident'
+        (editTaskType === 'cxc_incident' && !editExternalMachine) ||
+        editTaskType === 'rma_incident'
       ) {
         const finalSn = editEquipmentSn.trim();
         if (finalSn) {
           void ensureEquipmentFromTask({
-            taskType,
-            isExternalMachine: taskType === 'cxc_incident' ? editExternalMachine : false,
+            taskType: editTaskType,
+            isExternalMachine: editTaskType === 'cxc_incident' ? editExternalMachine : false,
             serialNumber: finalSn,
             model: editEquipmentRef.trim() || task.equipment_ref,
             customerId: editCustomerId || task.customer_id,
@@ -337,7 +373,11 @@ export function TaskEditModal({
           });
         }
       }
-      await onSaved('Datos del parte actualizados y auditados en el historial.');
+      await onSaved(
+        isTaskTypeChanged
+          ? 'Parte actualizado (cambio de tipo registrado sin notificaciones).'
+          : 'Datos del parte actualizados y auditados en el historial.'
+      );
     } catch (err) {
       setEditError(
         err instanceof Error ? err.message : 'No se pudieron guardar los cambios.'
@@ -381,21 +421,17 @@ export function TaskEditModal({
               <div className="grid grid-cols-2 gap-2">
                 {DEPARTMENT_ORDER.map((deptKey) => {
                   const active = editDepartment === deptKey;
-                  const allowedDept = isTaskTypeAllowedForDepartment(taskType, deptKey);
                   return (
                     <button
                       key={deptKey}
                       type="button"
-                      disabled={!allowedDept}
                       onClick={() => handleSelectEditDepartment(deptKey)}
                       className={`py-2 px-3 text-xs font-extrabold uppercase border rounded-xs transition-colors ${
-                        !allowedDept
-                          ? 'bg-off-white text-mid-grey/50 border-border cursor-not-allowed'
-                          : active
+                        active
                           ? deptKey === 'project'
                             ? 'bg-petrol text-white border-petrol'
                             : 'bg-plum text-white border-plum'
-                          : 'bg-white text-charcoal border-border'
+                          : 'bg-white text-charcoal border-border hover:border-navy/40'
                       }`}
                     >
                       {DEPARTMENT_META[deptKey].label}
@@ -403,11 +439,6 @@ export function TaskEditModal({
                   );
                 })}
               </div>
-              {!isTaskTypeAllowedForDepartment(taskType, 'project') && (
-                <p className="text-[11px] text-mid-grey">
-                  Las incidencias RMA y CXC son exclusivas de Tech; no pueden moverse a Project.
-                </p>
-              )}
               {editDepartment !== resolveDepartment(task.department) && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -430,6 +461,51 @@ export function TaskEditModal({
               )}
             </div>
           )}
+
+          <div className="p-3 bg-off-white border border-border rounded-sm space-y-2">
+            <label className="block text-xs font-bold uppercase text-mid-grey">
+              Tipo de parte
+            </label>
+            <div
+              className={`grid gap-1.5 ${
+                editDepartment === 'project'
+                  ? 'grid-cols-3'
+                  : 'grid-cols-2 sm:grid-cols-4'
+              }`}
+            >
+              {getAllowedTaskTypesForDepartment(editDepartment).map((tt) => {
+                const active = editTaskType === tt;
+                return (
+                  <button
+                    key={tt}
+                    type="button"
+                    onClick={() => handleSelectEditTaskType(tt)}
+                    className={`py-2 px-2 text-xs font-bold border rounded-xs transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-navy text-white border-navy'
+                        : 'bg-white text-charcoal border-border hover:border-navy/40'
+                    }`}
+                  >
+                    {getTaskTypeShortLabel(tt, editDepartment)}
+                  </button>
+                );
+              })}
+            </div>
+            {editTaskType !== taskType && (
+              <div className="p-2 bg-navy/5 border border-navy/20 rounded-xs text-[11px] text-navy space-y-0.5">
+                <p className="font-semibold">
+                  El cambio de tipo quedará registrado en el historial sin enviar notificaciones.
+                </p>
+                {editTaskType === 'task' && task.tracking_enabled && (
+                  <p>El enlace de seguimiento de cliente se desactivará automáticamente.</p>
+                )}
+                {editTaskType === 'project_incident' &&
+                  Boolean(editEquipmentSn.trim() || task.equipment_sn) && (
+                    <p>Se limpiarán el Nº de Serie y contadores (no aplican en mobiliario).</p>
+                  )}
+              </div>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -467,7 +543,7 @@ export function TaskEditModal({
             </div>
           </div>
 
-          {(taskType === 'rma_incident' || taskType === 'cxc_incident') && (
+          {(editTaskType === 'rma_incident' || editTaskType === 'cxc_incident') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
@@ -484,21 +560,21 @@ export function TaskEditModal({
               <div>
                 <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
                   Nº de Serie{' '}
-                  {taskType === 'cxc_incident'
+                  {editTaskType === 'cxc_incident'
                     ? editExternalMachine
                       ? '(opcional · máquina externa)'
                       : '(obligatorio al cerrar)'
                     : ''}
                 </label>
-                {(taskType === 'cxc_incident' && !editExternalMachine) ||
-                taskType === 'rma_incident' ? (
+                {(editTaskType === 'cxc_incident' && !editExternalMachine) ||
+                editTaskType === 'rma_incident' ? (
                   <SerialNumberAutocomplete
                     value={editEquipmentSn}
                     onChange={setEditEquipmentSn}
                     equipments={equipments}
                     customerId={editCustomerId || null}
                     required={
-                      taskType === 'cxc_incident' &&
+                      editTaskType === 'cxc_incident' &&
                       task.status === 'completed' &&
                       !editExternalMachine
                     }
@@ -516,7 +592,7 @@ export function TaskEditModal({
                   <input
                     type="text"
                     required={
-                      taskType === 'cxc_incident' &&
+                      editTaskType === 'cxc_incident' &&
                       task.status === 'completed' &&
                       !editExternalMachine
                     }
@@ -530,8 +606,8 @@ export function TaskEditModal({
             </div>
           )}
 
-          {((taskType === 'cxc_incident' && !editExternalMachine) ||
-            taskType === 'rma_incident') && (
+          {((editTaskType === 'cxc_incident' && !editExternalMachine) ||
+            editTaskType === 'rma_incident') && (
             <SerialZeroVariationNotice
               equipments={equipments}
               value={editEquipmentSn}
@@ -545,7 +621,7 @@ export function TaskEditModal({
             />
           )}
 
-          {taskType === 'cxc_incident' && (
+          {editTaskType === 'cxc_incident' && (
             <label
               htmlFor="edit-cxc-external-machine"
               className={`flex items-start gap-2.5 p-2.5 border rounded-xs cursor-pointer transition-colors ${
@@ -570,7 +646,7 @@ export function TaskEditModal({
             </label>
           )}
 
-          {taskType === 'project_incident' && (
+          {editTaskType === 'project_incident' && (
             <div>
               <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
                 Pedido / Albarán de origen (opcional)
@@ -587,9 +663,9 @@ export function TaskEditModal({
 
           <div>
             <label className="block text-xs font-bold uppercase text-mid-grey mb-1">
-              {taskType === 'installation'
+              {editTaskType === 'installation'
                 ? 'Solicitud de instalación / Alcance (opcional)'
-                : taskType === 'project_incident'
+                : editTaskType === 'project_incident'
                 ? 'Descripción de la incidencia *'
                 : 'Descripción de la Avería / Trabajo *'}
             </label>
@@ -598,7 +674,7 @@ export function TaskEditModal({
               value={editProblemDesc}
               onChange={(e) => setEditProblemDesc(e.target.value)}
               className="w-full px-3 py-2 bg-bg-input border border-border text-sm text-charcoal"
-              required={taskType !== 'installation'}
+              required={editTaskType !== 'installation'}
             />
           </div>
 
@@ -653,7 +729,7 @@ export function TaskEditModal({
           </div>
 
           {isCoord &&
-            (taskType === 'installation' ? (
+            (editTaskType === 'installation' ? (
               <div className="space-y-3">
                 <div className="p-3 bg-off-white/70 border border-border rounded-sm">
                   <InstallationMultiDatePicker

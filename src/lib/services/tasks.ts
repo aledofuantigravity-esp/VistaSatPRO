@@ -1075,6 +1075,7 @@ export async function updateTaskFields(
     previousResolution?: string | null;
     previousResolutionNotes?: string | null;
     previousDepartment?: Department;
+    silent?: boolean;
   }
 ): Promise<{ offlineQueued?: boolean }> {
   if (
@@ -1275,6 +1276,11 @@ export async function updateTaskFields(
         'Falta ejecutar la migración SQL 0032 (máquina externa en CXC) en Supabase.'
       );
     }
+    if (error?.message?.includes('El tipo de tarea del parte no puede modificarse')) {
+      throw new Error(
+        'Ejecuta primero la migración SQL 0047_allow_task_type_edit.sql en Supabase para permitir cambiar el tipo de parte.'
+      );
+    }
     captureMonitoringError(error, { scope: 'updateTaskFields', taskId });
     throw new Error(error?.message || 'Error actualizando el parte');
   }
@@ -1377,26 +1383,28 @@ export async function updateTaskFields(
   useAppCache.getState().invalidateTaskDetail(taskId);
   useAppCache.getState().invalidateTasks();
 
-  const changeInfo = describeTaskFieldChanges(
-    normalizedPatch as Record<string, unknown>,
-    {
-      previousDepartment: options?.previousDepartment,
-      department: resolveDepartment(
-        (data as { department?: Department | null }).department
-      ),
-    }
-  );
-  const actorLabel = formatActorDisplayName(actor);
+  if (!options?.silent) {
+    const changeInfo = describeTaskFieldChanges(
+      normalizedPatch as Record<string, unknown>,
+      {
+        previousDepartment: options?.previousDepartment,
+        department: resolveDepartment(
+          (data as { department?: Department | null }).department
+        ),
+      }
+    );
+    const actorLabel = formatActorDisplayName(actor);
 
-  triggerPushEndpoint({
-    taskId,
-    actorId: actor.id,
-    type: changeInfo.eventType,
-    title: `Parte ${data.code} actualizado`,
-    body: `${actorLabel} modificó en ${data.code}: ${changeInfo.summary}.`,
-    previousDepartment:
-      patch.department !== undefined ? options?.previousDepartment : undefined,
-  });
+    triggerPushEndpoint({
+      taskId,
+      actorId: actor.id,
+      type: changeInfo.eventType,
+      title: `Parte ${data.code} actualizado`,
+      body: `${actorLabel} modificó en ${data.code}: ${changeInfo.summary}.`,
+      previousDepartment:
+        patch.department !== undefined ? options?.previousDepartment : undefined,
+    });
+  }
 
   return {};
 }
