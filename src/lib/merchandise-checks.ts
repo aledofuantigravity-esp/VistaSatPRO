@@ -91,20 +91,16 @@ export function getEffectiveMerchandiseChecks(
 
 /**
  * Valida la acción de marcar un cotejo como realizado o no realizado.
- * El nº de albarán es obligatorio únicamente al marcar "Cotejo Realizado",
- * y se evita duplicar albaranes ya añadidos en el mismo parte.
+ * El nº de albarán es recomendado pero opcional tanto al marcar "Cotejo Realizado"
+ * como "No Realizado"; si se informa, se evita duplicar albaranes en el mismo parte.
  */
 export function validateMerchandiseCheckAction(
   deliveryNote: string,
-  nextStatus: 'done' | 'not_done',
+  _nextStatus: 'done' | 'not_done',
   allItems: Array<{ id: string; delivery_note: string }>,
   currentId: string
 ): string | null {
   const cleanNote = deliveryNote.trim();
-
-  if (nextStatus === 'done' && !cleanNote) {
-    return 'Debes indicar el nº de albarán antes de marcar el cotejo como realizado.';
-  }
 
   if (cleanNote) {
     const cleanLower = cleanNote.toLowerCase();
@@ -146,8 +142,8 @@ export function deriveLegacyMerchandiseSummary(
   const pendingCount = effective.filter((c) => c.status === 'pending').length;
 
   let done: boolean | null = null;
-  let label = 'PENDIENTE';
-  let shortBadge = 'Cotejo pend.';
+  let label = totalCount === 0 ? 'SIN COTEJO' : 'PENDIENTE';
+  let shortBadge = totalCount === 0 ? 'Sin cotejo' : 'Cotejo pend.';
 
   if (notDoneCount > 0) {
     done = false;

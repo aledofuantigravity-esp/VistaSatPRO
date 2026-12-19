@@ -246,6 +246,8 @@ function CalendarEventCard({
                   ? 'bg-success/15 text-success'
                   : merchSummary.done === false
                   ? 'bg-danger/15 text-danger'
+                  : merchSummary.totalCount === 0
+                  ? 'bg-off-white text-mid-grey border border-border'
                   : 'bg-amber-100 text-amber-800'
               }`}
             >

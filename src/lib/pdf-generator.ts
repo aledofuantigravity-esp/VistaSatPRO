@@ -935,12 +935,16 @@ export function generateTaskPDF(
           ? COLOR.SUCCESS_BG
           : merchSummary.done === false
           ? COLOR.DANGER_BG
+          : merchSummary.totalCount === 0
+          ? COLOR.NEUTRAL_BG
           : COLOR.WARNING_BG;
       const cotejoFg =
         merchSummary.done === true
           ? COLOR.SUCCESS
           : merchSummary.done === false
           ? COLOR.DANGER
+          : merchSummary.totalCount === 0
+          ? COLOR.MID_GREY
           : COLOR.WARNING;
       setColorFill(cotejoBg);
       setColorDraw(COLOR.BORDER);

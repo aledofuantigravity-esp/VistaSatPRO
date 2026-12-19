@@ -653,6 +653,7 @@ function InstallationMerchandiseChecksCard({
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pendingDeleteRow, setPendingDeleteRow] = useState<DraftMerchandiseRow | null>(null);
 
+  const instVocab = getInstallationVocabulary(resolveDepartment(task.department));
   const summary = deriveLegacyMerchandiseSummary(initialChecks);
   const deliveryNotes = getMerchandiseDeliveryNotes({ merchandise_checks: initialChecks });
   const savedById = new Map(initialChecks.map((item) => [item.id, item]));
@@ -817,6 +818,8 @@ function InstallationMerchandiseChecksCard({
       ? 'bg-success/15 text-success'
       : summary.done === false
       ? 'bg-danger/15 text-danger'
+      : summary.totalCount === 0
+      ? 'bg-off-white text-mid-grey border border-border'
       : 'bg-amber-100 text-amber-800';
 
   return (
@@ -826,6 +829,10 @@ function InstallationMerchandiseChecksCard({
           <h2 className="text-sm font-bold text-navy uppercase tracking-wider flex items-center gap-2">
             <CheckSquare size={16} className="text-magenta" /> Checklist: Cotejo de Mercancía
           </h2>
+
+          <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded-xs bg-navy/10 text-navy border border-navy/15">
+            Recomendado · Opcional
+          </span>
 
           <span className={`px-2.5 py-1 text-xs font-extrabold uppercase rounded-sm ${headerBadgeClass}`}>
             {summary.label}
@@ -843,18 +850,18 @@ function InstallationMerchandiseChecksCard({
             type="button"
             onClick={handleAddBlock}
             className="inline-flex items-center gap-1 px-3 py-2 bg-navy text-white text-xs font-bold uppercase tracking-wider hover:bg-navy-dark min-h-[38px]"
-            aria-label="Añadir otro cotejo de mercancía con albarán"
+            aria-label="Añadir otro cotejo de mercancía"
           >
-            <Plus size={14} /> Añadir albarán
+            <Plus size={14} /> Añadir cotejo
           </button>
         )}
       </div>
 
       <p className="text-xs text-mid-grey">
-        Registra cada albarán cotejado antes o al iniciar la instalación. El{' '}
-        <strong className="text-charcoal">nº de albarán es obligatorio</strong> para marcar un
-        cotejo como <strong className="text-charcoal">Realizado</strong>; pulsa{' '}
-        <strong className="text-navy">+</strong> para añadir tantos cotejos y albaranes como
+        Verificación recomendada (opcional) antes o al iniciar la {instVocab.lowerSingular}. El{' '}
+        <strong className="text-charcoal">nº de albarán es recomendado pero opcional</strong> para
+        marcar un cotejo como <strong className="text-charcoal">Realizado</strong>; pulsa{' '}
+        <strong className="text-navy">+</strong> para añadir tantos cotejos o albaranes como
         necesites.
       </p>
 
@@ -870,10 +877,14 @@ function InstallationMerchandiseChecksCard({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-extrabold text-charcoal">
-                    Cotejo #{idx + 1} · Albarán:{' '}
-                    <span className="text-navy">
-                      {item.delivery_note || 'Sin especificar'}
-                    </span>
+                    Cotejo #{idx + 1} ·{' '}
+                    {item.delivery_note ? (
+                      <>
+                        Albarán: <span className="text-navy">{item.delivery_note}</span>
+                      </>
+                    ) : (
+                      <span className="text-mid-grey font-semibold">Sin nº de albarán</span>
+                    )}
                   </p>
                   <span
                     className={`px-2 py-0.5 text-[10px] font-extrabold uppercase rounded-xs ${
@@ -902,6 +913,7 @@ function InstallationMerchandiseChecksCard({
         <div className="space-y-3">
           {rows.map((row, idx) => {
             const saved = savedById.get(row.id);
+            const isOptionalDraft = !saved && row.status === 'pending';
             const rowErr = rowErrors[row.id];
             const isSavingThis = savingRowId === row.id;
             const hasUnsavedTextChanges =
@@ -926,10 +938,12 @@ function InstallationMerchandiseChecksCard({
                           ? 'bg-success/15 text-success'
                           : row.status === 'not_done'
                           ? 'bg-danger/15 text-danger'
+                          : isOptionalDraft
+                          ? 'bg-off-white text-mid-grey border border-border'
                           : 'bg-amber-100 text-amber-800'
                       }`}
                     >
-                      {getMerchandiseCheckStatusLabel(row.status)}
+                      {isOptionalDraft ? 'Opcional' : getMerchandiseCheckStatusLabel(row.status)}
                     </span>
                   </div>
 
@@ -952,7 +966,7 @@ function InstallationMerchandiseChecksCard({
                     htmlFor={`merch-albaran-${row.id}`}
                     className="block text-[11px] font-bold uppercase text-mid-grey mb-1"
                   >
-                    Nº de albarán (obligatorio para Cotejo Realizado)
+                    Nº de albarán (recomendado, opcional)
                   </label>
                   <input
                     id={`merch-albaran-${row.id}`}
@@ -1005,7 +1019,7 @@ function InstallationMerchandiseChecksCard({
                       disabled={savingRowId !== null}
                       onClick={() => void handleSaveDetails(row)}
                     >
-                      Guardar cambios del albarán
+                      Guardar cambios del cotejo
                     </Button>
                   </div>
                 )}
@@ -1064,7 +1078,7 @@ function InstallationMerchandiseChecksCard({
             disabled={savingRowId !== null}
             className="w-full py-2.5 px-4 border-2 border-dashed border-navy/35 hover:border-navy hover:bg-navy/5 text-navy text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors min-h-[42px]"
           >
-            <Plus size={16} /> Añadir otro cotejo de mercancía (otro albarán)
+            <Plus size={16} /> Añadir otro cotejo de mercancía (opcional)
           </button>
         </div>
       )}

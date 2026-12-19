@@ -9,17 +9,21 @@ import {
 import type { MerchandiseCheckItem } from '@/types/database';
 
 describe('merchandise-checks helpers', () => {
-  it('exige nº de albarán al marcar Cotejo Realizado, pero lo permite vacío en No Realizado', () => {
+  it('permite marcar Cotejo Realizado o No Realizado sin nº de albarán (recomendado pero opcional)', () => {
     const rows = [
       { id: 'c1', delivery_note: '   ' },
       { id: 'c2', delivery_note: 'ALB-100' },
     ];
 
-    expect(
-      validateMerchandiseCheckAction('   ', 'done', rows, 'c1')
-    ).toBe('Debes indicar el nº de albarán antes de marcar el cotejo como realizado.');
-
+    expect(validateMerchandiseCheckAction('   ', 'done', rows, 'c1')).toBeNull();
     expect(validateMerchandiseCheckAction('   ', 'not_done', rows, 'c1')).toBeNull();
+
+    expect(deriveLegacyMerchandiseSummary([])).toMatchObject({
+      done: null,
+      label: 'SIN COTEJO',
+      shortBadge: 'Sin cotejo',
+      totalCount: 0,
+    });
   });
 
   it('impide duplicar el mismo nº de albarán (case-insensitive) en el mismo parte', () => {

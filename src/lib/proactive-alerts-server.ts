@@ -156,7 +156,7 @@ export async function runProactiveOperationalAlerts(
     const hasDoneCheck = checks.some((c) => c.status === 'done');
     const merchStatusText = hasDoneCheck
       ? 'Cotejo de mercancía confirmado'
-      : '⚠️ Cotejo de mercancía pendiente';
+      : 'Cotejo de mercancía pendiente (recomendado)';
     const timeTag = normalizeOptionalTime(t.scheduled_time);
     const customerName = t.customer?.name || 'Cliente';
     const kindLabel = dept === 'project' ? 'montaje' : 'instalación';
